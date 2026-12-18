@@ -1,6 +1,5 @@
 import {
   Activity,
-  BarChart3,
   Cpu,
   FileCode2,
   FolderOpen,
@@ -38,7 +37,6 @@ import { RequestEditor } from './components/RequestEditor';
 import { ResponseViewer } from './components/ResponseViewer';
 import { methodColor, Sidebar } from './components/Sidebar';
 import { useToast } from './components/ToastProvider';
-import { DashboardPage } from './pages/DashboardPage';
 import { EnvironmentsPage } from './pages/EnvironmentsPage';
 import { FlowsPage } from './pages/FlowsPage';
 import { GrpcPage } from './pages/GrpcPage';
@@ -395,8 +393,7 @@ export function App() {
               ['mcp', 'MCP', 'MCP Studio', Cpu],
               ['ws', 'WS/SSE', 'WebSocket & SSE Tester', Radio],
               ['grpc', 'gRPC', 'gRPC Studio', FileCode2],
-              ['runner', 'Runner', 'Collection Runner', ListChecks],
-              ['dashboard', 'Stats', 'API Performance & Statistics Dashboard', BarChart3],
+              ['runner', 'Runner', 'Collection Runner & Performance Stats', ListChecks],
               ['monitors', 'Monitor', 'Scheduled Monitors', Activity],
               ['load-test', 'Load', 'HTTP Load Tester', Gauge],
               ['environments', 'Envs', 'Environments & Variables', Globe],
@@ -478,10 +475,8 @@ export function App() {
         <WsPage folderPath={project.folderPath} />
       ) : page === 'grpc' ? (
         <GrpcPage />
-      ) : page === 'runner' ? (
+      ) : page === 'runner' || page === 'dashboard' ? (
         <RunnerPage project={project} />
-      ) : page === 'dashboard' ? (
-        <DashboardPage project={project} />
       ) : page === 'monitors' ? (
         <MonitorsPage project={project} />
       ) : page === 'load-test' ? (

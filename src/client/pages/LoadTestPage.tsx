@@ -1,4 +1,4 @@
-import { Gauge, Play } from 'lucide-react';
+import { Download, Gauge, Play } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type {
   CollectionFolder,
@@ -9,6 +9,12 @@ import type {
 } from '../../shared/types';
 import { api } from '../api';
 import { useToast } from '../components/ToastProvider';
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
 
 function flattenRequests(
   project: ProjectData
@@ -81,17 +87,70 @@ export function LoadTestPage({ project }: { project: ProjectData }) {
     }
   };
 
+  const downloadFile = (filename: string, content: string, mime: string) => {
+    const blob = new Blob([content], { type: mime });
+    const u = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = u;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(u);
+  };
+
+  const exportCsv = () => {
+    if (!result) return;
+    const rows = [
+      'Metric,Value',
+      `Total Requests,${result.totalRequests}`,
+      `Succeeded,${result.succeeded}`,
+      `Failed,${result.failed}`,
+      `RPS,${result.rps}`,
+      `Min(ms),${result.minMs}`,
+      `Avg(ms),${result.avgMs}`,
+      `p50(ms),${result.p50Ms}`,
+      `p95(ms),${result.p95Ms}`,
+      `p99(ms),${result.p99Ms}`,
+      `Max(ms),${result.maxMs}`,
+      `TotalBytes,${result.totalBytes}`,
+    ];
+    downloadFile('load-test.csv', rows.join('\n'), 'text/csv');
+    notify('Exported Load Test CSV', 'success');
+  };
+
+  const errorRate =
+    result && result.totalRequests > 0
+      ? ((result.failed / result.totalRequests) * 100).toFixed(1)
+      : '0.0';
+
+  const maxBucket = Math.max(
+    1,
+    ...(result?.latencyBuckets?.map((b) => b.count) ?? [1])
+  );
+  const maxTimeline = Math.max(1, ...(result?.latencyTimeline ?? [1]));
+
   return (
     <div className="flex flex-1 flex-col overflow-y-auto bg-zinc-950 p-6 text-xs">
-      <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
-        <div className="flex items-center gap-2 border-b border-zinc-800 pb-4">
-          <Gauge className="h-5 w-5 text-amber-400" />
-          <div>
-            <h1 className="text-lg font-bold text-zinc-100">HTTP Load Tester</h1>
-            <p className="text-zinc-500">
-              Benchmark any saved collection request or custom endpoint with dynamic per-request mock values.
-            </p>
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
+        <div className="flex items-center justify-between border-b border-zinc-800 pb-4">
+          <div className="flex items-center gap-2">
+            <Gauge className="h-5 w-5 text-amber-400" />
+            <div>
+              <h1 className="text-lg font-bold text-zinc-100">HTTP Load Tester</h1>
+              <p className="text-zinc-500">
+                Benchmark any saved collection request or custom endpoint with dynamic per-request mock values.
+              </p>
+            </div>
           </div>
+          {result && (
+            <button
+              type="button"
+              onClick={exportCsv}
+              className="inline-flex items-center gap-1.5 rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-zinc-200 hover:bg-zinc-800"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Export CSV
+            </button>
+          )}
         </div>
 
         <div className="flex flex-col gap-3 rounded-lg border border-zinc-800 bg-zinc-900/30 p-4">
@@ -197,26 +256,115 @@ export function LoadTestPage({ project }: { project: ProjectData }) {
         </div>
 
         {result && (
-          <div className="flex flex-col gap-3 rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
-            <div className="grid grid-cols-4 gap-3">
+          <div className="flex flex-col gap-4">
+            <div className="grid grid-cols-6 gap-3">
               <Metric label="Total Requests" value={String(result.totalRequests)} />
               <Metric label="Throughput" value={`${result.rps} req/s`} accent="text-indigo-400" />
               <Metric label="Succeeded" value={String(result.succeeded)} accent="text-emerald-400" />
               <Metric
-                label="Failed"
-                value={String(result.failed)}
-                accent={result.failed > 0 ? 'text-rose-400' : 'text-zinc-300'}
+                label="Error Rate"
+                value={`${errorRate}%`}
+                accent={result.failed > 0 ? 'text-rose-400' : 'text-emerald-400'}
               />
+              <Metric label="p95 Latency" value={`${result.p95Ms}ms`} accent="text-amber-400" />
+              <Metric label="Data Total" value={formatBytes(result.totalBytes)} />
             </div>
-            <div className="grid grid-cols-6 gap-2">
-              <Metric label="Min" value={`${result.minMs}ms`} />
-              <Metric label="Avg" value={`${result.avgMs}ms`} />
-              <Metric label="p50" value={`${result.p50Ms}ms`} />
-              <Metric label="p95" value={`${result.p95Ms}ms`} accent="text-amber-400" />
-              <Metric label="p99" value={`${result.p99Ms}ms`} accent="text-rose-400" />
-              <Metric label="Max" value={`${result.maxMs}ms`} />
+
+            <div className="grid grid-cols-2 gap-4">
+              {/* Latency Distribution Histogram */}
+              <div className="rounded-lg border border-zinc-800 bg-zinc-900/30 p-4">
+                <h2 className="mb-3 font-semibold text-zinc-200">
+                  Response Time Distribution
+                </h2>
+                <div className="flex flex-col gap-2">
+                  {(result.latencyBuckets ?? []).map((b) => {
+                    const pct = Math.max(
+                      b.count > 0 ? 4 : 0,
+                      Math.round((b.count / maxBucket) * 100)
+                    );
+                    return (
+                      <div key={b.label} className="flex items-center gap-2">
+                        <span className="w-20 shrink-0 font-mono text-[11px] text-zinc-400">
+                          {b.label}
+                        </span>
+                        <div className="h-4 flex-1 overflow-hidden rounded bg-zinc-900/80">
+                          <div
+                            style={{ width: `${pct}%` }}
+                            className="h-full rounded bg-indigo-500"
+                          />
+                        </div>
+                        <span className="w-10 shrink-0 text-right font-mono text-zinc-300">
+                          {b.count}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Latency Percentiles Bar Chart */}
+              <div className="rounded-lg border border-zinc-800 bg-zinc-900/30 p-4">
+                <h2 className="mb-3 font-semibold text-zinc-200">
+                  Latency Percentiles
+                </h2>
+                <div className="flex flex-col gap-2">
+                  {(
+                    [
+                      ['Min', result.minMs, 'bg-emerald-500'],
+                      ['Avg', result.avgMs, 'bg-sky-500'],
+                      ['p50', result.p50Ms, 'bg-indigo-500'],
+                      ['p95', result.p95Ms, 'bg-amber-500'],
+                      ['p99', result.p99Ms, 'bg-rose-500'],
+                      ['Max', result.maxMs, 'bg-rose-600'],
+                    ] as const
+                  ).map(([lbl, ms, color]) => {
+                    const pct = Math.max(
+                      ms > 0 ? 4 : 0,
+                      Math.round((ms / Math.max(1, result.maxMs)) * 100)
+                    );
+                    return (
+                      <div key={lbl} className="flex items-center gap-2">
+                        <span className="w-10 shrink-0 font-mono text-[11px] text-zinc-400">
+                          {lbl}
+                        </span>
+                        <div className="h-4 flex-1 overflow-hidden rounded bg-zinc-900/80">
+                          <div style={{ width: `${pct}%` }} className={`h-full rounded ${color}`} />
+                        </div>
+                        <span className="w-16 shrink-0 text-right font-mono text-zinc-200">
+                          {ms} ms
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+
+            {/* Latency Timeline Sparkline */}
+            {result.latencyTimeline && result.latencyTimeline.length > 0 && (
+              <div className="rounded-lg border border-zinc-800 bg-zinc-900/30 p-4">
+                <h2 className="mb-3 font-semibold text-zinc-200">
+                  Latency Over Run (Sampled Requests)
+                </h2>
+                <div className="flex h-24 items-end gap-1 rounded border border-zinc-800/80 bg-zinc-950/60 p-2">
+                  {result.latencyTimeline.map((ms, i) => {
+                    const hPct = Math.max(6, Math.round((ms / maxTimeline) * 100));
+                    return (
+                      <div
+                        key={i}
+                        style={{ height: `${hPct}%` }}
+                        title={`${ms} ms`}
+                        className={`flex-1 rounded-t ${
+                          ms > result.p95Ms ? 'bg-amber-500' : 'bg-indigo-500'
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/30 px-4 py-2.5">
               <span className="text-zinc-400">Status Codes:</span>
               {Object.entries(result.statusCounts).map(([code, cnt]) => (
                 <span

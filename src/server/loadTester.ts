@@ -67,6 +67,32 @@ export async function runLoadTest(options: {
 
   const totalDurationMs = Math.max(1, Math.round(performance.now() - startAll));
   const count = latencies.length;
+
+  // Sample up to 40 points in execution order for timeline chart
+  const step = Math.max(1, Math.floor(count / 40));
+  const latencyTimeline: number[] = [];
+  for (let i = 0; i < count && latencyTimeline.length < 40; i += step) {
+    latencyTimeline.push(latencies[i]);
+  }
+
+  // Latency distribution buckets
+  const buckets = [
+    { label: '<50ms', count: 0 },
+    { label: '50-100ms', count: 0 },
+    { label: '100-250ms', count: 0 },
+    { label: '250-500ms', count: 0 },
+    { label: '500ms-1s', count: 0 },
+    { label: '>1s', count: 0 },
+  ];
+  for (const ms of latencies) {
+    if (ms < 50) buckets[0].count++;
+    else if (ms < 100) buckets[1].count++;
+    else if (ms < 250) buckets[2].count++;
+    else if (ms < 500) buckets[3].count++;
+    else if (ms < 1000) buckets[4].count++;
+    else buckets[5].count++;
+  }
+
   latencies.sort((a, b) => a - b);
 
   const percentile = (p: number): number => {
@@ -92,5 +118,7 @@ export async function runLoadTest(options: {
     totalBytes,
     statusCounts,
     sampleErrors: Array.from(errorSet),
+    latencyBuckets: buckets,
+    latencyTimeline,
   };
 }

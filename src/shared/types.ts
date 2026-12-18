@@ -323,6 +323,8 @@ export interface LoadTestResult {
   totalBytes: number;
   statusCounts: Record<string, number>;
   sampleErrors: string[];
+  latencyBuckets?: Array<{ label: string; count: number }>;
+  latencyTimeline?: number[];
 }
 
 export interface McpServerProfile {
