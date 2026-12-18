@@ -1,0 +1,420 @@
+import { Play, Plus, Radio, Save, Square, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import type {
+  Collection,
+  MockRouteConfig,
+  ProjectData,
+} from '../../shared/types';
+import { api } from '../api';
+import { CodeEditor } from '../components/CodeEditor';
+import { KeyValueEditor } from '../components/KeyValueEditor';
+import { HttpMethodSelect } from '../components/shared/HttpMethod';
+import { StatusBadge } from '../components/shared/StatusBadge';
+import { useToast } from '../components/ToastProvider';
+import { useRealtimeEvent } from '../realtime';
+
+export function MockPage({
+  project,
+  onSaveCollection,
+}: {
+  project: ProjectData;
+  onSaveCollection: (updated: Collection) => Promise<void>;
+}) {
+  const [collectionId, setCollectionId] = useState(project.collections[0]?.id ?? '');
+  const sourceCol = project.collections.find((c) => c.id === collectionId) ?? null;
+  const [draft, setDraft] = useState<Collection | null>(() =>
+    sourceCol ? structuredClone(sourceCol) : null
+  );
+  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [port, setPort] = useState(4311);
+  const [mockStatus, setMockStatus] = useState<{
+    running: boolean;
+    port: number;
+    url: string;
+    collectionName: string;
+    routeCount: number;
+  } | null>(null);
+  const [mockHits, setMockHits] = useState<
+    Array<{ id: string; timestamp: string; summary: string; level: string }>
+  >([]);
+  const { notify } = useToast();
+
+  useEffect(() => {
+    const found = project.collections.find((c) => c.id === collectionId) ?? null;
+    setDraft(found ? structuredClone(found) : null);
+    setDirty(false);
+  }, [collectionId, project.collections]);
+
+  useEffect(() => {
+    void api.getMockStatus().then(setMockStatus).catch(() => {});
+  }, []);
+
+  useRealtimeEvent('console', (ev) => {
+    if (ev.entry.summary.startsWith('Mock ')) {
+      setMockHits((prev) => [
+        {
+          id: ev.entry.id,
+          timestamp: ev.entry.timestamp,
+          summary: ev.entry.summary,
+          level: ev.entry.level,
+        },
+        ...prev.slice(0, 49),
+      ]);
+    }
+  });
+
+  const handleSave = async () => {
+    if (!draft) return;
+    setSaving(true);
+    try {
+      await onSaveCollection(draft);
+      setDirty(false);
+      notify(`Saved mock routes for "${draft.name}"`, 'success');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleStart = async () => {
+    if (!draft) return;
+    if (dirty) {
+      await onSaveCollection(draft);
+      setDirty(false);
+    }
+    const status = await api.startMock(project.folderPath, draft.id, port);
+    setMockStatus(status);
+    notify(`Mock server started on ${status.url}`, 'success');
+  };
+
+  const handleStop = async () => {
+    const status = await api.stopMock();
+    setMockStatus(status);
+    notify('Mock server stopped', 'info');
+  };
+
+  const addRoute = () => {
+    if (!draft) return;
+    const nextRoute: MockRouteConfig = {
+      id: crypto.randomUUID(),
+      enabled: true,
+      name: 'New Mock Route',
+      method: 'GET',
+      path: '/api/items/:id',
+      status: 200,
+      delayMs: 0,
+      headers: [
+        {
+          id: crypto.randomUUID(),
+          key: 'Content-Type',
+          value: 'application/json',
+          enabled: true,
+        },
+      ],
+      requiredParams: [],
+      requiredQuery: [],
+      responseBody: '{\n  "ok": true,\n  "id": "{{params.id}}"\n}',
+      validationScript:
+        '// Available: req { method, path, params, query, headers, body }, res, assert(cond, msg), reject(status, msg)\nassert(req.params.id, "id param is required");',
+    };
+    setDraft({
+      ...draft,
+      mockRoutes: [...(draft.mockRoutes ?? []), nextRoute],
+    });
+    setDirty(true);
+  };
+
+  return (
+    <div className="flex h-full w-full flex-1 flex-col overflow-hidden bg-zinc-950 text-xs">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 px-5 py-3">
+        <div className="flex items-center gap-3">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
+            <Radio className="h-4 w-4" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-sm font-bold text-zinc-100">
+                Local Mock Server &amp; JS Validation
+              </h1>
+              {mockStatus?.running && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+                  Serving {mockStatus.routeCount} routes on {mockStatus.url}
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-zinc-500">
+              Configure mock endpoints by HTTP method, path params, query params, response body, delay, and JS validation scripts.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={collectionId}
+            onChange={(e) => setCollectionId(e.target.value)}
+            className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-zinc-100 outline-none focus:border-indigo-500"
+          >
+            {project.collections.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <input
+            type="number"
+            value={port}
+            onChange={(e) => setPort(Number(e.target.value) || 4311)}
+            disabled={Boolean(mockStatus?.running)}
+            className="w-20 rounded border border-zinc-700 bg-zinc-900 px-2 py-1.5 font-mono text-zinc-100 disabled:opacity-50"
+            title="Mock Server Port"
+          />
+          {draft && (
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={!dirty || saving}
+              className={`inline-flex items-center gap-1 rounded px-3 py-1.5 font-medium ${
+                dirty
+                  ? 'bg-indigo-600 text-white hover:bg-indigo-500'
+                  : 'border border-zinc-800 bg-zinc-900 text-zinc-500'
+              }`}
+            >
+              <Save className="h-3.5 w-3.5" />
+              {saving ? 'Saving...' : dirty ? 'Save Routes' : 'Saved'}
+            </button>
+          )}
+          {mockStatus?.running ? (
+            <button
+              type="button"
+              onClick={handleStop}
+              className="inline-flex items-center gap-1.5 rounded bg-rose-600 px-3 py-1.5 font-semibold text-white hover:bg-rose-500"
+            >
+              <Square className="h-3.5 w-3.5 fill-current" />
+              Stop Mock
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleStart}
+              disabled={!draft}
+              className="inline-flex items-center gap-1.5 rounded bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+            >
+              <Play className="h-3.5 w-3.5 fill-current" />
+              Start Mock
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Main Content */}
+      <div className="flex flex-1 overflow-hidden">
+        <div className="flex-1 overflow-y-auto p-5">
+          {!draft ? (
+            <div className="rounded-lg border border-dashed border-zinc-800 p-8 text-center text-zinc-500">
+              Create a collection first to configure mock routes.
+            </div>
+          ) : (
+            <div className="flex flex-col gap-4">
+              <div className="flex items-center justify-between">
+                <div className="text-zinc-400">
+                  Routes for <span className="font-semibold text-zinc-200">{draft.name}</span> (
+                  {draft.mockRoutes?.length ?? 0} custom routes + saved request examples)
+                </div>
+                <button
+                  type="button"
+                  onClick={addRoute}
+                  className="inline-flex items-center gap-1 rounded bg-indigo-600 px-3 py-1.5 font-medium text-white hover:bg-indigo-500"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Add Mock Route
+                </button>
+              </div>
+
+              {(draft.mockRoutes ?? []).length === 0 ? (
+                <div className="rounded-lg border border-dashed border-zinc-800 p-8 text-center text-zinc-500">
+                  No custom mock routes yet. Click &ldquo;Add Mock Route&rdquo; to define endpoints with method,
+                  path/query params, response body, and JS validation.
+                </div>
+              ) : (
+                (draft.mockRoutes ?? []).map((route, idx) => {
+                  const updateRoute = (patch: Partial<MockRouteConfig>) => {
+                    setDraft({
+                      ...draft,
+                      mockRoutes: (draft.mockRoutes ?? []).map((r) =>
+                        r.id === route.id ? { ...r, ...patch } : r
+                      ),
+                    });
+                    setDirty(true);
+                  };
+                  return (
+                    <div
+                      key={route.id}
+                      className="flex flex-col gap-3 rounded-lg border border-zinc-800 bg-zinc-900/30 p-4"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={route.enabled}
+                          onChange={(e) => updateRoute({ enabled: e.target.checked })}
+                          className="h-3.5 w-3.5 accent-indigo-500"
+                        />
+                        <span className="font-mono text-[11px] text-zinc-500">#{idx + 1}</span>
+                        <HttpMethodSelect
+                          value={route.method}
+                          includeWildcard
+                          onChange={(method) => updateRoute({ method })}
+                        />
+                        <input
+                          type="text"
+                          value={route.path}
+                          onChange={(e) => updateRoute({ path: e.target.value })}
+                          placeholder="/api/users/:id"
+                          className="min-w-48 flex-1 rounded border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 font-mono text-zinc-100 outline-none focus:border-indigo-500"
+                        />
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-zinc-500">Status</span>
+                          <StatusBadge status={route.status} />
+                          <input
+                            type="number"
+                            value={route.status}
+                            onChange={(e) =>
+                              updateRoute({ status: Number(e.target.value) || 200 })
+                            }
+                            className="w-16 rounded border border-zinc-700 bg-zinc-950 px-2 py-1.5 font-mono text-zinc-100"
+                          />
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-zinc-500">Delay(ms)</span>
+                          <input
+                            type="number"
+                            min={0}
+                            value={route.delayMs ?? 0}
+                            onChange={(e) =>
+                              updateRoute({
+                                delayMs: Math.max(0, Number(e.target.value) || 0),
+                              })
+                            }
+                            className="w-16 rounded border border-zinc-700 bg-zinc-950 px-2 py-1.5 font-mono text-zinc-100"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDraft({
+                              ...draft,
+                              mockRoutes: (draft.mockRoutes ?? []).filter(
+                                (r) => r.id !== route.id
+                              ),
+                            });
+                            setDirty(true);
+                          }}
+                          className="rounded p-1.5 text-zinc-500 hover:bg-rose-500/10 hover:text-rose-400"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                        <div>
+                          <div className="mb-1 text-[11px] font-medium text-zinc-400">
+                            Required Path Params
+                          </div>
+                          <KeyValueEditor
+                            items={route.requiredParams ?? []}
+                            onChange={(requiredParams) => updateRoute({ requiredParams })}
+                            keyPlaceholder="Param name"
+                            valuePlaceholder="Expected value (blank = any)"
+                          />
+                        </div>
+                        <div>
+                          <div className="mb-1 text-[11px] font-medium text-zinc-400">
+                            Required Query Params
+                          </div>
+                          <KeyValueEditor
+                            items={route.requiredQuery ?? []}
+                            onChange={(requiredQuery) => updateRoute({ requiredQuery })}
+                            keyPlaceholder="Query key"
+                            valuePlaceholder="Expected value (blank = any)"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="mb-1 text-[11px] font-medium text-zinc-400">
+                          Response Headers
+                        </div>
+                        <KeyValueEditor
+                          items={route.headers}
+                          onChange={(headers) => updateRoute({ headers })}
+                          keyPlaceholder="Header"
+                          valuePlaceholder="Value"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                        <div>
+                          <div className="mb-1 text-[11px] font-medium text-zinc-400">
+                            Response Body (supports <code>{'{{params.x}}'}</code>, <code>{'{{query.x}}'}</code>, <code>{'{{body.x}}'}</code>)
+                          </div>
+                          <CodeEditor
+                            rows={6}
+                            value={route.responseBody}
+                            onChange={(responseBody) => updateRoute({ responseBody })}
+                            className="text-emerald-200"
+                          />
+                        </div>
+                        <div>
+                          <div className="mb-1 text-[11px] font-medium text-zinc-400">
+                            JS Request Validation Script
+                          </div>
+                          <CodeEditor
+                            rows={6}
+                            value={route.validationScript ?? ''}
+                            onChange={(validationScript) =>
+                              updateRoute({ validationScript })
+                            }
+                            className="text-amber-200"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Live Mock Traffic Panel */}
+        <div className="hidden w-80 shrink-0 flex-col border-l border-zinc-800 bg-zinc-900/20 lg:flex">
+          <div className="border-b border-zinc-800 px-4 py-3 font-semibold text-zinc-200">
+            Live Mock Traffic ({mockHits.length})
+          </div>
+          <div className="flex-1 overflow-y-auto divide-y divide-zinc-800/60 p-2">
+            {mockHits.length === 0 ? (
+              <div className="p-4 text-center text-zinc-500">
+                Start the mock server and send requests to see live hits and validation errors here.
+              </div>
+            ) : (
+              mockHits.map((hit) => (
+                <div key={hit.id} className="px-2 py-2 font-mono text-[11px]">
+                  <div className="text-[10px] text-zinc-500">
+                    {new Date(hit.timestamp).toLocaleTimeString()}
+                  </div>
+                  <div
+                    className={
+                      hit.level === 'warn' ? 'text-amber-300' : 'text-emerald-300'
+                    }
+                  >
+                    {hit.summary}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

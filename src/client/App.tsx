@@ -59,6 +59,9 @@ const LoadTestPage = lazy(() =>
 const McpPage = lazy(() =>
   import('./pages/McpPage').then((m) => ({ default: m.McpPage }))
 );
+const MockPage = lazy(() =>
+  import('./pages/MockPage').then((m) => ({ default: m.MockPage }))
+);
 const MonitorsPage = lazy(() =>
   import('./pages/MonitorsPage').then((m) => ({ default: m.MonitorsPage }))
 );
@@ -84,6 +87,7 @@ type AppPage =
   | 'runner'
   | 'dashboard'
   | 'monitors'
+  | 'mock'
   | 'load-test'
   | 'environments'
   | 'projects'
@@ -99,6 +103,7 @@ function getPageFromHash(): AppPage {
     h === 'runner' ||
     h === 'dashboard' ||
     h === 'monitors' ||
+    h === 'mock' ||
     h === 'load-test' ||
     h === 'environments' ||
     h === 'projects' ||
@@ -598,6 +603,7 @@ export function App() {
               ['grpc', 'gRPC', 'gRPC Studio', FileCode2],
               ['runner', 'Runner', 'Collection Runner & Performance Stats', ListChecks],
               ['monitors', 'Monitor', 'Scheduled Monitors', Activity],
+              ['mock', 'Mock', 'Local Mock Server & JS Validation', Radio],
               ['load-test', 'Load', 'HTTP Load Tester', Gauge],
               ['environments', 'Envs', 'Environments & Variables', Globe],
             ] as const
@@ -704,6 +710,23 @@ export function App() {
             <RunnerPage project={project} />
           ) : page === 'monitors' ? (
             <MonitorsPage project={project} />
+          ) : page === 'mock' ? (
+            <MockPage
+              project={project}
+              onSaveCollection={async (updatedCol) => {
+                await api.saveCollection(project.folderPath, updatedCol);
+                setProject((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        collections: prev.collections.map((c) =>
+                          c.id === updatedCol.id ? updatedCol : c
+                        ),
+                      }
+                    : prev
+                );
+              }}
+            />
           ) : page === 'load-test' ? (
             <LoadTestPage project={project} />
           ) : page === 'environments' ? (
