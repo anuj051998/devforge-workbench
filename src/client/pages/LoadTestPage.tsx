@@ -1,0 +1,252 @@
+import { Gauge, Play } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import type {
+  CollectionFolder,
+  HttpMethod,
+  HttpRequestItem,
+  LoadTestResult,
+  ProjectData,
+} from '../../shared/types';
+import { api } from '../api';
+import { useToast } from '../components/ToastProvider';
+
+function flattenRequests(
+  project: ProjectData
+): Array<{ label: string; collectionId: string; request: HttpRequestItem }> {
+  const out: Array<{ label: string; collectionId: string; request: HttpRequestItem }> = [];
+  const walkFolder = (colName: string, colId: string, folder: CollectionFolder) => {
+    for (const r of folder.requests) {
+      out.push({ label: `${colName} / ${folder.name} / ${r.name}`, collectionId: colId, request: r });
+    }
+    for (const sub of folder.folders) walkFolder(`${colName} / ${folder.name}`, colId, sub);
+  };
+  for (const col of project.collections) {
+    for (const r of col.requests) {
+      out.push({ label: `${col.name} / ${r.name}`, collectionId: col.id, request: r });
+    }
+    for (const f of col.folders) walkFolder(col.name, col.id, f);
+  }
+  return out;
+}
+
+export function LoadTestPage({ project }: { project: ProjectData }) {
+  const savedRequests = useMemo(() => flattenRequests(project), [project]);
+  const [selectedIdx, setSelectedIdx] = useState<string>('custom');
+  const [method, setMethod] = useState<HttpMethod>('GET');
+  const [url, setUrl] = useState('https://httpbin.org/get?id={{$guid}}');
+  const [concurrency, setConcurrency] = useState(10);
+  const [mode, setMode] = useState<'count' | 'duration'>('count');
+  const [totalRequests, setTotalRequests] = useState(100);
+  const [durationSeconds, setDurationSeconds] = useState(10);
+  const [running, setRunning] = useState(false);
+  const [result, setResult] = useState<LoadTestResult | null>(null);
+  const { notify } = useToast();
+
+  const chosen =
+    selectedIdx !== 'custom' ? savedRequests[Number(selectedIdx)] : undefined;
+
+  const handleRun = async () => {
+    const req: HttpRequestItem = chosen
+      ? chosen.request
+      : {
+          id: 'adhoc-lt',
+          kind: 'http',
+          name: 'Ad-hoc Load Test',
+          method,
+          url,
+          params: [],
+          pathParams: [],
+          headers: [],
+          auth: { type: 'none' },
+          body: { mode: 'none' },
+        };
+
+    if (!req.url.trim()) return;
+    setRunning(true);
+    try {
+      const res = await api.loadTest({
+        request: req,
+        collectionId: chosen?.collectionId,
+        projectFolderPath: project.folderPath,
+        concurrency,
+        totalRequests: mode === 'count' ? totalRequests : undefined,
+        durationSeconds: mode === 'duration' ? durationSeconds : undefined,
+      });
+      setResult(res.result);
+      notify(`Load test finished: ${res.result.rps} req/s`, 'success');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Load test failed', 'error');
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-1 flex-col overflow-y-auto bg-zinc-950 p-6 text-xs">
+      <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
+        <div className="flex items-center gap-2 border-b border-zinc-800 pb-4">
+          <Gauge className="h-5 w-5 text-amber-400" />
+          <div>
+            <h1 className="text-lg font-bold text-zinc-100">HTTP Load Tester</h1>
+            <p className="text-zinc-500">
+              Benchmark any saved collection request or custom endpoint with dynamic per-request mock values.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-3 rounded-lg border border-zinc-800 bg-zinc-900/30 p-4">
+          <label className="flex flex-col gap-1.5">
+            <span className="text-zinc-400">Target Request</span>
+            <select
+              value={selectedIdx}
+              onChange={(e) => setSelectedIdx(e.target.value)}
+              className="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 text-zinc-100 focus:border-indigo-500 focus:outline-none"
+            >
+              <option value="custom">Custom URL / Ad-hoc Request</option>
+              {savedRequests.map((item, idx) => (
+                <option key={item.request.id} value={String(idx)}>
+                  [{item.request.method}] {item.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {selectedIdx === 'custom' && (
+            <div className="flex gap-2">
+              <select
+                value={method}
+                onChange={(e) => setMethod(e.target.value as HttpMethod)}
+                className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-2 font-mono font-bold text-zinc-100"
+              >
+                {(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const).map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="text"
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
+              />
+            </div>
+          )}
+
+          <div className="grid grid-cols-3 gap-3">
+            <label className="flex flex-col gap-1">
+              <span className="text-zinc-400">Concurrency (1–100)</span>
+              <input
+                type="number"
+                min={1}
+                max={100}
+                value={concurrency}
+                onChange={(e) => setConcurrency(Number(e.target.value) || 1)}
+                className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-zinc-400">Mode</span>
+              <select
+                value={mode}
+                onChange={(e) => setMode(e.target.value as 'count' | 'duration')}
+                className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-zinc-100"
+              >
+                <option value="count">Fixed Request Count</option>
+                <option value="duration">Fixed Duration (s)</option>
+              </select>
+            </label>
+            {mode === 'count' ? (
+              <label className="flex flex-col gap-1">
+                <span className="text-zinc-400">Total Requests (1–10,000)</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={10000}
+                  value={totalRequests}
+                  onChange={(e) => setTotalRequests(Number(e.target.value) || 1)}
+                  className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+                />
+              </label>
+            ) : (
+              <label className="flex flex-col gap-1">
+                <span className="text-zinc-400">Duration Seconds (1–60)</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={60}
+                  value={durationSeconds}
+                  onChange={(e) => setDurationSeconds(Number(e.target.value) || 1)}
+                  className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+                />
+              </label>
+            )}
+          </div>
+
+          <div className="flex justify-end">
+            <button
+              type="button"
+              disabled={running}
+              onClick={handleRun}
+              className="inline-flex items-center gap-1.5 rounded bg-amber-600 px-4 py-2 font-semibold text-white hover:bg-amber-500 disabled:opacity-50"
+            >
+              <Play className="h-3.5 w-3.5 fill-current" />
+              {running ? 'Running Load Test...' : 'Run Load Test'}
+            </button>
+          </div>
+        </div>
+
+        {result && (
+          <div className="flex flex-col gap-3 rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
+            <div className="grid grid-cols-4 gap-3">
+              <Metric label="Total Requests" value={String(result.totalRequests)} />
+              <Metric label="Throughput" value={`${result.rps} req/s`} accent="text-indigo-400" />
+              <Metric label="Succeeded" value={String(result.succeeded)} accent="text-emerald-400" />
+              <Metric
+                label="Failed"
+                value={String(result.failed)}
+                accent={result.failed > 0 ? 'text-rose-400' : 'text-zinc-300'}
+              />
+            </div>
+            <div className="grid grid-cols-6 gap-2">
+              <Metric label="Min" value={`${result.minMs}ms`} />
+              <Metric label="Avg" value={`${result.avgMs}ms`} />
+              <Metric label="p50" value={`${result.p50Ms}ms`} />
+              <Metric label="p95" value={`${result.p95Ms}ms`} accent="text-amber-400" />
+              <Metric label="p99" value={`${result.p99Ms}ms`} accent="text-rose-400" />
+              <Metric label="Max" value={`${result.maxMs}ms`} />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-zinc-400">Status Codes:</span>
+              {Object.entries(result.statusCounts).map(([code, cnt]) => (
+                <span
+                  key={code}
+                  className="rounded border border-zinc-700 bg-zinc-950 px-2 py-0.5 font-mono text-zinc-200"
+                >
+                  {code}: {cnt}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Metric({
+  label,
+  value,
+  accent = 'text-zinc-100',
+}: {
+  label: string;
+  value: string;
+  accent?: string;
+}) {
+  return (
+    <div className="rounded border border-zinc-800 bg-zinc-950/70 px-3 py-2">
+      <div className="text-[10px] uppercase tracking-wider text-zinc-500">{label}</div>
+      <div className={`mt-0.5 font-mono text-sm font-semibold ${accent}`}>{value}</div>
+    </div>
+  );
+}

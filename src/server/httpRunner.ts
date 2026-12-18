@@ -1,0 +1,249 @@
+import { Agent, fetch as undiciFetch } from 'undici';
+import type {
+  AuthConfig,
+  ExecuteResponsePayload,
+  HttpRequestItem,
+  ProjectSettings,
+} from '../shared/types.js';
+import { applyPathParams, interpolateString } from './variables.js';
+
+export async function executeHttpRequest(
+  reqItem: HttpRequestItem,
+  vars: Record<string, string>,
+  settings: ProjectSettings,
+  inheritedAuth?: AuthConfig
+): Promise<ExecuteResponsePayload> {
+  const start = performance.now();
+  let resolvedUrl = '';
+
+  try {
+    const rawUrl = interpolateString(reqItem.url.trim(), vars);
+    const withPathParams = applyPathParams(rawUrl, reqItem.pathParams ?? [], vars);
+    const urlObj = new URL(
+      /^https?:\/\//i.test(withPathParams) ? withPathParams : `http://${withPathParams}`
+    );
+
+    // Apply enabled query params
+    for (const param of reqItem.params ?? []) {
+      if (param.enabled && param.key.trim()) {
+        urlObj.searchParams.set(
+          interpolateString(param.key.trim(), vars),
+          interpolateString(param.value, vars)
+        );
+      }
+    }
+
+    // Resolve effective auth
+    const auth =
+      reqItem.auth.type === 'inherit' && inheritedAuth ? inheritedAuth : reqItem.auth;
+
+    const headers: Record<string, string> = {};
+    for (const h of reqItem.headers ?? []) {
+      if (h.enabled && h.key.trim()) {
+        headers[interpolateString(h.key.trim(), vars)] = interpolateString(h.value, vars);
+      }
+    }
+
+    if (auth.type === 'bearer' && auth.bearerToken) {
+      headers['Authorization'] = `Bearer ${interpolateString(auth.bearerToken, vars)}`;
+    } else if (auth.type === 'basic') {
+      const user = interpolateString(auth.basicUsername ?? '', vars);
+      const pass = interpolateString(auth.basicPassword ?? '', vars);
+      const token = Buffer.from(`${user}:${pass}`).toString('base64');
+      headers['Authorization'] = `Basic ${token}`;
+    } else if (auth.type === 'apikey' && auth.apiKeyName && auth.apiKeyValue) {
+      const keyName = interpolateString(auth.apiKeyName, vars);
+      const keyVal = interpolateString(auth.apiKeyValue, vars);
+      if (auth.apiKeyIn === 'query') {
+        urlObj.searchParams.set(keyName, keyVal);
+      } else {
+        headers[keyName] = keyVal;
+      }
+    }
+
+    resolvedUrl = urlObj.toString();
+
+    // Prepare body
+    let bodyPayload: string | undefined;
+    const methodAllowsBody = reqItem.method !== 'GET' && reqItem.method !== 'HEAD';
+    if (methodAllowsBody && reqItem.body.mode !== 'none') {
+      if (reqItem.body.mode === 'json') {
+        bodyPayload = interpolateString(reqItem.body.raw ?? '', vars);
+        if (!hasHeaderCaseInsensitive(headers, 'content-type')) {
+          headers['Content-Type'] = 'application/json';
+        }
+      } else if (reqItem.body.mode === 'graphql') {
+        const query = interpolateString(reqItem.body.graphqlQuery ?? '', vars);
+        let variables: unknown = {};
+        const rawVars = interpolateString(reqItem.body.graphqlVariables ?? '{}', vars).trim();
+        if (rawVars) {
+          try {
+            variables = JSON.parse(rawVars);
+          } catch {
+            variables = {};
+          }
+        }
+        bodyPayload = JSON.stringify({ query, variables });
+        if (!hasHeaderCaseInsensitive(headers, 'content-type')) {
+          headers['Content-Type'] = 'application/json';
+        }
+      } else if (reqItem.body.mode === 'raw') {
+        bodyPayload = interpolateString(reqItem.body.raw ?? '', vars);
+        if (!hasHeaderCaseInsensitive(headers, 'content-type')) {
+          const lang = reqItem.body.rawLanguage ?? 'text';
+          headers['Content-Type'] =
+            lang === 'json'
+              ? 'application/json'
+              : lang === 'xml'
+                ? 'application/xml'
+                : lang === 'html'
+                  ? 'text/html'
+                  : 'text/plain';
+        }
+      } else if (reqItem.body.mode === 'urlencoded') {
+        const sp = new URLSearchParams();
+        for (const item of reqItem.body.urlencoded ?? []) {
+          if (item.enabled && item.key.trim()) {
+            sp.append(
+              interpolateString(item.key.trim(), vars),
+              interpolateString(item.value, vars)
+            );
+          }
+        }
+        bodyPayload = sp.toString();
+        if (!hasHeaderCaseInsensitive(headers, 'content-type')) {
+          headers['Content-Type'] = 'application/x-www-form-urlencoded';
+        }
+      } else if (reqItem.body.mode === 'formdata') {
+        const fd = new FormData();
+        for (const item of reqItem.body.formdata ?? []) {
+          if (item.enabled && item.key.trim()) {
+            fd.append(
+              interpolateString(item.key.trim(), vars),
+              interpolateString(item.value, vars)
+            );
+          }
+        }
+        // Let undici handle multipart boundary via fetch or serialize manually
+        const tempRes = new Response(fd);
+        const ct = tempRes.headers.get('content-type');
+        if (ct) headers['Content-Type'] = ct;
+        bodyPayload = await tempRes.text();
+      }
+    }
+
+    const dispatcher = new Agent({
+      connect: {
+        rejectUnauthorized: settings.verifySsl,
+      },
+    });
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), settings.timeoutMs || 30000);
+
+    try {
+      const response = await undiciFetch(resolvedUrl, {
+        method: reqItem.method,
+        headers,
+        body: bodyPayload,
+        dispatcher,
+        signal: controller.signal,
+        redirect: settings.followRedirects ? 'follow' : 'manual',
+      });
+
+      const arrayBuf = await response.arrayBuffer();
+      const durationMs = Math.round(performance.now() - start);
+      const buffer = Buffer.from(arrayBuf);
+      const responseText = buffer.toString('utf8');
+
+      const respHeaders: Record<string, string> = {};
+      const cookies: Array<{ name: string; value: string; raw: string }> = [];
+
+      const setCookies = response.headers.getSetCookie?.() ?? [];
+      if (setCookies.length > 0) {
+        respHeaders['set-cookie'] = setCookies.join('\n');
+        for (const rawCookie of setCookies) {
+          const firstPart = rawCookie.split(';')[0] ?? '';
+          const eqIdx = firstPart.indexOf('=');
+          if (eqIdx > 0) {
+            cookies.push({
+              name: firstPart.slice(0, eqIdx).trim(),
+              value: firstPart.slice(eqIdx + 1).trim(),
+              raw: rawCookie,
+            });
+          }
+        }
+      }
+
+      response.headers.forEach((v, k) => {
+        if (k.toLowerCase() !== 'set-cookie') {
+          respHeaders[k] = v;
+        }
+      });
+
+      return {
+        ok: response.status >= 200 && response.status < 400,
+        status: response.status,
+        statusText: response.statusText || getStatusText(response.status),
+        durationMs,
+        sizeBytes: buffer.byteLength,
+        resolvedUrl: response.url || resolvedUrl,
+        requestHeaders: headers,
+        headers: respHeaders,
+        cookies,
+        body: responseText,
+        contentType: respHeaders['content-type'] ?? 'text/plain',
+      };
+    } finally {
+      clearTimeout(timer);
+      await dispatcher.close();
+    }
+  } catch (err) {
+    const durationMs = Math.round(performance.now() - start);
+    const message = err instanceof Error ? err.message : String(err);
+    return {
+      ok: false,
+      status: 0,
+      statusText: 'Network Error',
+      durationMs,
+      sizeBytes: 0,
+      resolvedUrl: resolvedUrl || reqItem.url,
+      requestHeaders: {},
+      headers: {},
+      cookies: [],
+      body: '',
+      contentType: 'text/plain',
+      error: message,
+    };
+  }
+}
+
+function hasHeaderCaseInsensitive(headers: Record<string, string>, target: string): boolean {
+  const lower = target.toLowerCase();
+  return Object.keys(headers).some((k) => k.toLowerCase() === lower);
+}
+
+function getStatusText(code: number): string {
+  const map: Record<number, string> = {
+    200: 'OK',
+    201: 'Created',
+    202: 'Accepted',
+    204: 'No Content',
+    301: 'Moved Permanently',
+    302: 'Found',
+    304: 'Not Modified',
+    400: 'Bad Request',
+    401: 'Unauthorized',
+    403: 'Forbidden',
+    404: 'Not Found',
+    405: 'Method Not Allowed',
+    409: 'Conflict',
+    422: 'Unprocessable Entity',
+    429: 'Too Many Requests',
+    500: 'Internal Server Error',
+    502: 'Bad Gateway',
+    503: 'Service Unavailable',
+    504: 'Gateway Timeout',
+  };
+  return map[code] ?? '';
+}

@@ -1,0 +1,369 @@
+export type HttpMethod =
+  | 'GET'
+  | 'POST'
+  | 'PUT'
+  | 'PATCH'
+  | 'DELETE'
+  | 'HEAD'
+  | 'OPTIONS';
+
+export interface KeyValuePair {
+  id: string;
+  key: string;
+  value: string;
+  enabled: boolean;
+  description?: string;
+  secret?: boolean;
+}
+
+export interface AuthConfig {
+  type: 'inherit' | 'none' | 'bearer' | 'basic' | 'apikey';
+  bearerToken?: string;
+  basicUsername?: string;
+  basicPassword?: string;
+  apiKeyName?: string;
+  apiKeyValue?: string;
+  apiKeyIn?: 'header' | 'query';
+}
+
+export interface BodyConfig {
+  mode: 'none' | 'json' | 'raw' | 'urlencoded' | 'formdata' | 'graphql';
+  raw?: string;
+  rawLanguage?: 'json' | 'text' | 'xml' | 'html' | 'javascript';
+  urlencoded?: KeyValuePair[];
+  formdata?: KeyValuePair[];
+  graphqlQuery?: string;
+  graphqlVariables?: string;
+}
+
+export interface SavedExample {
+  id: string;
+  name: string;
+  status: number;
+  statusText: string;
+  headers: Record<string, string>;
+  body: string;
+  createdAt: string;
+}
+
+export interface HttpRequestItem {
+  id: string;
+  kind: 'http';
+  name: string;
+  method: HttpMethod;
+  url: string;
+  params: KeyValuePair[];
+  pathParams: KeyValuePair[];
+  headers: KeyValuePair[];
+  auth: AuthConfig;
+  body: BodyConfig;
+  preRequestScript?: string;
+  postResponseScript?: string;
+  examples?: SavedExample[];
+  description?: string;
+}
+
+export interface CollectionFolder {
+  id: string;
+  name: string;
+  auth?: AuthConfig;
+  folders: CollectionFolder[];
+  requests: HttpRequestItem[];
+}
+
+export interface Collection {
+  id: string;
+  name: string;
+  description?: string;
+  auth?: AuthConfig;
+  variables: KeyValuePair[];
+  folders: CollectionFolder[];
+  requests: HttpRequestItem[];
+}
+
+export interface Environment {
+  id: string;
+  name: string;
+  variables: KeyValuePair[];
+}
+
+export interface ProjectSettings {
+  timeoutMs: number;
+  verifySsl: boolean;
+  followRedirects: boolean;
+}
+
+export interface ProjectMeta {
+  id: string;
+  name: string;
+  settings: ProjectSettings;
+  activeEnvironmentId: string | null;
+}
+
+export interface ProjectData {
+  id: string;
+  name: string;
+  folderPath: string;
+  settings: ProjectSettings;
+  collections: Collection[];
+  environments: Environment[];
+  activeEnvironmentId: string | null;
+}
+
+export interface HistoryEntry {
+  id: string;
+  timestamp: string;
+  method: HttpMethod;
+  url: string;
+  resolvedUrl: string;
+  status: number;
+  statusText: string;
+  durationMs: number;
+  sizeBytes: number;
+  requestSnapshot: HttpRequestItem;
+}
+
+export interface RecentFolder {
+  path: string;
+  name: string;
+  lastOpenedAt: string;
+  exists?: boolean;
+}
+
+export interface AppSettings {
+  theme: 'dark' | 'light';
+  accent: 'indigo' | 'emerald' | 'amber' | 'rose';
+  splitLayout: 'vertical' | 'horizontal';
+  editorFontSize: number;
+  tabSize: number;
+  wordWrap: boolean;
+  defaultTimeoutMs: number;
+  previewCapKb: number;
+}
+
+export interface GlobalConfig {
+  recentFolders: RecentFolder[];
+  activeFolderPath: string | null;
+  globalVariables: KeyValuePair[];
+  theme: 'dark' | 'light';
+  settings?: AppSettings;
+}
+
+export interface TestAssertionResult {
+  name: string;
+  passed: boolean;
+  error?: string;
+}
+
+export interface ExecuteRequestPayload {
+  request: HttpRequestItem;
+  collectionId?: string;
+  folderAuth?: AuthConfig;
+  projectFolderPath?: string;
+}
+
+export interface ExecuteResponsePayload {
+  ok: boolean;
+  status: number;
+  statusText: string;
+  durationMs: number;
+  sizeBytes: number;
+  resolvedUrl: string;
+  requestHeaders: Record<string, string>;
+  headers: Record<string, string>;
+  cookies: Array<{ name: string; value: string; raw: string }>;
+  body: string;
+  contentType: string;
+  error?: string;
+  testResults?: TestAssertionResult[];
+  scriptLogs?: string[];
+  envUpdates?: Record<string, string>;
+}
+
+export interface WorkspaceExportBundle {
+  format: 'localpost-workspace-v1';
+  exportedAt: string;
+  projectName: string;
+  settings: ProjectSettings;
+  collections: Collection[];
+  environments: Environment[];
+}
+
+export interface LoadTestPayload {
+  request: HttpRequestItem;
+  collectionId?: string;
+  folderAuth?: AuthConfig;
+  projectFolderPath?: string;
+  concurrency: number;
+  totalRequests?: number;
+  durationSeconds?: number;
+}
+
+export interface LoadTestResult {
+  totalRequests: number;
+  succeeded: number;
+  failed: number;
+  totalDurationMs: number;
+  rps: number;
+  minMs: number;
+  avgMs: number;
+  p50Ms: number;
+  p95Ms: number;
+  p99Ms: number;
+  maxMs: number;
+  totalBytes: number;
+  statusCounts: Record<string, number>;
+  sampleErrors: string[];
+}
+
+export interface McpServerProfile {
+  id: string;
+  name: string;
+  transport: 'stdio' | 'http';
+  command?: string;
+  args?: string;
+  cwd?: string;
+  env?: KeyValuePair[];
+  url?: string;
+  headers?: KeyValuePair[];
+}
+
+export interface McpToolInfo {
+  name: string;
+  description?: string;
+  inputSchema?: Record<string, unknown>;
+}
+
+export interface McpResourceInfo {
+  uri: string;
+  name: string;
+  description?: string;
+  mimeType?: string;
+}
+
+export interface McpPromptInfo {
+  name: string;
+  description?: string;
+  arguments?: Array<{ name: string; description?: string; required?: boolean }>;
+}
+
+export interface McpSessionInfo {
+  sessionId: string;
+  profileId: string;
+  serverName: string;
+  serverVersion: string;
+  capabilities: Record<string, unknown>;
+  tools: McpToolInfo[];
+  resources: McpResourceInfo[];
+  prompts: McpPromptInfo[];
+}
+
+export interface McpLogEntry {
+  timestamp: string;
+  level: 'info' | 'stderr' | 'rpc' | 'error';
+  message: string;
+}
+
+export interface WsMessage {
+  id: string;
+  timestamp: string;
+  direction: 'sent' | 'received' | 'system';
+  data: string;
+}
+
+export interface SseEventItem {
+  id: string;
+  timestamp: string;
+  event: string;
+  eventId?: string;
+  data: string;
+}
+
+export interface CollectionRunPayload {
+  folderPath: string;
+  collectionId: string;
+  folderId?: string;
+  iterations?: number;
+  delayMs?: number;
+  dataRows?: Array<Record<string, string>>;
+}
+
+export interface CollectionRunItemResult {
+  iteration: number;
+  requestId: string;
+  name: string;
+  method: HttpMethod;
+  url: string;
+  status: number;
+  durationMs: number;
+  tests: TestAssertionResult[];
+  error?: string;
+}
+
+export interface CollectionRunResult {
+  collectionName: string;
+  totalRequests: number;
+  totalTests: number;
+  passedTests: number;
+  failedTests: number;
+  durationMs: number;
+  items: CollectionRunItemResult[];
+}
+
+export interface FlowExtraction {
+  id: string;
+  varName: string;
+  source: 'body' | 'header' | 'status';
+  path: string; // e.g. "data.id" or "items.0.token"
+}
+
+export type FlowStepKind = 'request' | 'parallel' | 'loop' | 'delay';
+
+export interface FlowStep {
+  id: string;
+  kind?: FlowStepKind;
+  name: string;
+  request: HttpRequestItem;
+  extractions: FlowExtraction[];
+  delayMs?: number;
+  stopOnError?: boolean;
+  branches?: FlowStep[];
+  children?: FlowStep[];
+  loopCount?: number;
+  loopOverVar?: string;
+}
+
+export interface ApiFlow {
+  id: string;
+  name: string;
+  description?: string;
+  steps: FlowStep[];
+}
+
+export interface FlowStepResult {
+  stepId: string;
+  name: string;
+  method: HttpMethod;
+  resolvedUrl: string;
+  status: number;
+  ok: boolean;
+  durationMs: number;
+  extractedVars: Record<string, string>;
+  tests: TestAssertionResult[];
+  responseBody: string;
+  error?: string;
+}
+
+export interface FlowRunResult {
+  flowId: string;
+  flowName: string;
+  ok: boolean;
+  totalDurationMs: number;
+  stepResults: FlowStepResult[];
+}
+
+export type FlowProgressEvent =
+  | { type: 'step-start'; stepId: string; name: string }
+  | { type: 'step-done'; result: FlowStepResult }
+  | { type: 'flow-done'; result: FlowRunResult }
+  | { type: 'error'; error: string };

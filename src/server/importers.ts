@@ -1,0 +1,612 @@
+import { randomUUID } from 'node:crypto';
+import yaml from 'js-yaml';
+import type {
+  AuthConfig,
+  BodyConfig,
+  Collection,
+  CollectionFolder,
+  Environment,
+  HttpMethod,
+  HttpRequestItem,
+  KeyValuePair,
+  SavedExample,
+} from '../shared/types.js';
+
+const VALID_METHODS: Set<string> = new Set([
+  'GET',
+  'POST',
+  'PUT',
+  'PATCH',
+  'DELETE',
+  'HEAD',
+  'OPTIONS',
+]);
+
+function normalizeMethod(m?: string): HttpMethod {
+  const upper = (m ?? 'GET').toUpperCase();
+  return VALID_METHODS.has(upper) ? (upper as HttpMethod) : 'GET';
+}
+
+function kv(key: string, value: string, enabled = true, description?: string, secret = false): KeyValuePair {
+  return { id: randomUUID(), key, value, enabled, description, secret };
+}
+
+// ============================================================================
+// 1. Postman Collection v2.0 / v2.1 & Environment Importer
+// ============================================================================
+
+export function parsePostmanCollection(raw: unknown): Collection {
+  const doc = typeof raw === 'string' ? JSON.parse(raw) : (raw as Record<string, unknown>);
+  if (!doc || typeof doc !== 'object') {
+    throw new Error('Invalid Postman collection JSON');
+  }
+
+  const info = (doc.info as Record<string, unknown>) ?? {};
+  const name = String(info.name ?? 'Imported Postman Collection');
+  const description = info.description ? String(info.description) : undefined;
+  const auth = parsePostmanAuth(doc.auth);
+
+  const variables: KeyValuePair[] = Array.isArray(doc.variable)
+    ? doc.variable.map((v: Record<string, unknown>) =>
+        kv(
+          String(v.key ?? ''),
+          String(v.value ?? ''),
+          v.disabled !== true,
+          undefined,
+          v.type === 'secret'
+        )
+      )
+    : [];
+
+  const { folders, requests } = parsePostmanItems(
+    Array.isArray(doc.item) ? doc.item : []
+  );
+
+  return {
+    id: randomUUID(),
+    name,
+    description,
+    auth,
+    variables,
+    folders,
+    requests,
+  };
+}
+
+function parsePostmanItems(items: unknown[]): {
+  folders: CollectionFolder[];
+  requests: HttpRequestItem[];
+} {
+  const folders: CollectionFolder[] = [];
+  const requests: HttpRequestItem[] = [];
+
+  for (const rawItem of items) {
+    if (!rawItem || typeof rawItem !== 'object') continue;
+    const item = rawItem as Record<string, unknown>;
+
+    if (Array.isArray(item.item)) {
+      const nested = parsePostmanItems(item.item);
+      folders.push({
+        id: randomUUID(),
+        name: String(item.name ?? 'Folder'),
+        auth: parsePostmanAuth(item.auth),
+        folders: nested.folders,
+        requests: nested.requests,
+      });
+    } else if (item.request) {
+      requests.push(parsePostmanRequest(item));
+    }
+  }
+
+  return { folders, requests };
+}
+
+function parsePostmanRequest(item: Record<string, unknown>): HttpRequestItem {
+  const req =
+    typeof item.request === 'string'
+      ? ({ method: 'GET', url: item.request } as Record<string, unknown>)
+      : ((item.request as Record<string, unknown>) ?? {});
+
+  const { url, params, pathParams } = parsePostmanUrl(req.url);
+
+  const headers: KeyValuePair[] = Array.isArray(req.header)
+    ? req.header.map((h: Record<string, unknown>) =>
+        kv(
+          String(h.key ?? ''),
+          String(h.value ?? ''),
+          h.disabled !== true,
+          h.description ? String(h.description) : undefined
+        )
+      )
+    : [];
+
+  const auth = parsePostmanAuth(req.auth) ?? { type: 'inherit' };
+  const body = parsePostmanBody(req.body);
+
+  const examples: SavedExample[] = Array.isArray(item.response)
+    ? item.response.map((ex: Record<string, unknown>) => {
+        const exHeaders: Record<string, string> = {};
+        if (Array.isArray(ex.header)) {
+          for (const h of ex.header as Array<Record<string, unknown>>) {
+            if (h.key) exHeaders[String(h.key)] = String(h.value ?? '');
+          }
+        }
+        return {
+          id: randomUUID(),
+          name: String(ex.name ?? 'Example'),
+          status: Number(ex.code ?? 200),
+          statusText: String(ex.status ?? 'OK'),
+          headers: exHeaders,
+          body: String(ex.body ?? ''),
+          createdAt: new Date().toISOString(),
+        };
+      })
+    : [];
+
+  return {
+    id: randomUUID(),
+    kind: 'http',
+    name: String(item.name ?? url ?? 'Request'),
+    method: normalizeMethod(req.method ? String(req.method) : 'GET'),
+    url,
+    params,
+    pathParams,
+    headers,
+    auth,
+    body,
+    examples: examples.length > 0 ? examples : undefined,
+    description: req.description ? String(req.description) : undefined,
+  };
+}
+
+function parsePostmanUrl(rawUrl: unknown): {
+  url: string;
+  params: KeyValuePair[];
+  pathParams: KeyValuePair[];
+} {
+  if (typeof rawUrl === 'string') {
+    return { url: rawUrl, params: [], pathParams: [] };
+  }
+  if (!rawUrl || typeof rawUrl !== 'object') {
+    return { url: '', params: [], pathParams: [] };
+  }
+  const u = rawUrl as Record<string, unknown>;
+  let url = String(u.raw ?? '');
+  const qIdx = url.indexOf('?');
+  if (qIdx !== -1) {
+    url = url.slice(0, qIdx);
+  }
+
+  const params: KeyValuePair[] = Array.isArray(u.query)
+    ? u.query.map((q: Record<string, unknown>) =>
+        kv(
+          String(q.key ?? ''),
+          String(q.value ?? ''),
+          q.disabled !== true,
+          q.description ? String(q.description) : undefined
+        )
+      )
+    : [];
+
+  const pathParams: KeyValuePair[] = Array.isArray(u.variable)
+    ? u.variable.map((v: Record<string, unknown>) =>
+        kv(
+          String(v.key ?? ''),
+          String(v.value ?? ''),
+          true,
+          v.description ? String(v.description) : undefined
+        )
+      )
+    : [];
+
+  return { url, params, pathParams };
+}
+
+function parsePostmanAuth(rawAuth: unknown): AuthConfig | undefined {
+  if (!rawAuth || typeof rawAuth !== 'object') return undefined;
+  const a = rawAuth as Record<string, unknown>;
+  const type = String(a.type ?? 'none').toLowerCase();
+
+  const readPairs = (arr: unknown): Record<string, string> => {
+    const out: Record<string, string> = {};
+    if (Array.isArray(arr)) {
+      for (const item of arr as Array<Record<string, unknown>>) {
+        if (item.key) out[String(item.key)] = String(item.value ?? '');
+      }
+    }
+    return out;
+  };
+
+  if (type === 'bearer') {
+    const map = readPairs(a.bearer);
+    return { type: 'bearer', bearerToken: map.token ?? '' };
+  }
+  if (type === 'basic') {
+    const map = readPairs(a.basic);
+    return {
+      type: 'basic',
+      basicUsername: map.username ?? '',
+      basicPassword: map.password ?? '',
+    };
+  }
+  if (type === 'apikey') {
+    const map = readPairs(a.apikey);
+    return {
+      type: 'apikey',
+      apiKeyName: map.key ?? 'X-API-Key',
+      apiKeyValue: map.value ?? '',
+      apiKeyIn: map.in === 'query' ? 'query' : 'header',
+    };
+  }
+  if (type === 'noauth') return { type: 'none' };
+  return undefined;
+}
+
+function parsePostmanBody(rawBody: unknown): BodyConfig {
+  if (!rawBody || typeof rawBody !== 'object') return { mode: 'none' };
+  const b = rawBody as Record<string, unknown>;
+  const mode = String(b.mode ?? 'none');
+
+  if (mode === 'raw') {
+    const options = (b.options as Record<string, unknown>) ?? {};
+    const rawLang =
+      ((options.raw as Record<string, unknown>)?.language as string) ?? 'json';
+    const isJson = rawLang === 'json';
+    return {
+      mode: isJson ? 'json' : 'raw',
+      raw: String(b.raw ?? ''),
+      rawLanguage: isJson
+        ? 'json'
+        : rawLang === 'xml' || rawLang === 'html' || rawLang === 'javascript'
+          ? rawLang
+          : 'text',
+    };
+  }
+
+  if (mode === 'urlencoded' && Array.isArray(b.urlencoded)) {
+    return {
+      mode: 'urlencoded',
+      urlencoded: b.urlencoded.map((item: Record<string, unknown>) =>
+        kv(String(item.key ?? ''), String(item.value ?? ''), item.disabled !== true)
+      ),
+    };
+  }
+
+  if (mode === 'formdata' && Array.isArray(b.formdata)) {
+    return {
+      mode: 'formdata',
+      formdata: b.formdata.map((item: Record<string, unknown>) =>
+        kv(String(item.key ?? ''), String(item.value ?? ''), item.disabled !== true)
+      ),
+    };
+  }
+
+  return { mode: 'none' };
+}
+
+export function parsePostmanEnvironment(raw: unknown): Environment {
+  const doc = typeof raw === 'string' ? JSON.parse(raw) : (raw as Record<string, unknown>);
+  if (!doc || typeof doc !== 'object') {
+    throw new Error('Invalid Postman environment JSON');
+  }
+  const name = String(doc.name ?? 'Imported Environment');
+  const values = Array.isArray(doc.values) ? doc.values : [];
+  const variables: KeyValuePair[] = values.map((v: Record<string, unknown>) =>
+    kv(
+      String(v.key ?? ''),
+      String(v.value ?? ''),
+      v.enabled !== false,
+      undefined,
+      v.type === 'secret'
+    )
+  );
+  return { id: randomUUID(), name, variables };
+}
+
+// ============================================================================
+// 2. OpenAPI 3.x / Swagger 2.0 Importer (JSON or YAML)
+// ============================================================================
+
+export function parseOpenApiSpec(rawText: string): Collection {
+  let doc: Record<string, unknown>;
+  try {
+    doc = JSON.parse(rawText) as Record<string, unknown>;
+  } catch {
+    doc = yaml.load(rawText) as Record<string, unknown>;
+  }
+
+  if (!doc || typeof doc !== 'object' || (!doc.openapi && !doc.swagger)) {
+    throw new Error('Not a valid OpenAPI 3.x or Swagger 2.0 specification');
+  }
+
+  const info = (doc.info as Record<string, unknown>) ?? {};
+  const title = String(info.title ?? 'OpenAPI Collection');
+  const description = info.description ? String(info.description) : undefined;
+
+  // Determine baseUrl
+  let baseUrl = 'http://localhost:3000';
+  if (Array.isArray(doc.servers) && doc.servers.length > 0) {
+    const first = doc.servers[0] as Record<string, unknown>;
+    if (first.url) baseUrl = String(first.url);
+  } else if (doc.host) {
+    const scheme =
+      Array.isArray(doc.schemes) && doc.schemes.length > 0
+        ? String(doc.schemes[0])
+        : 'https';
+    const basePath = doc.basePath ? String(doc.basePath) : '';
+    baseUrl = `${scheme}://${String(doc.host)}${basePath}`;
+  }
+
+  const variables: KeyValuePair[] = [kv('baseUrl', baseUrl, true, 'Base API URL')];
+
+  const folderMap = new Map<string, CollectionFolder>();
+  const rootRequests: HttpRequestItem[] = [];
+
+  const paths = (doc.paths as Record<string, Record<string, unknown>>) ?? {};
+  for (const [routePath, pathItem] of Object.entries(paths)) {
+    if (!pathItem || typeof pathItem !== 'object') continue;
+    const sharedParams = Array.isArray(pathItem.parameters) ? pathItem.parameters : [];
+
+    for (const [methodKey, opRaw] of Object.entries(pathItem)) {
+      const upper = methodKey.toUpperCase();
+      if (!VALID_METHODS.has(upper) || !opRaw || typeof opRaw !== 'object') continue;
+
+      const op = opRaw as Record<string, unknown>;
+      const opParams = [
+        ...sharedParams,
+        ...(Array.isArray(op.parameters) ? op.parameters : []),
+      ] as Array<Record<string, unknown>>;
+
+      const queryParams: KeyValuePair[] = [];
+      const pathParams: KeyValuePair[] = [];
+      const headers: KeyValuePair[] = [];
+      let body: BodyConfig = { mode: 'none' };
+
+      for (const p of opParams) {
+        const resolvedParam = resolveRef(p, doc) as Record<string, unknown>;
+        const pIn = String(resolvedParam.in ?? '');
+        const pName = String(resolvedParam.name ?? '');
+        const pDesc = resolvedParam.description
+          ? String(resolvedParam.description)
+          : undefined;
+        const exampleVal =
+          resolvedParam.example !== undefined
+            ? String(resolvedParam.example)
+            : '';
+
+        if (pIn === 'query') {
+          queryParams.push(kv(pName, exampleVal, Boolean(resolvedParam.required), pDesc));
+        } else if (pIn === 'path') {
+          pathParams.push(kv(pName, exampleVal || `:${pName}`, true, pDesc));
+        } else if (pIn === 'header') {
+          headers.push(kv(pName, exampleVal, Boolean(resolvedParam.required), pDesc));
+        } else if (pIn === 'body' && resolvedParam.schema) {
+          // Swagger 2.0 body parameter
+          const sample = generateSampleFromSchema(resolvedParam.schema, doc);
+          body = {
+            mode: 'json',
+            raw: JSON.stringify(sample, null, 2),
+            rawLanguage: 'json',
+          };
+        }
+      }
+
+      // OpenAPI 3.x requestBody
+      if (op.requestBody && typeof op.requestBody === 'object') {
+        const rb = resolveRef(op.requestBody, doc) as Record<string, unknown>;
+        const content = (rb.content as Record<string, Record<string, unknown>>) ?? {};
+        const jsonMedia = content['application/json'] ?? Object.values(content)[0];
+        if (jsonMedia?.schema) {
+          const sample =
+            jsonMedia.example !== undefined
+              ? jsonMedia.example
+              : generateSampleFromSchema(jsonMedia.schema, doc);
+          body = {
+            mode: 'json',
+            raw: JSON.stringify(sample, null, 2),
+            rawLanguage: 'json',
+          };
+        }
+      }
+
+      const cleanRoute = routePath.startsWith('/') ? routePath : `/${routePath}`;
+      const reqItem: HttpRequestItem = {
+        id: randomUUID(),
+        kind: 'http',
+        name: String(op.summary ?? op.operationId ?? `${upper} ${cleanRoute}`),
+        method: upper as HttpMethod,
+        url: `{{baseUrl}}${cleanRoute}`,
+        params: queryParams,
+        pathParams,
+        headers,
+        auth: { type: 'inherit' },
+        body,
+        description: op.description ? String(op.description) : undefined,
+      };
+
+      const tags = Array.isArray(op.tags) ? op.tags : [];
+      if (tags.length > 0) {
+        const tagName = String(tags[0]);
+        let folder = folderMap.get(tagName);
+        if (!folder) {
+          folder = {
+            id: randomUUID(),
+            name: tagName,
+            folders: [],
+            requests: [],
+          };
+          folderMap.set(tagName, folder);
+        }
+        folder.requests.push(reqItem);
+      } else {
+        rootRequests.push(reqItem);
+      }
+    }
+  }
+
+  return {
+    id: randomUUID(),
+    name: title,
+    description,
+    variables,
+    folders: Array.from(folderMap.values()),
+    requests: rootRequests,
+  };
+}
+
+function resolveRef(
+  obj: unknown,
+  root: Record<string, unknown>,
+  seen = new Set<string>()
+): unknown {
+  if (!obj || typeof obj !== 'object') return obj;
+  const rec = obj as Record<string, unknown>;
+  if (typeof rec.$ref !== 'string') return obj;
+  if (seen.has(rec.$ref)) return {};
+  seen.add(rec.$ref);
+
+  if (rec.$ref.startsWith('#/')) {
+    const parts = rec.$ref.slice(2).split('/');
+    let cur: unknown = root;
+    for (const part of parts) {
+      if (cur && typeof cur === 'object') {
+        cur = (cur as Record<string, unknown>)[part];
+      } else {
+        return {};
+      }
+    }
+    return resolveRef(cur, root, seen);
+  }
+  return obj;
+}
+
+function generateSampleFromSchema(
+  rawSchema: unknown,
+  root: Record<string, unknown>,
+  depth = 0
+): unknown {
+  if (depth > 4 || !rawSchema || typeof rawSchema !== 'object') return {};
+  const schema = resolveRef(rawSchema, root) as Record<string, unknown>;
+  if (!schema || typeof schema !== 'object') return {};
+
+  if (schema.example !== undefined) return schema.example;
+  if (Array.isArray(schema.enum) && schema.enum.length > 0) return schema.enum[0];
+
+  const type = String(schema.type ?? (schema.properties ? 'object' : 'string'));
+  if (type === 'object') {
+    const out: Record<string, unknown> = {};
+    const props = (schema.properties as Record<string, unknown>) ?? {};
+    for (const [k, propSchema] of Object.entries(props)) {
+      out[k] = generateSampleFromSchema(propSchema, root, depth + 1);
+    }
+    return out;
+  }
+  if (type === 'array') {
+    return [generateSampleFromSchema(schema.items, root, depth + 1)];
+  }
+  if (type === 'integer' || type === 'number') return 0;
+  if (type === 'boolean') return false;
+  if (schema.format === 'date-time') return '2026-01-01T00:00:00Z';
+  if (schema.format === 'email') return 'user@example.com';
+  if (schema.format === 'uuid') return '00000000-0000-0000-0000-000000000000';
+  return 'string';
+}
+
+// ============================================================================
+// 3. cURL Command Importer
+// ============================================================================
+
+export function parseCurlCommand(curlText: string): HttpRequestItem {
+  const tokens = tokenizeShell(curlText.trim());
+  if (tokens.length === 0) {
+    throw new Error('Empty cURL command');
+  }
+
+  let method: HttpMethod = 'GET';
+  let explicitMethod = false;
+  let url = '';
+  const headers: KeyValuePair[] = [];
+  const dataParts: string[] = [];
+
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    if (i === 0 && tok.toLowerCase() === 'curl') continue;
+
+    if ((tok === '-X' || tok === '--request') && tokens[i + 1]) {
+      method = normalizeMethod(tokens[++i]);
+      explicitMethod = true;
+    } else if ((tok === '-H' || tok === '--header') && tokens[i + 1]) {
+      const h = tokens[++i];
+      const colon = h.indexOf(':');
+      if (colon > 0) {
+        headers.push(kv(h.slice(0, colon).trim(), h.slice(colon + 1).trim()));
+      }
+    } else if (
+      (tok === '-d' || tok === '--data' || tok === '--data-raw' || tok === '--data-binary') &&
+      tokens[i + 1]
+    ) {
+      dataParts.push(tokens[++i]);
+    } else if (!tok.startsWith('-') && !url) {
+      url = tok;
+    }
+  }
+
+  if (!explicitMethod && dataParts.length > 0) {
+    method = 'POST';
+  }
+
+  const rawBody = dataParts.join('&');
+  let body: BodyConfig = { mode: 'none' };
+  if (rawBody) {
+    const looksJson = rawBody.trim().startsWith('{') || rawBody.trim().startsWith('[');
+    body = {
+      mode: looksJson ? 'json' : 'raw',
+      raw: rawBody,
+      rawLanguage: looksJson ? 'json' : 'text',
+    };
+  }
+
+  return {
+    id: randomUUID(),
+    kind: 'http',
+    name: url ? `${method} ${url}` : 'Imported cURL',
+    method,
+    url,
+    params: [],
+    pathParams: [],
+    headers,
+    auth: { type: 'none' },
+    body,
+  };
+}
+
+function tokenizeShell(input: string): string[] {
+  const cleaned = input.replace(/\\\r?\n/g, ' ');
+  const tokens: string[] = [];
+  let cur = '';
+  let quote: '"' | "'" | null = null;
+
+  for (let i = 0; i < cleaned.length; i++) {
+    const ch = cleaned[i];
+    if (quote) {
+      if (ch === quote) {
+        quote = null;
+      } else if (ch === '\\' && quote === '"' && i + 1 < cleaned.length) {
+        cur += cleaned[++i];
+      } else {
+        cur += ch;
+      }
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (/\s/.test(ch)) {
+      if (cur.length > 0) {
+        tokens.push(cur);
+        cur = '';
+      }
+    } else {
+      cur += ch;
+    }
+  }
+  if (cur.length > 0) tokens.push(cur);
+  return tokens;
+}

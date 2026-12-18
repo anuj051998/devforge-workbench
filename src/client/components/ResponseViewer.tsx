@@ -1,0 +1,318 @@
+import { Check, CheckCircle2, Copy, Download, Search, XCircle } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import type { ExecuteResponsePayload } from '../../shared/types';
+import { JsonHighlight } from './JsonHighlight';
+import { useToast } from './ToastProvider';
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export function ResponseViewer({
+  response,
+  isSending,
+  previewCapKb = 200,
+  fontSize = 12,
+  wordWrap = true,
+}: {
+  response: ExecuteResponsePayload | null;
+  isSending: boolean;
+  previewCapKb?: number;
+  fontSize?: number;
+  wordWrap?: boolean;
+}) {
+  const [tab, setTab] = useState<'pretty' | 'raw' | 'preview' | 'headers' | 'cookies' | 'tests' | 'console'>(
+    'pretty'
+  );
+  const [search, setSearch] = useState('');
+  const [copied, setCopied] = useState(false);
+  const { notify } = useToast();
+
+  const maxChars = Math.max(10_000, previewCapKb * 1024);
+  const isTruncated = (response?.body?.length ?? 0) > maxChars;
+
+  const { formattedBody, isJson } = useMemo(() => {
+    if (!response?.body) return { formattedBody: '', isJson: false };
+    const slice = isTruncated ? response.body.slice(0, maxChars) : response.body;
+    if (isTruncated) return { formattedBody: slice, isJson: false };
+    try {
+      const parsed = JSON.parse(slice);
+      return { formattedBody: JSON.stringify(parsed, null, 2), isJson: true };
+    } catch {
+      return { formattedBody: slice, isJson: false };
+    }
+  }, [response?.body, isTruncated, maxChars]);
+
+  const downloadFullBody = () => {
+    if (!response) return;
+    const blob = new Blob([response.body], { type: response.contentType || 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = response.contentType.includes('json') ? 'response.json' : 'response.txt';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  if (isSending) {
+    return (
+      <div className="flex flex-1 items-center justify-center bg-zinc-950 text-xs text-zinc-500">
+        Sending request via local Node.js runner...
+      </div>
+    );
+  }
+
+  if (!response) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-1 bg-zinc-950 text-xs text-zinc-500">
+        <p>Hit <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-zinc-300">Send</kbd> or <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-zinc-300">Ctrl+Enter</kbd> to execute.</p>
+        <p className="text-[11px] text-zinc-600">All requests run through your local Node.js server (zero CORS).</p>
+      </div>
+    );
+  }
+
+  const statusColor =
+    response.status >= 200 && response.status < 300
+      ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+      : response.status >= 300 && response.status < 400
+        ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+        : 'bg-rose-500/15 text-rose-400 border-rose-500/30';
+
+  const headerEntries = Object.entries(response.headers);
+  const testResults = response.testResults ?? [];
+  const passedTests = testResults.filter((t) => t.passed).length;
+  const scriptLogs = response.scriptLogs ?? [];
+
+  const copyBody = async () => {
+    await navigator.clipboard.writeText(tab === 'pretty' ? formattedBody : response.body);
+    setCopied(true);
+    notify('Response copied to clipboard', 'success');
+    setTimeout(() => setCopied(false), 1500);
+  };
+
+  return (
+    <div className="flex flex-1 flex-col overflow-hidden bg-zinc-950">
+      {/* Status & Tabs Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 px-3 py-2">
+        <div className="flex items-center gap-1 text-xs">
+          {(
+            [
+              ['pretty', 'Pretty'],
+              ['raw', 'Raw'],
+              ['preview', 'Preview'],
+              ['headers', `Headers (${headerEntries.length})`],
+              ['cookies', `Cookies (${response.cookies.length})`],
+              ['tests', `Tests (${passedTests}/${testResults.length})`],
+              ['console', `Console (${scriptLogs.length})`],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setTab(key)}
+              className={`rounded px-2.5 py-1 font-medium transition ${
+                tab === key
+                  ? 'bg-zinc-800 text-zinc-100'
+                  : 'text-zinc-500 hover:text-zinc-300'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-2 text-xs">
+          {(tab === 'pretty' || tab === 'raw') && (
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2 top-1.5 h-3 w-3 text-zinc-500" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Filter lines..."
+                className="w-32 rounded border border-zinc-800 bg-zinc-900 py-0.5 pl-6 pr-2 text-[11px] text-zinc-200 focus:w-44 focus:border-indigo-500 focus:outline-none"
+              />
+            </div>
+          )}
+          <span className={`rounded border px-2 py-0.5 font-mono font-semibold ${statusColor}`}>
+            {response.status || 'ERR'} {response.statusText}
+          </span>
+          <span className="font-mono text-zinc-400">{response.durationMs} ms</span>
+          <span className="font-mono text-zinc-400">{formatBytes(response.sizeBytes)}</span>
+          <button
+            type="button"
+            onClick={copyBody}
+            className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-300 hover:bg-zinc-800"
+          >
+            {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+            {copied ? 'Copied' : 'Copy'}
+          </button>
+        </div>
+      </div>
+
+      {/* Error banner if network error */}
+      {response.error && (
+        <div className="border-b border-rose-500/30 bg-rose-500/10 px-3 py-2 font-mono text-xs text-rose-300">
+          {response.error}
+        </div>
+      )}
+
+      {/* Large response lag-guard banner */}
+      {isTruncated && (tab === 'pretty' || tab === 'raw') && (
+        <div className="flex items-center justify-between border-b border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-300">
+          <span>
+            Large response ({formatBytes(response.sizeBytes)}) — showing first 200 KB to keep UI lag-free.
+          </span>
+          <button
+            type="button"
+            onClick={downloadFullBody}
+            className="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/20 px-2 py-0.5 text-[11px] font-medium hover:bg-amber-500/30"
+          >
+            <Download className="h-3 w-3" />
+            Download Full
+          </button>
+        </div>
+      )}
+
+      {/* Body Content */}
+      <div className="flex-1 overflow-auto p-3">
+        {tab === 'pretty' &&
+          (formattedBody ? (
+            search.trim() ? (
+              <pre
+                style={{ fontSize: `${fontSize}px` }}
+                className="whitespace-pre-wrap break-words font-mono leading-relaxed text-zinc-200"
+              >
+                {formattedBody
+                  .split('\n')
+                  .filter((line) => line.toLowerCase().includes(search.toLowerCase()))
+                  .join('\n') || '(No matching lines)'}
+              </pre>
+            ) : isJson ? (
+              <JsonHighlight code={formattedBody} fontSize={fontSize} wordWrap={wordWrap} />
+            ) : (
+              <pre
+                style={{ fontSize: `${fontSize}px` }}
+                className={`font-mono leading-relaxed text-zinc-200 ${
+                  wordWrap ? 'whitespace-pre-wrap break-words' : 'whitespace-pre'
+                }`}
+              >
+                {formattedBody}
+              </pre>
+            )
+          ) : (
+            <span className="font-mono text-xs text-zinc-600">(Empty response body)</span>
+          ))}
+
+        {tab === 'preview' && (
+          <iframe
+            title="HTML Preview"
+            sandbox=""
+            srcDoc={response.body}
+            className="h-full w-full rounded border border-zinc-800 bg-white"
+          />
+        )}
+
+        {tab === 'raw' && (
+          <pre className="whitespace-pre-wrap break-all font-mono text-xs leading-relaxed text-zinc-300">
+            {formattedBody || <span className="text-zinc-600">(Empty response body)</span>}
+          </pre>
+        )}
+
+        {tab === 'headers' && (
+          <div className="overflow-hidden rounded-md border border-zinc-800">
+            <table className="w-full border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-zinc-800 bg-zinc-900 text-left text-zinc-400">
+                  <th className="px-3 py-2 font-medium">Header</th>
+                  <th className="px-3 py-2 font-medium">Value</th>
+                </tr>
+              </thead>
+              <tbody>
+                {headerEntries.map(([k, v]) => (
+                  <tr key={k} className="border-b border-zinc-800/70 last:border-b-0">
+                    <td className="px-3 py-1.5 font-mono text-zinc-300">{k}</td>
+                    <td className="break-all px-3 py-1.5 font-mono text-zinc-400">{v}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {tab === 'cookies' && (
+          <div className="overflow-hidden rounded-md border border-zinc-800">
+            {response.cookies.length === 0 ? (
+              <div className="p-4 text-center text-xs text-zinc-500">
+                No cookies returned in this response.
+              </div>
+            ) : (
+              <table className="w-full border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-zinc-800 bg-zinc-900 text-left text-zinc-400">
+                    <th className="px-3 py-2 font-medium">Name</th>
+                    <th className="px-3 py-2 font-medium">Value</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {response.cookies.map((c, idx) => (
+                    <tr key={`${c.name}-${idx}`} className="border-b border-zinc-800/70 last:border-b-0">
+                      <td className="px-3 py-1.5 font-mono text-zinc-300">{c.name}</td>
+                      <td className="break-all px-3 py-1.5 font-mono text-zinc-400">{c.value}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        )}
+        {tab === 'tests' && (
+          <div className="flex flex-col gap-2 text-xs">
+            {testResults.length === 0 ? (
+              <div className="p-4 text-center text-zinc-500">
+                No post-response tests ran. Add <code className="text-zinc-300">pm.test(...)</code> in the Scripts tab.
+              </div>
+            ) : (
+              testResults.map((t, i) => (
+                <div
+                  key={i}
+                  className={`flex items-start gap-2 rounded-md border px-3 py-2 ${
+                    t.passed
+                      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                      : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
+                  }`}
+                >
+                  {t.passed ? (
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                  ) : (
+                    <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" />
+                  )}
+                  <div>
+                    <div className="font-medium">{t.name}</div>
+                    {t.error && <div className="mt-0.5 font-mono text-[11px]">{t.error}</div>}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
+        {tab === 'console' && (
+          <div className="font-mono text-xs">
+            {scriptLogs.length === 0 ? (
+              <div className="p-4 text-center text-zinc-500">No script console output.</div>
+            ) : (
+              scriptLogs.map((line, i) => (
+                <div key={i} className="border-b border-zinc-800/60 py-1 text-zinc-300">
+                  {line}
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

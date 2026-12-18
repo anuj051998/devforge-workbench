@@ -1,0 +1,152 @@
+import { Cpu, Search, Send, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import type { CollectionFolder, HttpRequestItem, ProjectData } from '../../shared/types';
+import { methodColor } from './Sidebar';
+
+interface PaletteItem {
+  id: string;
+  label: string;
+  sub: string;
+  kind: 'page' | 'request';
+  method?: HttpRequestItem['method'];
+  onPick: () => void;
+}
+
+export function CommandPalette({
+  project,
+  onClose,
+  onNavigate,
+  onSelectRequest,
+}: {
+  project: ProjectData;
+  onClose: () => void;
+  onNavigate: (
+    page: 'http' | 'flows' | 'mcp' | 'ws' | 'runner' | 'load-test' | 'environments' | 'projects' | 'settings'
+  ) => void;
+  onSelectRequest: (req: HttpRequestItem, collectionId: string) => void;
+}) {
+  const [query, setQuery] = useState('');
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const items = useMemo<PaletteItem[]>(() => {
+    const list: PaletteItem[] = [
+      { id: 'p-http', label: 'Go to HTTP / REST Studio', sub: 'Page', kind: 'page', onPick: () => onNavigate('http') },
+      { id: 'p-flows', label: 'Go to API Flows (Sequence Builder)', sub: 'Page', kind: 'page', onPick: () => onNavigate('flows') },
+      { id: 'p-mcp', label: 'Go to MCP Studio', sub: 'Page', kind: 'page', onPick: () => onNavigate('mcp') },
+      { id: 'p-ws', label: 'Go to WebSocket / SSE Tester', sub: 'Page', kind: 'page', onPick: () => onNavigate('ws') },
+      { id: 'p-runner', label: 'Go to Collection Runner', sub: 'Page', kind: 'page', onPick: () => onNavigate('runner') },
+      { id: 'p-load', label: 'Go to Load Tester', sub: 'Page', kind: 'page', onPick: () => onNavigate('load-test') },
+      { id: 'p-env', label: 'Go to Environments & Variables', sub: 'Page', kind: 'page', onPick: () => onNavigate('environments') },
+      { id: 'p-proj', label: 'Go to Projects & Folders', sub: 'Page', kind: 'page', onPick: () => onNavigate('projects') },
+      { id: 'p-set', label: 'Go to App Settings & Theme', sub: 'Page', kind: 'page', onPick: () => onNavigate('settings') },
+    ];
+
+    const walk = (prefix: string, colId: string, folder: CollectionFolder) => {
+      for (const r of folder.requests) {
+        list.push({
+          id: r.id,
+          label: r.name,
+          sub: `${prefix} / ${folder.name} — ${r.url}`,
+          kind: 'request',
+          method: r.method,
+          onPick: () => {
+            onNavigate('http');
+            onSelectRequest(r, colId);
+          },
+        });
+      }
+      for (const sub of folder.folders) walk(`${prefix} / ${folder.name}`, colId, sub);
+    };
+
+    for (const col of project.collections) {
+      for (const r of col.requests) {
+        list.push({
+          id: r.id,
+          label: r.name,
+          sub: `${col.name} — ${r.url}`,
+          kind: 'request',
+          method: r.method,
+          onPick: () => {
+            onNavigate('http');
+            onSelectRequest(r, col.id);
+          },
+        });
+      }
+      for (const f of col.folders) walk(col.name, col.id, f);
+    }
+
+    return list;
+  }, [project, onNavigate, onSelectRequest]);
+
+  const lower = query.trim().toLowerCase();
+  const filtered = lower
+    ? items.filter(
+        (i) =>
+          i.label.toLowerCase().includes(lower) ||
+          i.sub.toLowerCase().includes(lower)
+      )
+    : items.slice(0, 15);
+
+  return (
+    <div className="fixed inset-0 z-[95] flex items-start justify-center bg-black/70 pt-20 p-4 backdrop-blur-xs">
+      <div className="w-full max-w-xl overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 shadow-2xl">
+        <div className="flex items-center gap-2 border-b border-zinc-800 px-3 py-2.5">
+          <Search className="h-4 w-4 text-zinc-500" />
+          <input
+            autoFocus
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search requests, pages, or tools..."
+            className="flex-1 bg-transparent text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
+          />
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded p-1 text-zinc-500 hover:text-zinc-200"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="max-h-80 overflow-y-auto p-1.5 text-xs">
+          {filtered.length === 0 ? (
+            <div className="p-4 text-center text-zinc-500">No matches found.</div>
+          ) : (
+            filtered.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  item.onPick();
+                  onClose();
+                }}
+                className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left hover:bg-zinc-900"
+              >
+                {item.kind === 'request' && item.method ? (
+                  <span className={`w-12 shrink-0 font-mono text-[10px] font-bold ${methodColor(item.method)}`}>
+                    {item.method}
+                  </span>
+                ) : item.id === 'p-mcp' ? (
+                  <Cpu className="h-3.5 w-3.5 shrink-0 text-indigo-400" />
+                ) : (
+                  <Send className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-medium text-zinc-200">{item.label}</div>
+                  <div className="truncate font-mono text-[10px] text-zinc-500">{item.sub}</div>
+                </div>
+              </button>
+            ))
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,672 @@
+import {
+  Cpu,
+  Gauge,
+  Play,
+  Plus,
+  RefreshCw,
+  Save,
+  Square,
+  Terminal,
+  Trash2,
+} from 'lucide-react';
+import { useEffect, useState } from 'react';
+import type {
+  LoadTestResult,
+  McpLogEntry,
+  McpServerProfile,
+  McpSessionInfo,
+  McpToolInfo,
+} from '../../shared/types';
+import { api } from '../api';
+import { JsonHighlight } from '../components/JsonHighlight';
+import { KeyValueEditor } from '../components/KeyValueEditor';
+import { useToast } from '../components/ToastProvider';
+
+function makeBlankProfile(index: number): McpServerProfile {
+  return {
+    id: crypto.randomUUID(),
+    name: `MCP Server ${index}`,
+    transport: 'stdio',
+    command: 'npx',
+    args: '-y @modelcontextprotocol/server-everything',
+    cwd: '',
+    env: [],
+    url: 'http://localhost:3000/mcp',
+    headers: [],
+  };
+}
+
+function seedArgsFromSchema(schema?: Record<string, unknown>): string {
+  if (!schema || typeof schema !== 'object') return '{}';
+  const props = schema.properties as Record<string, Record<string, unknown>> | undefined;
+  if (!props) return '{}';
+  const out: Record<string, unknown> = {};
+  for (const [k, def] of Object.entries(props)) {
+    const t = def?.type;
+    if (t === 'number' || t === 'integer') out[k] = 0;
+    else if (t === 'boolean') out[k] = false;
+    else if (t === 'array') out[k] = [];
+    else if (t === 'object') out[k] = {};
+    else out[k] = '';
+  }
+  return JSON.stringify(out, null, 2);
+}
+
+export function McpPage({ folderPath }: { folderPath: string }) {
+  const [profiles, setProfiles] = useState<McpServerProfile[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [session, setSession] = useState<McpSessionInfo | null>(null);
+  const [connecting, setConnecting] = useState(false);
+  const [error, setError] = useState('');
+
+  const [tab, setTab] = useState<'tools' | 'resources' | 'prompts' | 'logs'>('tools');
+  const [selectedTool, setSelectedTool] = useState<McpToolInfo | null>(null);
+  const [toolArgsJson, setToolArgsJson] = useState('{}');
+  const [toolResult, setToolResult] = useState<{ durationMs: number; result: unknown } | null>(null);
+  const [runningTool, setRunningTool] = useState(false);
+
+  const [resourceResult, setResourceResult] = useState<unknown>(null);
+  const [promptArgsJson, setPromptArgsJson] = useState('{}');
+  const [promptResult, setPromptResult] = useState<unknown>(null);
+  const [logs, setLogs] = useState<McpLogEntry[]>([]);
+
+  // MCP Tool Load Test
+  const [ltConcurrency, setLtConcurrency] = useState(5);
+  const [ltCount, setLtCount] = useState(25);
+  const [ltResult, setLtResult] = useState<LoadTestResult | null>(null);
+  const [ltRunning, setLtRunning] = useState(false);
+  const { notify } = useToast();
+
+  useEffect(() => {
+    api.getMcpProfiles(folderPath).then((res) => {
+      if (res.profiles.length > 0) {
+        setProfiles(res.profiles);
+        setSelectedId(res.profiles[0].id);
+      } else {
+        const starter = makeBlankProfile(1);
+        setProfiles([starter]);
+        setSelectedId(starter.id);
+      }
+    });
+  }, [folderPath]);
+
+  const activeProfile = profiles.find((p) => p.id === selectedId) ?? null;
+
+  const updateProfile = (patch: Partial<McpServerProfile>) => {
+    if (!activeProfile) return;
+    setProfiles((prev) =>
+      prev.map((p) => (p.id === activeProfile.id ? { ...p, ...patch } : p))
+    );
+  };
+
+  const saveAllProfiles = async () => {
+    await api.saveMcpProfiles(folderPath, profiles);
+    notify('MCP server profiles saved', 'success');
+  };
+
+  const handleConnect = async () => {
+    if (!activeProfile) return;
+    setConnecting(true);
+    setError('');
+    try {
+      await saveAllProfiles();
+      if (session) {
+        await api.disconnectMcp(session.sessionId);
+        setSession(null);
+      }
+      const res = await api.connectMcp(folderPath, activeProfile);
+      setSession(res.session);
+      setToolResult(null);
+      setLtResult(null);
+      if (res.session.tools.length > 0) {
+        setSelectedTool(res.session.tools[0]);
+        setToolArgsJson(seedArgsFromSchema(res.session.tools[0].inputSchema));
+      } else {
+        setSelectedTool(null);
+      }
+      const logRes = await api.getMcpLogs(res.session.sessionId);
+      setLogs(logRes.logs);
+      notify(`Connected to ${res.session.serverName}`, 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to connect';
+      setError(msg);
+      notify(msg, 'error');
+    } finally {
+      setConnecting(false);
+    }
+  };
+
+  const handleDisconnect = async () => {
+    if (!session) return;
+    await api.disconnectMcp(session.sessionId);
+    setSession(null);
+  };
+
+  const handleRunTool = async () => {
+    if (!session || !selectedTool) return;
+    setRunningTool(true);
+    setError('');
+    try {
+      const res = await api.callMcpTool(
+        folderPath,
+        session.sessionId,
+        selectedTool.name,
+        toolArgsJson
+      );
+      setToolResult(res);
+      const logRes = await api.getMcpLogs(session.sessionId);
+      setLogs(logRes.logs);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Tool call failed');
+    } finally {
+      setRunningTool(false);
+    }
+  };
+
+  const handleLoadTestTool = async () => {
+    if (!session || !selectedTool) return;
+    setLtRunning(true);
+    setError('');
+    try {
+      const res = await api.loadTestMcpTool({
+        folderPath,
+        sessionId: session.sessionId,
+        toolName: selectedTool.name,
+        argsJson: toolArgsJson,
+        concurrency: ltConcurrency,
+        totalRequests: ltCount,
+      });
+      setLtResult(res.result);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'MCP load test failed');
+    } finally {
+      setLtRunning(false);
+    }
+  };
+
+  return (
+    <div className="flex h-full flex-1 overflow-hidden bg-zinc-950 text-xs">
+      {/* Left Sidebar: Saved MCP Profiles */}
+      <aside className="flex w-72 shrink-0 flex-col border-r border-zinc-800 bg-zinc-950">
+        <div className="flex items-center justify-between border-b border-zinc-800 px-3 py-2.5">
+          <div className="flex items-center gap-1.5 font-semibold text-zinc-100">
+            <Cpu className="h-4 w-4 text-indigo-400" />
+            <span>MCP Servers</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              const p = makeBlankProfile(profiles.length + 1);
+              setProfiles([...profiles, p]);
+              setSelectedId(p.id);
+            }}
+            className="inline-flex items-center gap-1 rounded bg-zinc-900 px-2 py-1 text-[11px] text-zinc-200 ring-1 ring-zinc-800 hover:bg-zinc-800"
+          >
+            <Plus className="h-3 w-3" />
+            New
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-1.5">
+          {profiles.map((p) => {
+            const active = p.id === selectedId;
+            const connected = session?.profileId === p.id;
+            return (
+              <div
+                key={p.id}
+                className={`group mb-1 flex items-center justify-between rounded px-2 py-1.5 ${
+                  active
+                    ? 'bg-indigo-500/15 text-zinc-100 ring-1 ring-indigo-500/40'
+                    : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => setSelectedId(p.id)}
+                  className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                >
+                  <span
+                    className={`h-2 w-2 shrink-0 rounded-full ${
+                      connected ? 'bg-emerald-400' : 'bg-zinc-600'
+                    }`}
+                  />
+                  <span className="truncate font-medium">{p.name}</span>
+                  <span className="ml-auto rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase text-zinc-400">
+                    {p.transport}
+                  </span>
+                </button>
+                {profiles.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = profiles.filter((x) => x.id !== p.id);
+                      setProfiles(next);
+                      if (selectedId === p.id) setSelectedId(next[0]?.id ?? null);
+                      api.saveMcpProfiles(folderPath, next);
+                    }}
+                    className="ml-1 hidden rounded p-0.5 text-zinc-500 hover:text-rose-400 group-hover:block"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </aside>
+
+      {/* Main MCP Workspace */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {activeProfile && (
+          <div className="border-b border-zinc-800 p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={activeProfile.name}
+                onChange={(e) => updateProfile({ name: e.target.value })}
+                className="w-48 rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 font-semibold text-zinc-100 focus:border-indigo-500 focus:outline-none"
+                placeholder="Server Name"
+              />
+              <select
+                value={activeProfile.transport}
+                onChange={(e) =>
+                  updateProfile({ transport: e.target.value as 'stdio' | 'http' })
+                }
+                className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-200 focus:border-indigo-500 focus:outline-none"
+              >
+                <option value="stdio">Stdio (Local Process)</option>
+                <option value="http">Streamable HTTP / SSE</option>
+              </select>
+
+              <button
+                type="button"
+                onClick={saveAllProfiles}
+                className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-zinc-300 hover:bg-zinc-800"
+              >
+                <Save className="h-3.5 w-3.5" />
+                Save
+              </button>
+
+              {!session || session.profileId !== activeProfile.id ? (
+                <button
+                  type="button"
+                  disabled={connecting}
+                  onClick={handleConnect}
+                  className="ml-auto inline-flex items-center gap-1.5 rounded bg-indigo-600 px-4 py-1.5 font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  {connecting ? 'Connecting...' : 'Connect'}
+                </button>
+              ) : (
+                <div className="ml-auto flex items-center gap-2">
+                  <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 font-mono text-[11px] text-emerald-400">
+                    Connected: {session.serverName} ({session.serverVersion})
+                  </span>
+                  <button
+                    type="button"
+                    disabled={connecting}
+                    onClick={handleConnect}
+                    className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-800 px-2.5 py-1.5 text-zinc-200 hover:bg-zinc-700"
+                    title="Restart MCP Server"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Restart
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDisconnect}
+                    className="inline-flex items-center gap-1 rounded bg-rose-600/80 px-3 py-1.5 font-medium text-white hover:bg-rose-500"
+                  >
+                    <Square className="h-3 w-3 fill-current" />
+                    Disconnect
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Transport Config */}
+            {activeProfile.transport === 'stdio' ? (
+              <div className="mt-3 grid grid-cols-3 gap-2">
+                <input
+                  type="text"
+                  value={activeProfile.command ?? ''}
+                  onChange={(e) => updateProfile({ command: e.target.value })}
+                  placeholder="Command (e.g., node, python, npx)"
+                  className="rounded border border-zinc-800 bg-zinc-900/70 px-2.5 py-1.5 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
+                />
+                <input
+                  type="text"
+                  value={activeProfile.args ?? ''}
+                  onChange={(e) => updateProfile({ args: e.target.value })}
+                  placeholder="Args (e.g., dist/index.js --port 3000)"
+                  className="rounded border border-zinc-800 bg-zinc-900/70 px-2.5 py-1.5 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
+                />
+                <input
+                  type="text"
+                  value={activeProfile.cwd ?? ''}
+                  onChange={(e) => updateProfile({ cwd: e.target.value })}
+                  placeholder="Working Directory (optional)"
+                  className="rounded border border-zinc-800 bg-zinc-900/70 px-2.5 py-1.5 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
+                />
+                <div className="col-span-3">
+                  <details className="rounded border border-zinc-800/80 bg-zinc-900/30 p-2">
+                    <summary className="cursor-pointer text-[11px] font-medium text-zinc-400">
+                      Environment Variables ({activeProfile.env?.length ?? 0})
+                    </summary>
+                    <div className="mt-2">
+                      <KeyValueEditor
+                        items={activeProfile.env ?? []}
+                        onChange={(env) => updateProfile({ env })}
+                        keyPlaceholder="ENV_VAR"
+                        valuePlaceholder="Value"
+                        showSecretToggle
+                      />
+                    </div>
+                  </details>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-3 flex flex-col gap-2">
+                <input
+                  type="text"
+                  value={activeProfile.url ?? ''}
+                  onChange={(e) => updateProfile({ url: e.target.value })}
+                  placeholder="https://example.com/mcp or http://localhost:3000/sse"
+                  className="rounded border border-zinc-800 bg-zinc-900/70 px-2.5 py-1.5 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
+                />
+                <details className="rounded border border-zinc-800/80 bg-zinc-900/30 p-2">
+                  <summary className="cursor-pointer text-[11px] font-medium text-zinc-400">
+                    HTTP Headers ({activeProfile.headers?.length ?? 0})
+                  </summary>
+                  <div className="mt-2">
+                    <KeyValueEditor
+                      items={activeProfile.headers ?? []}
+                      onChange={(headers) => updateProfile({ headers })}
+                      keyPlaceholder="Header"
+                      valuePlaceholder="Value"
+                    />
+                  </div>
+                </details>
+              </div>
+            )}
+
+            {error && (
+              <div className="mt-2 rounded border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 font-mono text-rose-300">
+                {error}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Connected MCP Inspector */}
+        {!session ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-1 text-zinc-500">
+            <Terminal className="mb-1 h-7 w-7 text-zinc-700" />
+            <p>Configure a Stdio or Streamable HTTP/SSE MCP server above and click Connect.</p>
+          </div>
+        ) : (
+          <div className="flex flex-1 flex-col overflow-hidden">
+            <div className="flex items-center gap-1 border-b border-zinc-800 px-3">
+              {(
+                [
+                  ['tools', `Tools (${session.tools.length})`],
+                  ['resources', `Resources (${session.resources.length})`],
+                  ['prompts', `Prompts (${session.prompts.length})`],
+                  ['logs', `Logs & Stderr (${logs.length})`],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={async () => {
+                    setTab(k);
+                    if (k === 'logs') {
+                      const res = await api.getMcpLogs(session.sessionId);
+                      setLogs(res.logs);
+                    }
+                  }}
+                  className={`border-b-2 px-3 py-2 font-medium ${
+                    tab === k
+                      ? 'border-indigo-500 text-zinc-100'
+                      : 'border-transparent text-zinc-500 hover:text-zinc-300'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {tab === 'tools' && (
+              <div className="flex flex-1 overflow-hidden">
+                {/* Tools List */}
+                <div className="w-64 shrink-0 overflow-y-auto border-r border-zinc-800 p-2">
+                  {session.tools.length === 0 ? (
+                    <div className="p-3 text-zinc-500">No tools exposed.</div>
+                  ) : (
+                    session.tools.map((t) => (
+                      <button
+                        key={t.name}
+                        type="button"
+                        onClick={() => {
+                          setSelectedTool(t);
+                          setToolArgsJson(seedArgsFromSchema(t.inputSchema));
+                          setToolResult(null);
+                          setLtResult(null);
+                        }}
+                        className={`mb-1 w-full rounded px-2.5 py-2 text-left ${
+                          selectedTool?.name === t.name
+                            ? 'bg-indigo-500/15 text-zinc-100 ring-1 ring-indigo-500/40'
+                            : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
+                        }`}
+                      >
+                        <div className="font-mono font-semibold text-zinc-200">
+                          {t.name}
+                        </div>
+                        {t.description && (
+                          <div className="mt-0.5 line-clamp-2 text-[11px] text-zinc-500">
+                            {t.description}
+                          </div>
+                        )}
+                      </button>
+                    ))
+                  )}
+                </div>
+
+                {/* Tool Runner & Load Tester */}
+                <div className="flex flex-1 flex-col overflow-y-auto p-3">
+                  {selectedTool ? (
+                    <div className="flex flex-col gap-3">
+                      <div>
+                        <div className="font-mono text-sm font-semibold text-zinc-100">
+                          {selectedTool.name}
+                        </div>
+                        {selectedTool.description && (
+                          <p className="mt-0.5 text-zinc-400">
+                            {selectedTool.description}
+                          </p>
+                        )}
+                      </div>
+
+                      <div>
+                        <div className="mb-1 flex items-center justify-between text-zinc-400">
+                          <span>Arguments JSON (supports {'{{VARS}}'} & dynamic mocks)</span>
+                          <button
+                            type="button"
+                            disabled={runningTool}
+                            onClick={handleRunTool}
+                            className="inline-flex items-center gap-1 rounded bg-indigo-600 px-3 py-1 font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+                          >
+                            <Play className="h-3 w-3 fill-current" />
+                            {runningTool ? 'Running...' : 'Run Tool'}
+                          </button>
+                        </div>
+                        <textarea
+                          rows={7}
+                          value={toolArgsJson}
+                          onChange={(e) => setToolArgsJson(e.target.value)}
+                          className="w-full rounded border border-zinc-800 bg-zinc-900/70 p-2.5 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
+                        />
+                      </div>
+
+                      {/* Tool Load Test Strip */}
+                      <div className="flex flex-wrap items-center gap-2 rounded border border-zinc-800 bg-zinc-900/40 px-3 py-2">
+                        <Gauge className="h-3.5 w-3.5 text-amber-400" />
+                        <span className="font-medium text-zinc-300">Load Test Tool:</span>
+                        <label className="flex items-center gap-1 text-zinc-400">
+                          Concurrency
+                          <input
+                            type="number"
+                            min={1}
+                            max={50}
+                            value={ltConcurrency}
+                            onChange={(e) => setLtConcurrency(Number(e.target.value) || 1)}
+                            className="w-14 rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 font-mono text-zinc-100"
+                          />
+                        </label>
+                        <label className="flex items-center gap-1 text-zinc-400">
+                          Calls
+                          <input
+                            type="number"
+                            min={1}
+                            max={5000}
+                            value={ltCount}
+                            onChange={(e) => setLtCount(Number(e.target.value) || 1)}
+                            className="w-16 rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 font-mono text-zinc-100"
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          disabled={ltRunning}
+                          onClick={handleLoadTestTool}
+                          className="ml-auto rounded bg-amber-600 px-3 py-1 font-semibold text-white hover:bg-amber-500 disabled:opacity-50"
+                        >
+                          {ltRunning ? 'Testing...' : 'Run Load Test'}
+                        </button>
+                      </div>
+
+                      {ltResult && (
+                        <div className="rounded border border-zinc-800 bg-zinc-900/60 p-2.5 font-mono text-[11px] text-zinc-200">
+                          {ltResult.succeeded}/{ltResult.totalRequests} OK ·{' '}
+                          <span className="text-indigo-400">{ltResult.rps} calls/s</span> · avg{' '}
+                          {ltResult.avgMs}ms · p95{' '}
+                          <span className="text-amber-400">{ltResult.p95Ms}ms</span> · p99{' '}
+                          <span className="text-rose-400">{ltResult.p99Ms}ms</span>
+                        </div>
+                      )}
+
+                      {toolResult && (
+                        <div>
+                          <div className="mb-1 text-zinc-400">
+                            Result ({toolResult.durationMs} ms)
+                          </div>
+                          <div className="max-h-72 overflow-auto rounded border border-zinc-800 bg-zinc-900/60 p-2.5">
+                            <JsonHighlight
+                              code={JSON.stringify(toolResult.result, null, 2)}
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="text-zinc-500">Select a tool to test.</div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {tab === 'resources' && (
+              <div className="flex flex-1 overflow-hidden">
+                <div className="w-72 shrink-0 overflow-y-auto border-r border-zinc-800 p-2">
+                  {session.resources.map((r) => (
+                    <button
+                      key={r.uri}
+                      type="button"
+                      onClick={async () => {
+                        const res = await api.readMcpResource(session.sessionId, r.uri);
+                        setResourceResult(res.result);
+                      }}
+                      className="mb-1 w-full rounded px-2.5 py-2 text-left text-zinc-300 hover:bg-zinc-900"
+                    >
+                      <div className="font-semibold">{r.name}</div>
+                      <div className="truncate font-mono text-[10px] text-zinc-500">
+                        {r.uri}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+                <pre className="flex-1 overflow-auto p-3 font-mono text-zinc-200">
+                  {resourceResult
+                    ? JSON.stringify(resourceResult, null, 2)
+                    : 'Click a resource to read its contents.'}
+                </pre>
+              </div>
+            )}
+
+            {tab === 'prompts' && (
+              <div className="flex flex-1 overflow-hidden">
+                <div className="w-64 shrink-0 overflow-y-auto border-r border-zinc-800 p-2">
+                  {session.prompts.map((p) => (
+                    <button
+                      key={p.name}
+                      type="button"
+                      onClick={async () => {
+                        const res = await api.getMcpPrompt(
+                          session.sessionId,
+                          p.name,
+                          promptArgsJson
+                        );
+                        setPromptResult(res.result);
+                      }}
+                      className="mb-1 w-full rounded px-2.5 py-2 text-left text-zinc-300 hover:bg-zinc-900"
+                    >
+                      <div className="font-mono font-semibold">{p.name}</div>
+                      {p.description && (
+                        <div className="text-[11px] text-zinc-500">{p.description}</div>
+                      )}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-1 flex-col gap-2 p-3">
+                  <textarea
+                    rows={4}
+                    value={promptArgsJson}
+                    onChange={(e) => setPromptArgsJson(e.target.value)}
+                    placeholder='Prompt arguments JSON, e.g. {"topic":"rust"}'
+                    className="rounded border border-zinc-800 bg-zinc-900/70 p-2 font-mono text-zinc-100"
+                  />
+                  <pre className="flex-1 overflow-auto rounded border border-zinc-800 bg-zinc-900/50 p-2.5 font-mono text-zinc-200">
+                    {promptResult
+                      ? JSON.stringify(promptResult, null, 2)
+                      : 'Click a prompt to render it.'}
+                  </pre>
+                </div>
+              </div>
+            )}
+
+            {tab === 'logs' && (
+              <div className="flex-1 overflow-auto p-3 font-mono text-[11px]">
+                {logs.map((l, idx) => (
+                  <div key={idx} className="mb-1 flex gap-2">
+                    <span className="text-zinc-600">{l.timestamp.slice(11, 19)}</span>
+                    <span
+                      className={
+                        l.level === 'stderr' || l.level === 'error'
+                          ? 'text-rose-400'
+                          : l.level === 'rpc'
+                            ? 'text-indigo-400'
+                            : 'text-emerald-400'
+                      }
+                    >
+                      [{l.level}]
+                    </span>
+                    <span className="whitespace-pre-wrap text-zinc-300">{l.message}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,96 @@
+import type {
+  AuthConfig,
+  HttpRequestItem,
+  LoadTestResult,
+  ProjectSettings,
+} from '../shared/types.js';
+import { executeHttpRequest } from './httpRunner.js';
+
+export async function runLoadTest(options: {
+  request: HttpRequestItem;
+  vars: Record<string, string>;
+  settings: ProjectSettings;
+  inheritedAuth?: AuthConfig;
+  concurrency: number;
+  totalRequests?: number;
+  durationSeconds?: number;
+}): Promise<LoadTestResult> {
+  const concurrency = Math.max(1, Math.min(100, Math.floor(options.concurrency || 5)));
+  const useDuration = Boolean(options.durationSeconds && options.durationSeconds > 0);
+  const maxRequests = useDuration
+    ? Number.MAX_SAFE_INTEGER
+    : Math.max(1, Math.min(10000, Math.floor(options.totalRequests || 50)));
+  const deadline = useDuration
+    ? performance.now() + Math.min(60, Math.max(1, options.durationSeconds!)) * 1000
+    : Number.POSITIVE_INFINITY;
+
+  const latencies: number[] = [];
+  const statusCounts: Record<string, number> = {};
+  const errorSet = new Set<string>();
+  let issued = 0;
+  let succeeded = 0;
+  let failed = 0;
+  let totalBytes = 0;
+
+  const startAll = performance.now();
+
+  const worker = async () => {
+    while (true) {
+      if (useDuration && performance.now() >= deadline) break;
+      if (!useDuration && issued >= maxRequests) break;
+      issued++;
+
+      const res = await executeHttpRequest(
+        options.request,
+        options.vars,
+        options.settings,
+        options.inheritedAuth
+      );
+
+      latencies.push(res.durationMs);
+      totalBytes += res.sizeBytes;
+      const statusKey = res.status > 0 ? String(res.status) : 'ERR';
+      statusCounts[statusKey] = (statusCounts[statusKey] ?? 0) + 1;
+
+      if (res.ok) {
+        succeeded++;
+      } else {
+        failed++;
+        if (res.error && errorSet.size < 10) {
+          errorSet.add(res.error);
+        }
+      }
+    }
+  };
+
+  await Promise.all(Array.from({ length: concurrency }, () => worker()));
+
+  const totalDurationMs = Math.max(1, Math.round(performance.now() - startAll));
+  const count = latencies.length;
+  latencies.sort((a, b) => a - b);
+
+  const percentile = (p: number): number => {
+    if (count === 0) return 0;
+    const idx = Math.min(count - 1, Math.floor((p / 100) * count));
+    return latencies[idx];
+  };
+
+  const sum = latencies.reduce((acc, v) => acc + v, 0);
+
+  return {
+    totalRequests: count,
+    succeeded,
+    failed,
+    totalDurationMs,
+    rps: Number(((count / totalDurationMs) * 1000).toFixed(2)),
+    minMs: count > 0 ? latencies[0] : 0,
+    avgMs: count > 0 ? Math.round(sum / count) : 0,
+    p50Ms: percentile(50),
+    p95Ms: percentile(95),
+    p99Ms: percentile(99),
+    maxMs: count > 0 ? latencies[count - 1] : 0,
+    totalBytes,
+    statusCounts,
+    sampleErrors: Array.from(errorSet),
+  };
+}

@@ -1,0 +1,644 @@
+import { Download, FolderOpen, FolderSearch, Plus, Trash2, Upload, X } from 'lucide-react';
+import { useState } from 'react';
+import type {
+  Collection,
+  Environment,
+  GlobalConfig,
+  HttpRequestItem,
+  ProjectData,
+  ProjectMeta,
+} from '../../shared/types';
+import { api } from '../api';
+import { KeyValueEditor } from './KeyValueEditor';
+
+// ============================================================================
+// Project Folder Modal
+// ============================================================================
+
+export function ProjectModal({
+  config,
+  project,
+  onClose,
+  onOpenFolder,
+  onForgetFolder,
+  onSaveMeta,
+}: {
+  config: GlobalConfig;
+  project: ProjectData;
+  onClose: () => void;
+  onOpenFolder: (folderPath: string, name?: string) => Promise<void>;
+  onForgetFolder: (folderPath: string) => Promise<void>;
+  onSaveMeta: (meta: ProjectMeta) => Promise<void>;
+}) {
+  const [folderPath, setFolderPath] = useState('');
+  const [projectName, setProjectName] = useState('');
+  const [verifySsl, setVerifySsl] = useState(project.settings.verifySsl);
+  const [followRedirects, setFollowRedirects] = useState(project.settings.followRedirects);
+  const [timeoutMs, setTimeoutMs] = useState(project.settings.timeoutMs);
+  const [stripSecrets, setStripSecrets] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const handleExportWorkspace = async () => {
+    const bundle = await api.exportWorkspace(project.folderPath, stripSecrets);
+    const blob = new Blob([JSON.stringify(bundle, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${project.name.toLowerCase().replace(/[^a-z0-9-_]+/g, '-')}.workspace.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleBrowse = async () => {
+    const res = await api.pickFolder();
+    if (res.folderPath) {
+      setFolderPath(res.folderPath);
+    }
+  };
+
+  const handleOpen = async (targetPath: string, name?: string) => {
+    if (!targetPath.trim()) return;
+    setBusy(true);
+    setError('');
+    try {
+      await onOpenFolder(targetPath.trim(), name?.trim() || undefined);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to open folder');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveSettings = async () => {
+    setBusy(true);
+    try {
+      await onSaveMeta({
+        id: project.id,
+        name: project.name,
+        activeEnvironmentId: project.activeEnvironmentId,
+        settings: { verifySsl, followRedirects, timeoutMs },
+      });
+      onClose();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <ModalShell title="Projects & Folder Storage" onClose={onClose}>
+      <div className="flex flex-col gap-5 text-xs">
+        {error && (
+          <div className="rounded border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-rose-300">
+            {error}
+          </div>
+        )}
+
+        {/* Open / Create Project Folder */}
+        <div>
+          <h3 className="mb-2 font-semibold text-zinc-200">
+            Open or Create Project Folder
+          </h3>
+          <p className="mb-2 text-[11px] text-zinc-500">
+            Collections and environments are saved as Git-friendly JSON files inside the chosen folder.
+          </p>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={folderPath}
+              onChange={(e) => setFolderPath(e.target.value)}
+              placeholder="C:\Users\...\my-api\collections"
+              className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={handleBrowse}
+              className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-zinc-200 hover:bg-zinc-700"
+            >
+              <FolderSearch className="h-3.5 w-3.5" />
+              Browse
+            </button>
+          </div>
+          <div className="mt-2 flex gap-2">
+            <input
+              type="text"
+              value={projectName}
+              onChange={(e) => setProjectName(e.target.value)}
+              placeholder="Project Name (optional, defaults to folder name)"
+              className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-zinc-100 focus:border-indigo-500 focus:outline-none"
+            />
+            <button
+              type="button"
+              disabled={busy || !folderPath.trim()}
+              onClick={() => handleOpen(folderPath, projectName)}
+              className="rounded bg-indigo-600 px-4 py-1.5 font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+            >
+              Open Folder
+            </button>
+          </div>
+        </div>
+
+        {/* Recent / Remembered Folders */}
+        <div>
+          <h3 className="mb-2 font-semibold text-zinc-200">
+            Remembered Project Folders
+          </h3>
+          <div className="max-h-44 overflow-y-auto rounded-md border border-zinc-800 bg-zinc-900/40">
+            {config.recentFolders.length === 0 ? (
+              <div className="p-3 text-center text-zinc-500">No remembered folders yet.</div>
+            ) : (
+              config.recentFolders.map((rf) => {
+                const isCurrent =
+                  rf.path.toLowerCase() === project.folderPath.toLowerCase();
+                return (
+                  <div
+                    key={rf.path}
+                    className="flex items-center justify-between gap-2 border-b border-zinc-800/70 px-3 py-2 last:border-b-0 hover:bg-zinc-800/40"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleOpen(rf.path)}
+                      className="min-w-0 flex-1 text-left"
+                    >
+                      <div className="flex items-center gap-1.5 font-medium text-zinc-200">
+                        <FolderOpen className="h-3.5 w-3.5 text-indigo-400" />
+                        <span>{rf.name}</span>
+                        {isCurrent && (
+                          <span className="rounded bg-indigo-500/20 px-1.5 py-0.5 text-[10px] text-indigo-300">
+                            Active
+                          </span>
+                        )}
+                        {rf.exists === false && (
+                          <span className="rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] text-rose-300">
+                            Missing on disk
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-0.5 truncate font-mono text-[10px] text-zinc-500">
+                        {rf.path}
+                      </div>
+                    </button>
+                    {!isCurrent && (
+                      <button
+                        type="button"
+                        onClick={() => onForgetFolder(rf.path)}
+                        className="rounded p-1 text-zinc-500 hover:bg-rose-500/10 hover:text-rose-400"
+                        title="Forget folder"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        {/* Current Project Settings */}
+        <div className="border-t border-zinc-800 pt-4">
+          <h3 className="mb-2 font-semibold text-zinc-200">
+            Current Project Settings ({project.name})
+          </h3>
+          <div className="flex flex-wrap items-center gap-4">
+            <label className="inline-flex items-center gap-2 text-zinc-300">
+              <input
+                type="checkbox"
+                checked={verifySsl}
+                onChange={(e) => setVerifySsl(e.target.checked)}
+                className="accent-indigo-500"
+              />
+              Verify SSL Certificates
+            </label>
+            <label className="inline-flex items-center gap-2 text-zinc-300">
+              <input
+                type="checkbox"
+                checked={followRedirects}
+                onChange={(e) => setFollowRedirects(e.target.checked)}
+                className="accent-indigo-500"
+              />
+              Follow Redirects
+            </label>
+            <label className="inline-flex items-center gap-2 text-zinc-300">
+              Timeout (ms):
+              <input
+                type="number"
+                value={timeoutMs}
+                onChange={(e) => setTimeoutMs(Number(e.target.value) || 30000)}
+                className="w-24 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 font-mono text-zinc-100"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={handleSaveSettings}
+              disabled={busy}
+              className="ml-auto rounded bg-zinc-800 px-3 py-1.5 font-medium text-zinc-100 hover:bg-zinc-700"
+            >
+              Save Settings
+            </button>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-zinc-800 bg-zinc-900/40 px-3 py-2">
+            <label className="inline-flex items-center gap-2 text-zinc-300">
+              <input
+                type="checkbox"
+                checked={stripSecrets}
+                onChange={(e) => setStripSecrets(e.target.checked)}
+                className="accent-indigo-500"
+              />
+              Strip secret variable values when exporting workspace
+            </label>
+            <button
+              type="button"
+              onClick={handleExportWorkspace}
+              className="inline-flex items-center gap-1.5 rounded bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-500"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Export Workspace JSON
+            </button>
+          </div>
+        </div>
+      </div>
+    </ModalShell>
+  );
+}
+
+// ============================================================================
+// Environments & Global Variables Modal
+// ============================================================================
+
+export function EnvironmentModal({
+  config,
+  project,
+  onClose,
+  onSaveGlobalConfig,
+  onSaveEnvironment,
+  onDeleteEnvironment,
+}: {
+  config: GlobalConfig;
+  project: ProjectData;
+  onClose: () => void;
+  onSaveGlobalConfig: (updated: GlobalConfig) => Promise<void>;
+  onSaveEnvironment: (env: Environment) => Promise<void>;
+  onDeleteEnvironment: (envId: string) => Promise<void>;
+}) {
+  const [selectedId, setSelectedId] = useState<'global' | string>(
+    project.activeEnvironmentId ?? project.environments[0]?.id ?? 'global'
+  );
+  const [globalVars, setGlobalVars] = useState(config.globalVariables);
+  const [envs, setEnvs] = useState<Environment[]>(project.environments);
+  const [saving, setSaving] = useState(false);
+
+  const selectedEnv = envs.find((e) => e.id === selectedId);
+
+  const createEnv = async () => {
+    const newEnv: Environment = {
+      id: crypto.randomUUID(),
+      name: `Environment ${envs.length + 1}`,
+      variables: [],
+    };
+    setEnvs([...envs, newEnv]);
+    setSelectedId(newEnv.id);
+    await onSaveEnvironment(newEnv);
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      await onSaveGlobalConfig({ ...config, globalVariables: globalVars });
+      if (selectedEnv) {
+        await onSaveEnvironment(selectedEnv);
+      }
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    await onDeleteEnvironment(id);
+    const remaining = envs.filter((e) => e.id !== id);
+    setEnvs(remaining);
+    setSelectedId(remaining[0]?.id ?? 'global');
+  };
+
+  return (
+    <ModalShell title="Environments & Variables" onClose={onClose}>
+      <div className="flex h-96 gap-4 text-xs">
+        {/* Left List */}
+        <div className="flex w-48 shrink-0 flex-col border-r border-zinc-800 pr-3">
+          <button
+            type="button"
+            onClick={() => setSelectedId('global')}
+            className={`mb-2 rounded px-2.5 py-1.5 text-left font-medium ${
+              selectedId === 'global'
+                ? 'bg-indigo-500/20 text-indigo-300'
+                : 'text-zinc-300 hover:bg-zinc-900'
+            }`}
+          >
+            Global Variables
+          </button>
+
+          <div className="mb-1 flex items-center justify-between px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+            <span>Environments</span>
+            <button
+              type="button"
+              onClick={createEnv}
+              className="rounded p-0.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+              title="New Environment"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto">
+            {envs.map((env) => (
+              <div
+                key={env.id}
+                className={`group flex items-center justify-between rounded px-2 py-1.5 ${
+                  selectedId === env.id
+                    ? 'bg-indigo-500/20 text-indigo-300'
+                    : 'text-zinc-300 hover:bg-zinc-900'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => setSelectedId(env.id)}
+                  className="min-w-0 flex-1 truncate text-left"
+                >
+                  {env.name}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDelete(env.id)}
+                  className="hidden text-zinc-500 hover:text-rose-400 group-hover:block"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Right Editor */}
+        <div className="flex flex-1 flex-col overflow-hidden">
+          {selectedId === 'global' ? (
+            <>
+              <div className="mb-2 font-semibold text-zinc-200">
+                Global Variables (available across all projects)
+              </div>
+              <div className="flex-1 overflow-y-auto">
+                <KeyValueEditor
+                  items={globalVars}
+                  onChange={setGlobalVars}
+                  keyPlaceholder="Variable Name"
+                  valuePlaceholder="Value"
+                  showSecretToggle
+                />
+              </div>
+            </>
+          ) : selectedEnv ? (
+            <>
+              <div className="mb-2 flex items-center gap-2">
+                <span className="text-zinc-400">Name:</span>
+                <input
+                  type="text"
+                  value={selectedEnv.name}
+                  onChange={(e) =>
+                    setEnvs(
+                      envs.map((item) =>
+                        item.id === selectedEnv.id
+                          ? { ...item, name: e.target.value }
+                          : item
+                      )
+                    )
+                  }
+                  className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 font-medium text-zinc-100 focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
+              <div className="flex-1 overflow-y-auto">
+                <KeyValueEditor
+                  items={selectedEnv.variables}
+                  onChange={(variables) =>
+                    setEnvs(
+                      envs.map((item) =>
+                        item.id === selectedEnv.id ? { ...item, variables } : item
+                      )
+                    )
+                  }
+                  keyPlaceholder="Variable Name"
+                  valuePlaceholder="Value"
+                  showSecretToggle
+                />
+              </div>
+            </>
+          ) : null}
+
+          <div className="mt-3 flex justify-end gap-2 border-t border-zinc-800 pt-3">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded border border-zinc-700 px-3 py-1.5 text-zinc-300 hover:bg-zinc-800"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleSave}
+              className="rounded bg-indigo-600 px-4 py-1.5 font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+            >
+              {saving ? 'Saving...' : 'Save Variables'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </ModalShell>
+  );
+}
+
+// ============================================================================
+// Import Modal (Postman / Swagger / OpenAPI / cURL)
+// ============================================================================
+
+export function ImportModal({
+  folderPath,
+  onClose,
+  onImportedCollection,
+  onImportedEnvironment,
+  onImportedWorkspace,
+  onImportedCurl,
+}: {
+  folderPath: string;
+  onClose: () => void;
+  onImportedCollection: (col: Collection) => void;
+  onImportedEnvironment: (env: Environment) => void;
+  onImportedWorkspace: (project: ProjectData) => void;
+  onImportedCurl: (req: HttpRequestItem) => void;
+}) {
+  const [kind, setKind] = useState<'openapi' | 'postman-col' | 'postman-env' | 'workspace' | 'curl'>(
+    'openapi'
+  );
+  const [content, setContent] = useState('');
+  const [specUrl, setSpecUrl] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const handleFile = async (file: File | undefined) => {
+    if (!file) return;
+    const text = await file.text();
+    setContent(text);
+  };
+
+  const handleImport = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      if (kind === 'postman-col') {
+        const res = await api.importPostmanCollection(folderPath, content);
+        onImportedCollection(res.collection);
+      } else if (kind === 'postman-env') {
+        const res = await api.importPostmanEnvironment(folderPath, content);
+        onImportedEnvironment(res.environment);
+      } else if (kind === 'openapi') {
+        const res = await api.importOpenApi(folderPath, content, specUrl);
+        onImportedCollection(res.collection);
+      } else if (kind === 'workspace') {
+        const res = await api.importWorkspace(folderPath, content);
+        onImportedWorkspace(res.project);
+      } else if (kind === 'curl') {
+        const res = await api.importCurl(content);
+        onImportedCurl(res.request);
+      }
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Import failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <ModalShell title="Import Collection, Environment, or cURL" onClose={onClose}>
+      <div className="flex flex-col gap-3 text-xs">
+        <div className="flex flex-wrap gap-1.5">
+          {(
+            [
+              ['openapi', 'Swagger / OpenAPI (JSON/YAML)'],
+              ['postman-col', 'Postman Collection (v2.0/2.1)'],
+              ['postman-env', 'Postman Environment'],
+              ['workspace', 'LocalPost Workspace'],
+              ['curl', 'cURL Command'],
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => {
+                setKind(k);
+                setError('');
+              }}
+              className={`rounded-md border px-2.5 py-1.5 font-medium ${
+                kind === k
+                  ? 'border-indigo-500 bg-indigo-500/15 text-indigo-300'
+                  : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {error && (
+          <div className="rounded border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-rose-300">
+            {error}
+          </div>
+        )}
+
+        {kind === 'openapi' && (
+          <input
+            type="text"
+            value={specUrl}
+            onChange={(e) => setSpecUrl(e.target.value)}
+            placeholder="Optional: https://petstore3.swagger.io/api/v3/openapi.json"
+            className="w-full rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
+          />
+        )}
+
+        {kind !== 'curl' && (
+          <label className="inline-flex w-fit cursor-pointer items-center gap-1.5 rounded border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-zinc-200 hover:bg-zinc-700">
+            <Upload className="h-3.5 w-3.5" />
+            Choose File (.json / .yaml)
+            <input
+              type="file"
+              accept=".json,.yaml,.yml"
+              onChange={(e) => handleFile(e.target.files?.[0])}
+              className="hidden"
+            />
+          </label>
+        )}
+
+        <textarea
+          rows={9}
+          value={content}
+          onChange={(e) => setContent(e.target.value)}
+          placeholder={
+            kind === 'curl'
+              ? 'curl -X POST https://httpbin.org/post -H "Content-Type: application/json" -d \'{"hello":"world"}\''
+              : 'Paste JSON or YAML content here...'
+          }
+          className="w-full rounded border border-zinc-800 bg-zinc-900/70 p-2.5 font-mono text-zinc-100 placeholder:text-zinc-600 focus:border-indigo-500 focus:outline-none"
+        />
+
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded border border-zinc-700 px-3 py-1.5 text-zinc-300 hover:bg-zinc-800"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={busy || (!content.trim() && !specUrl.trim())}
+            onClick={handleImport}
+            className="rounded bg-indigo-600 px-4 py-1.5 font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+          >
+            {busy ? 'Importing...' : 'Import'}
+          </button>
+        </div>
+      </div>
+    </ModalShell>
+  );
+}
+
+function ModalShell({
+  title,
+  onClose,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
+      <div className="flex w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 shadow-2xl">
+        <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
+          <h2 className="text-sm font-semibold text-zinc-100">{title}</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="p-4">{children}</div>
+      </div>
+    </div>
+  );
+}

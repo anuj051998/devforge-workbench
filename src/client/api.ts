@@ -1,0 +1,291 @@
+import type {
+  ApiFlow,
+  Collection,
+  CollectionRunPayload,
+  CollectionRunResult,
+  Environment,
+  ExecuteRequestPayload,
+  ExecuteResponsePayload,
+  FlowProgressEvent,
+  FlowRunResult,
+  GlobalConfig,
+  HistoryEntry,
+  HttpRequestItem,
+  KeyValuePair,
+  LoadTestPayload,
+  LoadTestResult,
+  McpLogEntry,
+  McpServerProfile,
+  McpSessionInfo,
+  ProjectData,
+  ProjectMeta,
+  SseEventItem,
+  WorkspaceExportBundle,
+  WsMessage,
+} from '../shared/types';
+
+export interface BootstrapResponse {
+  config: GlobalConfig;
+  project: ProjectData;
+  history: HistoryEntry[];
+}
+
+async function jsonFetch<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, {
+    ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(init?.headers ?? {}),
+    },
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data?.error ?? `Request failed (${res.status})`);
+  }
+  return data as T;
+}
+
+export const api = {
+  bootstrap: () => jsonFetch<BootstrapResponse>('/api/bootstrap'),
+  saveConfig: (config: GlobalConfig) =>
+    jsonFetch<GlobalConfig>('/api/config', {
+      method: 'PUT',
+      body: JSON.stringify(config),
+    }),
+  pickFolder: () =>
+    jsonFetch<{ folderPath: string | null }>('/api/projects/pick-folder', {
+      method: 'POST',
+      body: '{}',
+    }),
+  openProject: (folderPath: string, name?: string) =>
+    jsonFetch<BootstrapResponse>('/api/projects/open', {
+      method: 'POST',
+      body: JSON.stringify({ folderPath, name }),
+    }),
+  forgetProject: (folderPath: string) =>
+    jsonFetch<{ config: GlobalConfig }>('/api/projects/forget', {
+      method: 'POST',
+      body: JSON.stringify({ folderPath }),
+    }),
+  saveProjectMeta: (folderPath: string, meta: ProjectMeta) =>
+    jsonFetch<{ meta: ProjectMeta; config: GlobalConfig }>('/api/projects/meta', {
+      method: 'PUT',
+      body: JSON.stringify({ folderPath, meta }),
+    }),
+  saveCollection: (folderPath: string, collection: Collection) =>
+    jsonFetch<Collection>(`/api/collections/${encodeURIComponent(collection.id)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ folderPath, collection }),
+    }),
+  deleteCollection: (folderPath: string, id: string) =>
+    jsonFetch<{ ok: boolean }>(
+      `/api/collections/${encodeURIComponent(id)}?folderPath=${encodeURIComponent(folderPath)}`,
+      { method: 'DELETE' }
+    ),
+  saveEnvironment: (folderPath: string, environment: Environment) =>
+    jsonFetch<Environment>(`/api/environments/${encodeURIComponent(environment.id)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ folderPath, environment }),
+    }),
+  deleteEnvironment: (folderPath: string, id: string) =>
+    jsonFetch<{ ok: boolean }>(
+      `/api/environments/${encodeURIComponent(id)}?folderPath=${encodeURIComponent(folderPath)}`,
+      { method: 'DELETE' }
+    ),
+  clearHistory: (folderPath: string) =>
+    jsonFetch<{ ok: boolean }>(
+      `/api/history?folderPath=${encodeURIComponent(folderPath)}`,
+      { method: 'DELETE' }
+    ),
+  execute: (payload: ExecuteRequestPayload) =>
+    jsonFetch<{ response: ExecuteResponsePayload; history: HistoryEntry[] }>('/api/execute', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  importPostmanCollection: (folderPath: string, content: string) =>
+    jsonFetch<{ collection: Collection }>('/api/import/postman-collection', {
+      method: 'POST',
+      body: JSON.stringify({ folderPath, content }),
+    }),
+  importPostmanEnvironment: (folderPath: string, content: string) =>
+    jsonFetch<{ environment: Environment }>('/api/import/postman-environment', {
+      method: 'POST',
+      body: JSON.stringify({ folderPath, content }),
+    }),
+  importOpenApi: (folderPath: string, content?: string, url?: string) =>
+    jsonFetch<{ collection: Collection }>('/api/import/openapi', {
+      method: 'POST',
+      body: JSON.stringify({ folderPath, content, url }),
+    }),
+  importCurl: (curl: string) =>
+    jsonFetch<{ request: HttpRequestItem }>('/api/import/curl', {
+      method: 'POST',
+      body: JSON.stringify({ curl }),
+    }),
+  exportCollection: (folderPath: string, id: string) =>
+    jsonFetch<Collection>(
+      `/api/export/collection/${encodeURIComponent(id)}?folderPath=${encodeURIComponent(folderPath)}`
+    ),
+  exportWorkspace: (folderPath: string, stripSecrets: boolean) =>
+    jsonFetch<WorkspaceExportBundle>(
+      `/api/export/workspace?folderPath=${encodeURIComponent(folderPath)}&stripSecrets=${stripSecrets}`
+    ),
+  importWorkspace: (folderPath: string, content: string) =>
+    jsonFetch<BootstrapResponse>('/api/import/workspace', {
+      method: 'POST',
+      body: JSON.stringify({ folderPath, content }),
+    }),
+  loadTest: (payload: LoadTestPayload) =>
+    jsonFetch<{ result: LoadTestResult }>('/api/load-test', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  dynamicVariables: () =>
+    jsonFetch<{ variables: Array<{ name: string; description: string }> }>(
+      '/api/variables/dynamic'
+    ),
+  getMcpProfiles: (folderPath: string) =>
+    jsonFetch<{ profiles: McpServerProfile[] }>(
+      `/api/mcp/profiles?folderPath=${encodeURIComponent(folderPath)}`
+    ),
+  saveMcpProfiles: (folderPath: string, profiles: McpServerProfile[]) =>
+    jsonFetch<{ profiles: McpServerProfile[] }>('/api/mcp/profiles', {
+      method: 'PUT',
+      body: JSON.stringify({ folderPath, profiles }),
+    }),
+  connectMcp: (folderPath: string, profile: McpServerProfile) =>
+    jsonFetch<{ session: McpSessionInfo }>('/api/mcp/connect', {
+      method: 'POST',
+      body: JSON.stringify({ folderPath, profile }),
+    }),
+  disconnectMcp: (sessionId: string) =>
+    jsonFetch<{ ok: boolean }>('/api/mcp/disconnect', {
+      method: 'POST',
+      body: JSON.stringify({ sessionId }),
+    }),
+  callMcpTool: (folderPath: string, sessionId: string, name: string, argsJson: string) =>
+    jsonFetch<{ durationMs: number; result: unknown }>('/api/mcp/call-tool', {
+      method: 'POST',
+      body: JSON.stringify({ folderPath, sessionId, name, argsJson }),
+    }),
+  readMcpResource: (sessionId: string, uri: string) =>
+    jsonFetch<{ durationMs: number; result: unknown }>('/api/mcp/read-resource', {
+      method: 'POST',
+      body: JSON.stringify({ sessionId, uri }),
+    }),
+  getMcpPrompt: (sessionId: string, name: string, argsJson: string) =>
+    jsonFetch<{ durationMs: number; result: unknown }>('/api/mcp/get-prompt', {
+      method: 'POST',
+      body: JSON.stringify({ sessionId, name, argsJson }),
+    }),
+  getMcpLogs: (sessionId: string) =>
+    jsonFetch<{ logs: McpLogEntry[] }>(
+      `/api/mcp/logs/${encodeURIComponent(sessionId)}`
+    ),
+  loadTestMcpTool: (payload: {
+    folderPath: string;
+    sessionId: string;
+    toolName: string;
+    argsJson: string;
+    concurrency: number;
+    totalRequests: number;
+  }) =>
+    jsonFetch<{ result: LoadTestResult }>('/api/mcp/load-test', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  connectWs: (folderPath: string, url: string, headers: KeyValuePair[]) =>
+    jsonFetch<{ sessionId: string; status: string; messages: WsMessage[] }>(
+      '/api/ws/connect',
+      {
+        method: 'POST',
+        body: JSON.stringify({ folderPath, url, headers }),
+      }
+    ),
+  sendWs: (folderPath: string, sessionId: string, data: string) =>
+    jsonFetch<{ messages: WsMessage[] }>('/api/ws/send', {
+      method: 'POST',
+      body: JSON.stringify({ folderPath, sessionId, data }),
+    }),
+  getWsState: (sessionId: string) =>
+    jsonFetch<{ status: string; messages: WsMessage[] }>(
+      `/api/ws/state/${encodeURIComponent(sessionId)}`
+    ),
+  disconnectWs: (sessionId: string) =>
+    jsonFetch<{ ok: boolean }>('/api/ws/disconnect', {
+      method: 'POST',
+      body: JSON.stringify({ sessionId }),
+    }),
+  connectSse: (folderPath: string, url: string, headers: KeyValuePair[]) =>
+    jsonFetch<{ sessionId: string; status: string; events: SseEventItem[] }>(
+      '/api/sse/connect',
+      {
+        method: 'POST',
+        body: JSON.stringify({ folderPath, url, headers }),
+      }
+    ),
+  getSseState: (sessionId: string) =>
+    jsonFetch<{ status: string; events: SseEventItem[] }>(
+      `/api/sse/state/${encodeURIComponent(sessionId)}`
+    ),
+  disconnectSse: (sessionId: string) =>
+    jsonFetch<{ ok: boolean }>('/api/sse/disconnect', {
+      method: 'POST',
+      body: JSON.stringify({ sessionId }),
+    }),
+  runCollection: (payload: CollectionRunPayload) =>
+    jsonFetch<{ result: CollectionRunResult }>('/api/runner/run', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  watchProject: (folderPath: string) =>
+    jsonFetch<{ stamp: number }>(
+      `/api/projects/watch?folderPath=${encodeURIComponent(folderPath)}`
+    ),
+  getFlows: (folderPath: string) =>
+    jsonFetch<{ flows: ApiFlow[] }>(
+      `/api/flows?folderPath=${encodeURIComponent(folderPath)}`
+    ),
+  saveFlows: (folderPath: string, flows: ApiFlow[]) =>
+    jsonFetch<{ flows: ApiFlow[] }>('/api/flows', {
+      method: 'PUT',
+      body: JSON.stringify({ folderPath, flows }),
+    }),
+  runFlow: (folderPath: string, flow: ApiFlow) =>
+    jsonFetch<{ result: FlowRunResult }>('/api/flows/run', {
+      method: 'POST',
+      body: JSON.stringify({ folderPath, flow }),
+    }),
+  runFlowStream: async (
+    folderPath: string,
+    flow: ApiFlow,
+    onEvent: (ev: FlowProgressEvent) => void
+  ): Promise<void> => {
+    const res = await fetch('/api/flows/run-stream', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ folderPath, flow }),
+    });
+    if (!res.ok || !res.body) {
+      throw new Error(`Flow stream failed (${res.status})`);
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() ?? '';
+      for (const line of lines) {
+        if (line.trim()) {
+          onEvent(JSON.parse(line) as FlowProgressEvent);
+        }
+      }
+    }
+    if (buffer.trim()) {
+      onEvent(JSON.parse(buffer) as FlowProgressEvent);
+    }
+  },
+};

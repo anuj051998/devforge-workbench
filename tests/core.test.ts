@@ -1,0 +1,144 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { extractByPath, runApiFlow } from '../src/server/flowRunner.js';
+import {
+  parseCurlCommand,
+  parseOpenApiSpec,
+  parsePostmanCollection,
+  parsePostmanEnvironment,
+} from '../src/server/importers.js';
+import { runScript } from '../src/server/scriptRunner.js';
+import { applyPathParams, buildVariableMap, interpolateString } from '../src/server/variables.js';
+
+test('variable interpolation & dynamic mocks', () => {
+  const vars = buildVariableMap(
+    [{ id: '1', key: 'host', value: 'https://api.local', enabled: true }],
+    [{ id: '2', key: 'token', value: 'secret-123', enabled: true }],
+    []
+  );
+  const url = interpolateString('{{host}}/users?id={{$guid}}', vars);
+  assert.ok(url.startsWith('https://api.local/users?id='));
+  assert.ok(url.length > 35);
+
+  const withPath = applyPathParams('{{host}}/users/:id/{role}', [
+    { id: 'p1', key: 'id', value: '42', enabled: true },
+    { id: 'p2', key: 'role', value: 'admin', enabled: true },
+  ], vars);
+  assert.equal(withPath, '{{host}}/users/42/admin');
+});
+
+test('importers: cURL, Postman, and OpenAPI', () => {
+  const curlReq = parseCurlCommand('curl -X POST https://example.com/items -H "X-Key: abc" -d \'{"a":1}\'');
+  assert.equal(curlReq.method, 'POST');
+  assert.equal(curlReq.url, 'https://example.com/items');
+  assert.equal(curlReq.headers[0]?.key, 'X-Key');
+
+  const pmCol = parsePostmanCollection({
+    info: { name: 'PM Demo' },
+    item: [{ name: 'Get Users', request: { method: 'GET', url: 'https://example.com/users' } }],
+  });
+  assert.equal(pmCol.name, 'PM Demo');
+  assert.equal(pmCol.requests.length, 1);
+
+  const pmEnv = parsePostmanEnvironment({
+    name: 'Prod',
+    values: [{ key: 'API_KEY', value: 'xyz', enabled: true, type: 'secret' }],
+  });
+  assert.equal(pmEnv.name, 'Prod');
+  assert.equal(pmEnv.variables[0]?.secret, true);
+
+  const oaCol = parseOpenApiSpec(
+    JSON.stringify({
+      openapi: '3.0.0',
+      info: { title: 'Pet API' },
+      servers: [{ url: 'https://pets.example.com' }],
+      paths: {
+        '/pets': {
+          get: { tags: ['Pets'], summary: 'List pets' },
+        },
+      },
+    })
+  );
+  assert.equal(oaCol.name, 'Pet API');
+  assert.equal(oaCol.folders[0]?.name, 'Pets');
+  assert.equal(oaCol.folders[0]?.requests[0]?.url, '{{baseUrl}}/pets');
+});
+
+test('scriptRunner executes pm.test and pm.environment.set', () => {
+  const req = parseCurlCommand('curl https://example.com');
+  const res = runScript({
+    code: `
+      pm.environment.set("userId", "99");
+      pm.test("status 200", () => pm.expect(pm.response.code).to.equal(200));
+      pm.test("json ok", () => pm.expect(pm.response.json().ok).to.be.true());
+      console.log("done");
+    `,
+    phase: 'post',
+    vars: {},
+    request: req,
+    response: {
+      ok: true,
+      status: 200,
+      statusText: 'OK',
+      durationMs: 12,
+      sizeBytes: 11,
+      resolvedUrl: 'https://example.com',
+      requestHeaders: {},
+      headers: {},
+      cookies: [],
+      body: '{"ok":true}',
+      contentType: 'application/json',
+    },
+  });
+  assert.equal(res.envUpdates.userId, '99');
+  assert.equal(res.tests.length, 2);
+  assert.ok(res.tests.every((t) => t.passed));
+  assert.deepEqual(res.logs, ['[post] done']);
+});
+
+test('flowRunner extractByPath supports dot and bracket paths', () => {
+  const payload = { data: { user: { id: 42 }, items: [{ token: 'tok_abc' }] } };
+  assert.equal(extractByPath(payload, '$.data.user.id'), '42');
+  assert.equal(extractByPath(payload, 'data.items[0].token'), 'tok_abc');
+});
+
+test('flowRunner executes delay and loop steps', async () => {
+  const res = await runApiFlow({
+    flow: {
+      id: 'f-test',
+      name: 'DelayLoop',
+      steps: [
+        {
+          id: 'd1',
+          kind: 'delay',
+          name: 'Short Wait',
+          delayMs: 10,
+          extractions: [],
+          request: parseCurlCommand('curl https://example.com'),
+        },
+        {
+          id: 'l1',
+          kind: 'loop',
+          name: 'Loop 2x',
+          loopCount: 2,
+          extractions: [],
+          request: parseCurlCommand('curl https://example.com'),
+          children: [
+            {
+              id: 'd2',
+              kind: 'delay',
+              name: 'Inner Wait',
+              delayMs: 5,
+              extractions: [],
+              request: parseCurlCommand('curl https://example.com'),
+            },
+          ],
+        },
+      ],
+    },
+    vars: {},
+    settings: { timeoutMs: 5000, verifySsl: true, followRedirects: true },
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.stepResults.length, 3);
+});

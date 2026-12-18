@@ -1,0 +1,866 @@
+import { randomUUID } from 'node:crypto';
+import { exec } from 'node:child_process';
+import { existsSync, statSync, readdirSync } from 'node:fs';
+import fs from 'node:fs/promises';
+import net from 'node:net';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import fastifyStatic from '@fastify/static';
+import Fastify from 'fastify';
+import { request as undiciRequest } from 'undici';
+import type {
+  ApiFlow,
+  Collection,
+  CollectionRunPayload,
+  Environment,
+  ExecuteRequestPayload,
+  GlobalConfig,
+  KeyValuePair,
+  LoadTestPayload,
+  McpServerProfile,
+  ProjectMeta,
+  WorkspaceExportBundle,
+} from '../shared/types.js';
+import { runCollection } from './collectionRunner.js';
+import { runApiFlow } from './flowRunner.js';
+import { pickNativeFolder } from './folderPicker.js';
+import { executeHttpRequest } from './httpRunner.js';
+import {
+  parseCurlCommand,
+  parseOpenApiSpec,
+  parsePostmanCollection,
+  parsePostmanEnvironment,
+} from './importers.js';
+import { runLoadTest } from './loadTester.js';
+import {
+  callMcpTool,
+  connectMcpServer,
+  disconnectMcpServer,
+  getMcpLogs,
+  getMcpPrompt,
+  loadTestMcpTool,
+  readMcpResource,
+} from './mcpManager.js';
+import { runScript } from './scriptRunner.js';
+import { connectSse, disconnectSse, getSseState } from './sseManager.js';
+import {
+  appendHistory,
+  clearHistory,
+  deleteCollection,
+  deleteEnvironment,
+  ensureProjectFolder,
+  forgetFolder,
+  getActiveOrDefaultProject,
+  getFlows,
+  getGlobalConfig,
+  getHistory,
+  getMcpProfiles,
+  saveCollection,
+  saveEnvironment,
+  saveFlows,
+  saveGlobalConfig,
+  saveMcpProfiles,
+  saveProjectMeta,
+} from './storage.js';
+import { buildVariableMap, DYNAMIC_VARIABLES } from './variables.js';
+import { connectWs, disconnectWs, getWsState, sendWsMessage } from './wsManager.js';
+
+declare const __LOCALPOST_EMBEDDED_HTML__: string | undefined;
+
+// ============================================================================
+// Headless CLI Mode: `node localpost.cjs run <collection.json> [-e <env.json>]`
+// ============================================================================
+async function maybeRunCli(): Promise<boolean> {
+  const args = process.argv.slice(2);
+  if (args[0] !== 'run') return false;
+
+  const colPath = args[1];
+  if (!colPath) {
+    console.error('Usage: localpost run <collection.json> [-e <environment.json>] [-n <iterations>]');
+    process.exit(1);
+  }
+  const envIdx = args.indexOf('-e');
+  const envPath = envIdx !== -1 ? args[envIdx + 1] : undefined;
+  const iterIdx = args.indexOf('-n');
+  const iterations = iterIdx !== -1 ? Number(args[iterIdx + 1]) || 1 : 1;
+
+  const colRaw = await fs.readFile(path.resolve(colPath), 'utf8');
+  const parsedCol = JSON.parse(colRaw) as Collection;
+  const collection: Collection =
+    'info' in parsedCol && 'item' in parsedCol
+      ? parsePostmanCollection(parsedCol)
+      : parsedCol;
+
+  let envVars: KeyValuePair[] = [];
+  if (envPath) {
+    const envRaw = await fs.readFile(path.resolve(envPath), 'utf8');
+    const parsedEnv = JSON.parse(envRaw) as Environment;
+    const envObj =
+      'values' in parsedEnv && !('variables' in parsedEnv)
+        ? parsePostmanEnvironment(parsedEnv)
+        : parsedEnv;
+    envVars = envObj.variables ?? [];
+  }
+
+  const vars = buildVariableMap([], envVars, collection.variables ?? []);
+  const result = await runCollection({
+    collection,
+    vars,
+    settings: { timeoutMs: 30000, verifySsl: true, followRedirects: true },
+    iterations,
+  });
+
+  console.log(`\nLocalPost CLI Runner — ${result.collectionName}`);
+  console.log(
+    `Requests: ${result.totalRequests} | Tests: ${result.passedTests}/${result.totalTests} passed | Duration: ${result.durationMs}ms\n`
+  );
+  for (const item of result.items) {
+    const badge = item.status >= 200 && item.status < 400 ? 'OK' : 'ERR';
+    console.log(`  [${badge} ${item.status}] ${item.method} ${item.name} (${item.durationMs}ms)`);
+    for (const t of item.tests) {
+      console.log(`     ${t.passed ? 'PASS' : 'FAIL'} ${t.name}${t.error ? ` — ${t.error}` : ''}`);
+    }
+  }
+  process.exit(result.failedTests > 0 ? 1 : 0);
+}
+
+const __dirname =
+  typeof __LOCALPOST_EMBEDDED_HTML__ === 'string'
+    ? process.cwd()
+    : path.dirname(fileURLToPath(import.meta.url));
+const PORT = Number(process.env.PORT ?? 4310);
+
+const app = Fastify({ logger: false, bodyLimit: 25 * 1024 * 1024 });
+
+app.get('/api/health', async () => ({ ok: true, version: '0.1.0' }));
+
+app.get('/api/bootstrap', async () => {
+  const project = await getActiveOrDefaultProject();
+  const config = await getGlobalConfig();
+  const history = await getHistory(project.folderPath);
+  return { config, project, history };
+});
+
+app.put<{ Body: GlobalConfig }>('/api/config', async (req) => {
+  return saveGlobalConfig(req.body);
+});
+
+app.post('/api/projects/pick-folder', async () => {
+  const folderPath = await pickNativeFolder();
+  return { folderPath };
+});
+
+app.post<{ Body: { folderPath: string; name?: string } }>(
+  '/api/projects/open',
+  async (req, reply) => {
+    if (!req.body?.folderPath?.trim()) {
+      return reply.code(400).send({ error: 'folderPath is required' });
+    }
+    const project = await ensureProjectFolder(req.body.folderPath, req.body.name);
+    const config = await getGlobalConfig();
+    const history = await getHistory(project.folderPath);
+    return { config, project, history };
+  }
+);
+
+app.post<{ Body: { folderPath: string } }>('/api/projects/forget', async (req) => {
+  const config = await forgetFolder(req.body.folderPath);
+  return { config };
+});
+
+app.put<{ Body: { folderPath: string; meta: ProjectMeta } }>(
+  '/api/projects/meta',
+  async (req) => {
+    const meta = await saveProjectMeta(req.body.folderPath, req.body.meta);
+    const config = await getGlobalConfig();
+    return { meta, config };
+  }
+);
+
+app.post<{ Body: { folderPath: string; collection: Collection } }>(
+  '/api/collections',
+  async (req) => {
+    return saveCollection(req.body.folderPath, req.body.collection);
+  }
+);
+
+app.put<{ Params: { id: string }; Body: { folderPath: string; collection: Collection } }>(
+  '/api/collections/:id',
+  async (req) => {
+    return saveCollection(req.body.folderPath, {
+      ...req.body.collection,
+      id: req.params.id,
+    });
+  }
+);
+
+app.delete<{ Params: { id: string }; Querystring: { folderPath: string } }>(
+  '/api/collections/:id',
+  async (req) => {
+    await deleteCollection(req.query.folderPath, req.params.id);
+    return { ok: true };
+  }
+);
+
+app.post<{ Body: { folderPath: string; environment: Environment } }>(
+  '/api/environments',
+  async (req) => {
+    return saveEnvironment(req.body.folderPath, req.body.environment);
+  }
+);
+
+app.put<{ Params: { id: string }; Body: { folderPath: string; environment: Environment } }>(
+  '/api/environments/:id',
+  async (req) => {
+    return saveEnvironment(req.body.folderPath, {
+      ...req.body.environment,
+      id: req.params.id,
+    });
+  }
+);
+
+app.delete<{ Params: { id: string }; Querystring: { folderPath: string } }>(
+  '/api/environments/:id',
+  async (req) => {
+    await deleteEnvironment(req.query.folderPath, req.params.id);
+    return { ok: true };
+  }
+);
+
+app.get<{ Querystring: { folderPath: string } }>('/api/history', async (req) => {
+  return getHistory(req.query.folderPath);
+});
+
+app.delete<{ Querystring: { folderPath: string } }>('/api/history', async (req) => {
+  await clearHistory(req.query.folderPath);
+  return { ok: true };
+});
+
+app.post<{ Body: ExecuteRequestPayload }>('/api/execute', async (req) => {
+  const config = await getGlobalConfig();
+  const project = req.body.projectFolderPath
+    ? await ensureProjectFolder(req.body.projectFolderPath)
+    : await getActiveOrDefaultProject();
+
+  const activeEnv = project.environments.find(
+    (e) => e.id === project.activeEnvironmentId
+  );
+  const collection = project.collections.find((c) => c.id === req.body.collectionId);
+
+  const vars = buildVariableMap(
+    config.globalVariables,
+    activeEnv?.variables ?? [],
+    collection?.variables ?? []
+  );
+
+  // 1. Pre-request script
+  const pre = runScript({
+    code: req.body.request.preRequestScript,
+    phase: 'pre',
+    vars,
+    request: req.body.request,
+  });
+  Object.assign(vars, pre.envUpdates);
+
+  const inheritedAuth = req.body.folderAuth ?? collection?.auth;
+  const response = await executeHttpRequest(
+    req.body.request,
+    vars,
+    project.settings,
+    inheritedAuth
+  );
+
+  // 2. Post-response script
+  const post = runScript({
+    code: req.body.request.postResponseScript,
+    phase: 'post',
+    vars,
+    request: req.body.request,
+    response,
+  });
+
+  const allEnvUpdates = { ...pre.envUpdates, ...post.envUpdates };
+  if (activeEnv && Object.keys(allEnvUpdates).length > 0) {
+    const updatedVars = [...activeEnv.variables];
+    for (const [k, v] of Object.entries(allEnvUpdates)) {
+      const idx = updatedVars.findIndex((item) => item.key === k);
+      if (idx >= 0) {
+        updatedVars[idx] = { ...updatedVars[idx], value: v, enabled: true };
+      } else {
+        updatedVars.push({ id: randomUUID(), key: k, value: v, enabled: true });
+      }
+    }
+    await saveEnvironment(project.folderPath, { ...activeEnv, variables: updatedVars });
+  }
+
+  response.testResults = post.tests;
+  response.scriptLogs = [...pre.logs, ...post.logs];
+  if (Object.keys(allEnvUpdates).length > 0) {
+    response.envUpdates = allEnvUpdates;
+  }
+
+  const history = await appendHistory(project.folderPath, {
+    id: randomUUID(),
+    timestamp: new Date().toISOString(),
+    method: req.body.request.method,
+    url: req.body.request.url,
+    resolvedUrl: response.resolvedUrl,
+    status: response.status,
+    statusText: response.statusText,
+    durationMs: response.durationMs,
+    sizeBytes: response.sizeBytes,
+    requestSnapshot: req.body.request,
+  });
+
+  return { response, history };
+});
+
+app.post<{ Body: { folderPath: string; content: string } }>(
+  '/api/import/postman-collection',
+  async (req, reply) => {
+    try {
+      const collection = parsePostmanCollection(req.body.content);
+      await saveCollection(req.body.folderPath, collection);
+      return { collection };
+    } catch (err) {
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : 'Failed to parse Postman collection',
+      });
+    }
+  }
+);
+
+app.post<{ Body: { folderPath: string; content: string } }>(
+  '/api/import/postman-environment',
+  async (req, reply) => {
+    try {
+      const environment = parsePostmanEnvironment(req.body.content);
+      await saveEnvironment(req.body.folderPath, environment);
+      return { environment };
+    } catch (err) {
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : 'Failed to parse Postman environment',
+      });
+    }
+  }
+);
+
+app.post<{ Body: { folderPath: string; content?: string; url?: string } }>(
+  '/api/import/openapi',
+  async (req, reply) => {
+    try {
+      let specText = req.body.content ?? '';
+      if (!specText.trim() && req.body.url?.trim()) {
+        const res = await undiciRequest(req.body.url.trim());
+        specText = await res.body.text();
+      }
+      const collection = parseOpenApiSpec(specText);
+      await saveCollection(req.body.folderPath, collection);
+      return { collection };
+    } catch (err) {
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : 'Failed to parse OpenAPI/Swagger spec',
+      });
+    }
+  }
+);
+
+app.post<{ Body: { curl: string } }>('/api/import/curl', async (req, reply) => {
+  try {
+    const requestItem = parseCurlCommand(req.body.curl);
+    return { request: requestItem };
+  } catch (err) {
+    return reply.code(400).send({
+      error: err instanceof Error ? err.message : 'Failed to parse cURL command',
+    });
+  }
+});
+
+app.get('/api/variables/dynamic', async () => {
+  return { variables: DYNAMIC_VARIABLES };
+});
+
+app.get<{ Params: { id: string }; Querystring: { folderPath: string } }>(
+  '/api/export/collection/:id',
+  async (req, reply) => {
+    const project = await ensureProjectFolder(req.query.folderPath);
+    const col = project.collections.find((c) => c.id === req.params.id);
+    if (!col) {
+      return reply.code(404).send({ error: 'Collection not found' });
+    }
+    return col;
+  }
+);
+
+app.get<{ Querystring: { folderPath: string; stripSecrets?: string } }>(
+  '/api/export/workspace',
+  async (req) => {
+    const project = await ensureProjectFolder(req.query.folderPath);
+    const stripSecrets = req.query.stripSecrets === 'true';
+
+    const sanitizeVars = <T extends { secret?: boolean; value: string }>(vars: T[]): T[] =>
+      stripSecrets
+        ? vars.map((v) => (v.secret ? { ...v, value: '' } : v))
+        : vars;
+
+    const bundle: WorkspaceExportBundle = {
+      format: 'localpost-workspace-v1',
+      exportedAt: new Date().toISOString(),
+      projectName: project.name,
+      settings: project.settings,
+      collections: project.collections.map((c) => ({
+        ...c,
+        variables: sanitizeVars(c.variables),
+      })),
+      environments: project.environments.map((e) => ({
+        ...e,
+        variables: sanitizeVars(e.variables),
+      })),
+    };
+    return bundle;
+  }
+);
+
+app.post<{ Body: { folderPath: string; content: string } }>(
+  '/api/import/workspace',
+  async (req, reply) => {
+    try {
+      const bundle = JSON.parse(req.body.content) as WorkspaceExportBundle;
+      if (bundle?.format !== 'localpost-workspace-v1') {
+        return reply.code(400).send({ error: 'Invalid LocalPost workspace bundle' });
+      }
+      const project = await ensureProjectFolder(req.body.folderPath, bundle.projectName);
+      for (const col of bundle.collections ?? []) {
+        await saveCollection(project.folderPath, col);
+      }
+      for (const env of bundle.environments ?? []) {
+        await saveEnvironment(project.folderPath, env);
+      }
+      const updated = await ensureProjectFolder(project.folderPath);
+      const config = await getGlobalConfig();
+      const history = await getHistory(project.folderPath);
+      return { config, project: updated, history };
+    } catch (err) {
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : 'Failed to import workspace bundle',
+      });
+    }
+  }
+);
+
+app.post<{ Body: LoadTestPayload }>('/api/load-test', async (req) => {
+  const config = await getGlobalConfig();
+  const project = req.body.projectFolderPath
+    ? await ensureProjectFolder(req.body.projectFolderPath)
+    : await getActiveOrDefaultProject();
+
+  const activeEnv = project.environments.find(
+    (e) => e.id === project.activeEnvironmentId
+  );
+  const collection = project.collections.find((c) => c.id === req.body.collectionId);
+
+  const vars = buildVariableMap(
+    config.globalVariables,
+    activeEnv?.variables ?? [],
+    collection?.variables ?? []
+  );
+
+  const inheritedAuth = req.body.folderAuth ?? collection?.auth;
+  const result = await runLoadTest({
+    request: req.body.request,
+    vars,
+    settings: project.settings,
+    inheritedAuth,
+    concurrency: req.body.concurrency,
+    totalRequests: req.body.totalRequests,
+    durationSeconds: req.body.durationSeconds,
+  });
+
+  return { result };
+});
+
+// ============================================================================
+// MCP Studio Endpoints
+// ============================================================================
+
+async function resolveProjectVars(folderPath?: string): Promise<Record<string, string>> {
+  const config = await getGlobalConfig();
+  const project = folderPath
+    ? await ensureProjectFolder(folderPath)
+    : await getActiveOrDefaultProject();
+  const activeEnv = project.environments.find(
+    (e) => e.id === project.activeEnvironmentId
+  );
+  return buildVariableMap(config.globalVariables, activeEnv?.variables ?? []);
+}
+
+app.get<{ Querystring: { folderPath: string } }>('/api/mcp/profiles', async (req) => {
+  return { profiles: await getMcpProfiles(req.query.folderPath) };
+});
+
+app.put<{ Body: { folderPath: string; profiles: McpServerProfile[] } }>(
+  '/api/mcp/profiles',
+  async (req) => {
+    return {
+      profiles: await saveMcpProfiles(req.body.folderPath, req.body.profiles),
+    };
+  }
+);
+
+app.post<{ Body: { folderPath?: string; profile: McpServerProfile } }>(
+  '/api/mcp/connect',
+  async (req, reply) => {
+    try {
+      const vars = await resolveProjectVars(req.body.folderPath);
+      const session = await connectMcpServer(req.body.profile, vars);
+      return { session };
+    } catch (err) {
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : 'Failed to connect to MCP server',
+      });
+    }
+  }
+);
+
+app.post<{ Body: { sessionId: string } }>('/api/mcp/disconnect', async (req) => {
+  await disconnectMcpServer(req.body.sessionId);
+  return { ok: true };
+});
+
+app.post<{
+  Body: { folderPath?: string; sessionId: string; name: string; argsJson: string };
+}>('/api/mcp/call-tool', async (req, reply) => {
+  try {
+    const vars = await resolveProjectVars(req.body.folderPath);
+    return await callMcpTool(
+      req.body.sessionId,
+      req.body.name,
+      req.body.argsJson,
+      vars
+    );
+  } catch (err) {
+    return reply.code(400).send({
+      error: err instanceof Error ? err.message : 'MCP tool call failed',
+    });
+  }
+});
+
+app.post<{ Body: { sessionId: string; uri: string } }>(
+  '/api/mcp/read-resource',
+  async (req, reply) => {
+    try {
+      return await readMcpResource(req.body.sessionId, req.body.uri);
+    } catch (err) {
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : 'MCP resource read failed',
+      });
+    }
+  }
+);
+
+app.post<{ Body: { sessionId: string; name: string; argsJson: string } }>(
+  '/api/mcp/get-prompt',
+  async (req, reply) => {
+    try {
+      return await getMcpPrompt(req.body.sessionId, req.body.name, req.body.argsJson);
+    } catch (err) {
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : 'MCP prompt fetch failed',
+      });
+    }
+  }
+);
+
+app.get<{ Params: { sessionId: string } }>('/api/mcp/logs/:sessionId', async (req) => {
+  return { logs: getMcpLogs(req.params.sessionId) };
+});
+
+app.post<{
+  Body: {
+    folderPath?: string;
+    sessionId: string;
+    toolName: string;
+    argsJson: string;
+    concurrency: number;
+    totalRequests: number;
+  };
+}>('/api/mcp/load-test', async (req, reply) => {
+  try {
+    const vars = await resolveProjectVars(req.body.folderPath);
+    const result = await loadTestMcpTool({
+      sessionId: req.body.sessionId,
+      toolName: req.body.toolName,
+      rawArgsJson: req.body.argsJson,
+      vars,
+      concurrency: req.body.concurrency,
+      totalRequests: req.body.totalRequests,
+    });
+    return { result };
+  } catch (err) {
+    return reply.code(400).send({
+      error: err instanceof Error ? err.message : 'MCP load test failed',
+    });
+  }
+});
+
+// ============================================================================
+// WebSocket Endpoints
+// ============================================================================
+
+app.post<{ Body: { folderPath?: string; url: string; headers: KeyValuePair[] } }>(
+  '/api/ws/connect',
+  async (req, reply) => {
+    try {
+      const vars = await resolveProjectVars(req.body.folderPath);
+      return await connectWs(req.body.url, req.body.headers ?? [], vars);
+    } catch (err) {
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : 'WebSocket connection failed',
+      });
+    }
+  }
+);
+
+app.post<{ Body: { folderPath?: string; sessionId: string; data: string } }>(
+  '/api/ws/send',
+  async (req, reply) => {
+    try {
+      const vars = await resolveProjectVars(req.body.folderPath);
+      return { messages: sendWsMessage(req.body.sessionId, req.body.data, vars) };
+    } catch (err) {
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : 'WebSocket send failed',
+      });
+    }
+  }
+);
+
+app.get<{ Params: { sessionId: string } }>('/api/ws/state/:sessionId', async (req) => {
+  return getWsState(req.params.sessionId);
+});
+
+app.post<{ Body: { sessionId: string } }>('/api/ws/disconnect', async (req) => {
+  disconnectWs(req.body.sessionId);
+  return { ok: true };
+});
+
+// ============================================================================
+// SSE (Server-Sent Events) Endpoints
+// ============================================================================
+
+app.post<{ Body: { folderPath?: string; url: string; headers: KeyValuePair[] } }>(
+  '/api/sse/connect',
+  async (req, reply) => {
+    try {
+      const vars = await resolveProjectVars(req.body.folderPath);
+      return await connectSse(req.body.url, req.body.headers ?? [], vars);
+    } catch (err) {
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : 'SSE connection failed',
+      });
+    }
+  }
+);
+
+app.get<{ Params: { sessionId: string } }>('/api/sse/state/:sessionId', async (req) => {
+  return getSseState(req.params.sessionId);
+});
+
+app.post<{ Body: { sessionId: string } }>('/api/sse/disconnect', async (req) => {
+  disconnectSse(req.body.sessionId);
+  return { ok: true };
+});
+
+// ============================================================================
+// Collection Runner & File Watcher Stamp
+// ============================================================================
+
+app.post<{ Body: CollectionRunPayload }>('/api/runner/run', async (req, reply) => {
+  const config = await getGlobalConfig();
+  const project = await ensureProjectFolder(req.body.folderPath);
+  const collection = project.collections.find((c) => c.id === req.body.collectionId);
+  if (!collection) {
+    return reply.code(404).send({ error: 'Collection not found' });
+  }
+  const activeEnv = project.environments.find(
+    (e) => e.id === project.activeEnvironmentId
+  );
+  const vars = buildVariableMap(
+    config.globalVariables,
+    activeEnv?.variables ?? [],
+    collection.variables ?? []
+  );
+  const result = await runCollection({
+    collection,
+    folderId: req.body.folderId,
+    vars,
+    settings: project.settings,
+    iterations: req.body.iterations,
+    delayMs: req.body.delayMs,
+    dataRows: req.body.dataRows,
+  });
+  return { result };
+});
+
+app.get<{ Querystring: { folderPath: string } }>('/api/projects/watch', async (req) => {
+  const resolved = path.resolve(req.query.folderPath);
+  let stamp = 0;
+  for (const sub of ['collections', 'environments']) {
+    const dir = path.join(resolved, sub);
+    try {
+      for (const entry of readdirSync(dir)) {
+        if (entry.endsWith('.json')) {
+          const st = statSync(path.join(dir, entry));
+          stamp = Math.max(stamp, st.mtimeMs);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return { stamp };
+});
+
+// ============================================================================
+// API Flows (Sequential / Visual Workflow Runner)
+// ============================================================================
+
+app.get<{ Querystring: { folderPath: string } }>('/api/flows', async (req) => {
+  return { flows: await getFlows(req.query.folderPath) };
+});
+
+app.put<{ Body: { folderPath: string; flows: ApiFlow[] } }>(
+  '/api/flows',
+  async (req) => {
+    return { flows: await saveFlows(req.body.folderPath, req.body.flows) };
+  }
+);
+
+app.post<{ Body: { folderPath: string; flow: ApiFlow } }>(
+  '/api/flows/run',
+  async (req) => {
+    const config = await getGlobalConfig();
+    const project = await ensureProjectFolder(req.body.folderPath);
+    const activeEnv = project.environments.find(
+      (e) => e.id === project.activeEnvironmentId
+    );
+    const vars = buildVariableMap(config.globalVariables, activeEnv?.variables ?? []);
+    const result = await runApiFlow({
+      flow: req.body.flow,
+      vars,
+      settings: project.settings,
+    });
+    return { result };
+  }
+);
+
+app.post<{ Body: { folderPath: string; flow: ApiFlow } }>(
+  '/api/flows/run-stream',
+  async (req, reply) => {
+    const config = await getGlobalConfig();
+    const project = await ensureProjectFolder(req.body.folderPath);
+    const activeEnv = project.environments.find(
+      (e) => e.id === project.activeEnvironmentId
+    );
+    const vars = buildVariableMap(config.globalVariables, activeEnv?.variables ?? []);
+
+    reply.raw.writeHead(200, {
+      'Content-Type': 'application/x-ndjson; charset=utf-8',
+      'Cache-Control': 'no-cache',
+      Connection: 'keep-alive',
+    });
+
+    try {
+      await runApiFlow({
+        flow: req.body.flow,
+        vars,
+        settings: project.settings,
+        onEvent: (ev) => {
+          reply.raw.write(JSON.stringify(ev) + '\n');
+        },
+      });
+    } catch (err) {
+      reply.raw.write(
+        JSON.stringify({
+          type: 'error',
+          error: err instanceof Error ? err.message : 'Flow execution failed',
+        }) + '\n'
+      );
+    } finally {
+      reply.raw.end();
+    }
+    return reply;
+  }
+);
+
+function findAvailablePort(startPort: number): Promise<number> {
+  return new Promise((resolve) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.on('error', () => resolve(findAvailablePort(startPort + 1)));
+    srv.listen(startPort, '127.0.0.1', () => {
+      srv.close(() => resolve(startPort));
+    });
+  });
+}
+
+function openBrowserUrl(url: string): void {
+  if (process.env.LOCALPOST_NO_OPEN === '1') return;
+  if (process.platform === 'win32') {
+    exec(`start "" "${url}"`);
+  } else if (process.platform === 'darwin') {
+    exec(`open "${url}"`);
+  } else {
+    exec(`xdg-open "${url}"`);
+  }
+}
+
+async function startServer() {
+  if (await maybeRunCli()) return;
+
+  // Serve embedded single-file HTML if bundled, otherwise serve dist/client
+  if (typeof __LOCALPOST_EMBEDDED_HTML__ === 'string' && __LOCALPOST_EMBEDDED_HTML__.length > 0) {
+    app.get('/', async (_req, reply) => {
+      return reply.type('text/html; charset=utf-8').send(__LOCALPOST_EMBEDDED_HTML__);
+    });
+    app.setNotFoundHandler(async (req, reply) => {
+      if (req.url.startsWith('/api')) {
+        return reply.code(404).send({ error: 'Not found' });
+      }
+      return reply.type('text/html; charset=utf-8').send(__LOCALPOST_EMBEDDED_HTML__);
+    });
+  } else {
+    const clientDistDir = path.resolve(__dirname, '../client');
+    if (existsSync(path.join(clientDistDir, 'index.html'))) {
+      await app.register(fastifyStatic, {
+        root: clientDistDir,
+        prefix: '/',
+      });
+      app.setNotFoundHandler(async (req, reply) => {
+        if (req.url.startsWith('/api')) {
+          return reply.code(404).send({ error: 'Not found' });
+        }
+        return reply.sendFile('index.html');
+      });
+    }
+  }
+
+  try {
+    const isBundled =
+      typeof __LOCALPOST_EMBEDDED_HTML__ === 'string' &&
+      __LOCALPOST_EMBEDDED_HTML__.length > 0;
+    const chosenPort =
+      process.env.PORT || !isBundled ? PORT : await findAvailablePort(PORT);
+    await app.listen({ port: chosenPort, host: '127.0.0.1' });
+    const appUrl = `http://127.0.0.1:${chosenPort}`;
+    console.log(`LocalPost server listening on ${appUrl}`);
+    if (isBundled) {
+      openBrowserUrl(appUrl);
+    }
+  } catch (err) {
+    console.error(err);
+    process.exit(1);
+  }
+}
+
+void startServer();

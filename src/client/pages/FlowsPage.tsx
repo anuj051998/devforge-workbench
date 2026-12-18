@@ -1,0 +1,1184 @@
+import {
+  ArrowDown,
+  ArrowUp,
+  CheckCircle2,
+  Clock,
+  GitBranch,
+  GitFork,
+  Loader2,
+  Play,
+  Plus,
+  Repeat,
+  Save,
+  Trash2,
+  XCircle,
+} from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import type {
+  ApiFlow,
+  CollectionFolder,
+  FlowExtraction,
+  FlowRunResult,
+  FlowStep,
+  HttpMethod,
+  HttpRequestItem,
+  ProjectData,
+} from '../../shared/types';
+import { api } from '../api';
+import { ConfirmDialog } from '../components/Dialogs';
+import { JsonHighlight } from '../components/JsonHighlight';
+import { KeyValueEditor } from '../components/KeyValueEditor';
+import { methodColor } from '../components/Sidebar';
+import { useToast } from '../components/ToastProvider';
+
+function makeDefaultStep(index: number, method: HttpMethod = 'GET', url = ''): FlowStep {
+  return {
+    id: crypto.randomUUID(),
+    kind: 'request',
+    name: `Step ${index}`,
+    stopOnError: true,
+    delayMs: 0,
+    extractions: [],
+    request: {
+      id: crypto.randomUUID(),
+      kind: 'http',
+      name: `Step ${index}`,
+      method,
+      url,
+      params: [],
+      pathParams: [],
+      headers: [],
+      auth: { type: 'none' },
+      body: {
+        mode: method === 'POST' || method === 'PUT' || method === 'PATCH' ? 'json' : 'none',
+        raw: '',
+      },
+    },
+  };
+}
+
+function makeParallelStep(): FlowStep {
+  const b1 = makeDefaultStep(1, 'GET', 'https://httpbin.org/get?branch=1');
+  b1.name = 'Branch A';
+  const b2 = makeDefaultStep(2, 'GET', 'https://httpbin.org/get?branch=2');
+  b2.name = 'Branch B';
+  return {
+    ...makeDefaultStep(1),
+    kind: 'parallel',
+    name: 'Parallel Group',
+    branches: [b1, b2],
+  };
+}
+
+function makeLoopStep(): FlowStep {
+  const c1 = makeDefaultStep(1, 'GET', 'https://httpbin.org/get?i={{$loopIteration}}');
+  c1.name = 'Loop Request';
+  return {
+    ...makeDefaultStep(1),
+    kind: 'loop',
+    name: 'Loop',
+    loopCount: 3,
+    loopOverVar: '',
+    children: [c1],
+  };
+}
+
+function makeDelayStep(): FlowStep {
+  return {
+    ...makeDefaultStep(1),
+    kind: 'delay',
+    name: 'Wait 1000ms',
+    delayMs: 1000,
+  };
+}
+
+function makeStarterFlow(): ApiFlow {
+  const s1 = makeDefaultStep(1, 'POST', 'https://httpbin.org/post');
+  s1.name = '1. Create Resource';
+  s1.request.body = {
+    mode: 'json',
+    raw: '{\n  "name": "{{$randomFullName}}",\n  "email": "{{$randomEmail}}"\n}',
+  };
+  s1.extractions = [
+    { id: crypto.randomUUID(), varName: 'createdEmail', source: 'body', path: 'json.email' },
+  ];
+
+  const s2 = makeDefaultStep(2, 'PUT', 'https://httpbin.org/put');
+  s2.name = '2. Update Resource';
+  s2.request.body = {
+    mode: 'json',
+    raw: '{\n  "email": "{{createdEmail}}",\n  "status": "updated"\n}',
+  };
+
+  const s3 = makeDefaultStep(3, 'DELETE', 'https://httpbin.org/delete?email={{createdEmail}}');
+  s3.name = '3. Delete Resource';
+
+  return {
+    id: crypto.randomUUID(),
+    name: 'CRUD Sequence Demo',
+    steps: [s1, s2, s3],
+  };
+}
+
+function flattenCollectionRequests(project: ProjectData): HttpRequestItem[] {
+  const out: HttpRequestItem[] = [];
+  const walk = (f: CollectionFolder) => {
+    out.push(...f.requests);
+    f.folders.forEach(walk);
+  };
+  for (const col of project.collections) {
+    out.push(...col.requests);
+    col.folders.forEach(walk);
+  }
+  return out;
+}
+
+function findStepById(steps: FlowStep[], id: string | null): FlowStep | null {
+  if (!id) return null;
+  for (const s of steps) {
+    if (s.id === id) return s;
+    const inBranches = findStepById(s.branches ?? [], id);
+    if (inBranches) return inBranches;
+    const inChildren = findStepById(s.children ?? [], id);
+    if (inChildren) return inChildren;
+  }
+  return null;
+}
+
+function updateStepRecursive(
+  steps: FlowStep[],
+  stepId: string,
+  patch: Partial<FlowStep>
+): FlowStep[] {
+  return steps.map((s) => {
+    if (s.id === stepId) return { ...s, ...patch };
+    return {
+      ...s,
+      branches: s.branches ? updateStepRecursive(s.branches, stepId, patch) : undefined,
+      children: s.children ? updateStepRecursive(s.children, stepId, patch) : undefined,
+    };
+  });
+}
+
+function removeStepRecursive(steps: FlowStep[], stepId: string): FlowStep[] {
+  return steps
+    .filter((s) => s.id !== stepId)
+    .map((s) => ({
+      ...s,
+      branches: s.branches ? removeStepRecursive(s.branches, stepId) : undefined,
+      children: s.children ? removeStepRecursive(s.children, stepId) : undefined,
+    }));
+}
+
+export function FlowsPage({ project }: { project: ProjectData }) {
+  const [flows, setFlows] = useState<ApiFlow[]>([]);
+  const [selectedFlowId, setSelectedFlowId] = useState<string | null>(null);
+  const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
+  const [inspectorTab, setInspectorTab] = useState<'request' | 'extract' | 'output'>('request');
+  const [reqTab, setReqTab] = useState<'params' | 'headers' | 'body' | 'tests'>('body');
+  const [running, setRunning] = useState(false);
+  const [runningFlowId, setRunningFlowId] = useState<string | null>(null);
+  const [runningStepIds, setRunningStepIds] = useState<string[]>([]);
+  const [runningStepLabel, setRunningStepLabel] = useState<string>('');
+  const [runResult, setRunResult] = useState<FlowRunResult | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const { notify } = useToast();
+
+  const savedRequests = useMemo(() => flattenCollectionRequests(project), [project]);
+
+  useEffect(() => {
+    api.getFlows(project.folderPath).then((res) => {
+      if (res.flows.length > 0) {
+        setFlows(res.flows);
+        setSelectedFlowId(res.flows[0].id);
+        setSelectedStepId(res.flows[0].steps[0]?.id ?? null);
+      } else {
+        const starter = makeStarterFlow();
+        setFlows([starter]);
+        setSelectedFlowId(starter.id);
+        setSelectedStepId(starter.steps[0]?.id ?? null);
+      }
+    });
+  }, [project.folderPath]);
+
+  const activeFlow = flows.find((f) => f.id === selectedFlowId) ?? null;
+  const activeStep = activeFlow ? findStepById(activeFlow.steps, selectedStepId) : null;
+  const stepResults =
+    runResult?.stepResults.filter((r) => r.stepId === activeStep?.id) ?? [];
+  const stepResult = stepResults[stepResults.length - 1];
+
+  const updateFlow = (patch: Partial<ApiFlow>) => {
+    if (!activeFlow) return;
+    setFlows((prev) =>
+      prev.map((f) => (f.id === activeFlow.id ? { ...f, ...patch } : f))
+    );
+  };
+
+  const updateStep = (stepId: string, patch: Partial<FlowStep>) => {
+    if (!activeFlow) return;
+    updateFlow({ steps: updateStepRecursive(activeFlow.steps, stepId, patch) });
+  };
+
+  const moveStep = (index: number, delta: -1 | 1) => {
+    if (!activeFlow) return;
+    const target = index + delta;
+    if (target < 0 || target >= activeFlow.steps.length) return;
+    const copy = [...activeFlow.steps];
+    const [removed] = copy.splice(index, 1);
+    copy.splice(target, 0, removed);
+    updateFlow({ steps: copy });
+  };
+
+  const handleSaveFlows = async () => {
+    await api.saveFlows(project.folderPath, flows);
+    notify('API Flows saved to project folder', 'success');
+  };
+
+  const handleRunFlow = async () => {
+    if (!activeFlow) return;
+    const flowToRun = activeFlow;
+    setRunning(true);
+    setRunningFlowId(flowToRun.id);
+    setRunningStepIds([]);
+    setRunningStepLabel('');
+    setRunResult({
+      flowId: flowToRun.id,
+      flowName: flowToRun.name,
+      ok: true,
+      totalDurationMs: 0,
+      stepResults: [],
+    });
+    try {
+      await api.saveFlows(project.folderPath, flows);
+      await api.runFlowStream(project.folderPath, flowToRun, (ev) => {
+        if (ev.type === 'step-start') {
+          setRunningStepIds((prev) =>
+            prev.includes(ev.stepId) ? prev : [...prev, ev.stepId]
+          );
+          setRunningStepLabel(ev.name);
+        } else if (ev.type === 'step-done') {
+          setRunningStepIds((prev) => prev.filter((id) => id !== ev.result.stepId));
+          setRunResult((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  stepResults: [...prev.stepResults, ev.result],
+                }
+              : prev
+          );
+        } else if (ev.type === 'flow-done') {
+          setRunResult(ev.result);
+          setRunningStepIds([]);
+          setRunningStepLabel('');
+          notify(
+            ev.result.ok
+              ? `Flow "${flowToRun.name}" passed (${ev.result.totalDurationMs}ms)`
+              : `Flow "${flowToRun.name}" failed`,
+            ev.result.ok ? 'success' : 'error'
+          );
+        } else if (ev.type === 'error') {
+          notify(ev.error, 'error');
+        }
+      });
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Flow execution failed', 'error');
+    } finally {
+      setRunning(false);
+      setRunningFlowId(null);
+      setRunningStepIds([]);
+      setRunningStepLabel('');
+    }
+  };
+
+  const renderRequestCard = (step: FlowStep, labelBadge: string) => {
+    const resList = runResult?.stepResults.filter((r) => r.stepId === step.id) ?? [];
+    const res = resList[resList.length - 1];
+    const selected = step.id === selectedStepId;
+    const isStepRunning = runningStepIds.includes(step.id);
+
+    return (
+      <div
+        onClick={(e) => {
+          e.stopPropagation();
+          setSelectedStepId(step.id);
+        }}
+        className={`w-full cursor-pointer rounded-xl border p-3 shadow-md transition ${
+          isStepRunning
+            ? 'border-amber-400 bg-amber-950/25 ring-2 ring-amber-400/40'
+            : selected
+              ? 'border-indigo-500 bg-zinc-900 ring-2 ring-indigo-500/30'
+              : 'border-zinc-800 bg-zinc-950/95 hover:border-zinc-700'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="flex h-5 shrink-0 items-center justify-center rounded-full bg-zinc-800 px-1.5 font-mono text-[10px] font-bold text-zinc-300">
+              {labelBadge}
+            </span>
+            <span className={`font-mono font-bold ${methodColor(step.request.method)}`}>
+              {step.request.method}
+            </span>
+            <span className="truncate font-semibold text-zinc-100">{step.name}</span>
+          </div>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (!activeFlow) return;
+              updateFlow({ steps: removeStepRecursive(activeFlow.steps, step.id) });
+            }}
+            className="rounded p-1 text-zinc-500 hover:text-rose-400"
+            title="Remove"
+          >
+            <Trash2 className="h-3 w-3" />
+          </button>
+        </div>
+
+        <div className="mt-1 truncate font-mono text-[11px] text-zinc-400">
+          {step.request.url || '(no URL set)'}
+        </div>
+
+        {step.extractions.length > 0 && (
+          <div className="mt-1.5 flex flex-wrap gap-1">
+            {step.extractions.map((ex) => (
+              <span
+                key={ex.id}
+                className="rounded bg-indigo-500/15 px-1.5 py-0.5 font-mono text-[10px] text-indigo-300"
+              >
+                → {`{{${ex.varName}}}`}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {isStepRunning ? (
+          <div className="mt-2 flex items-center gap-1.5 rounded bg-amber-500/15 px-2 py-1 font-mono text-[11px] text-amber-300">
+            <Loader2 className="h-3 w-3 animate-spin" />
+            <span>Running...</span>
+          </div>
+        ) : res ? (
+          <div
+            className={`mt-2 flex items-center justify-between rounded px-2 py-1 font-mono text-[11px] ${
+              res.ok ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'
+            }`}
+          >
+            <span className="flex items-center gap-1">
+              {res.ok ? <CheckCircle2 className="h-3 w-3" /> : <XCircle className="h-3 w-3" />}
+              {res.status || 'ERR'} {resList.length > 1 ? `(×${resList.length})` : ''}
+            </span>
+            <span>{res.durationMs} ms</span>
+          </div>
+        ) : null}
+      </div>
+    );
+  };
+
+  return (
+    <div className="flex h-full flex-1 overflow-hidden bg-zinc-950 text-xs">
+      {/* Left Sidebar: Saved Flows */}
+      <aside className="flex w-56 shrink-0 flex-col border-r border-zinc-800 bg-zinc-950">
+        <div className="flex items-center justify-between border-b border-zinc-800 px-3 py-2.5">
+          <div className="flex items-center gap-1.5 font-semibold text-zinc-100">
+            <GitBranch className="h-4 w-4 text-indigo-400" />
+            <span>API Flows</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              const nf: ApiFlow = {
+                id: crypto.randomUUID(),
+                name: `Flow ${flows.length + 1}`,
+                steps: [makeDefaultStep(1, 'GET', 'https://httpbin.org/get')],
+              };
+              setFlows([...flows, nf]);
+              setSelectedFlowId(nf.id);
+              setSelectedStepId(nf.steps[0].id);
+              setRunResult(null);
+            }}
+            className="inline-flex items-center gap-1 rounded bg-zinc-900 px-2 py-1 text-[11px] text-zinc-200 ring-1 ring-zinc-800 hover:bg-zinc-800"
+          >
+            <Plus className="h-3 w-3" />
+            New
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-1.5">
+          {flows.map((f) => (
+            <div
+              key={f.id}
+              className={`group mb-1 flex items-center justify-between rounded px-2.5 py-2 ${
+                f.id === selectedFlowId
+                  ? 'bg-indigo-500/15 text-zinc-100 ring-1 ring-indigo-500/40'
+                  : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedFlowId(f.id);
+                  setSelectedStepId(f.steps[0]?.id ?? null);
+                  setRunResult(null);
+                }}
+                className="min-w-0 flex-1 text-left"
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="truncate font-medium">{f.name}</span>
+                  {runningFlowId === f.id && (
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-emerald-400">
+                      <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                      RUN
+                    </span>
+                  )}
+                </div>
+                <div className="text-[10px] text-zinc-500">{f.steps.length} steps</div>
+              </button>
+              {flows.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteId(f.id)}
+                  className="hidden rounded p-0.5 text-zinc-500 hover:text-rose-400 group-hover:block"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      </aside>
+
+      {/* Center: Visual Flowchart Canvas */}
+      {activeFlow && (
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden border-r border-zinc-800">
+          <div className="flex items-center justify-between gap-2 border-b border-zinc-800 px-4 py-2.5">
+            <input
+              type="text"
+              value={activeFlow.name}
+              onChange={(e) => updateFlow({ name: e.target.value })}
+              className="flex-1 bg-transparent text-sm font-bold text-zinc-100 focus:outline-none"
+            />
+            {runningFlowId && (
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 font-mono text-[11px] text-emerald-300">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                <span>
+                  Running: {flows.find((x) => x.id === runningFlowId)?.name}
+                  {runningStepLabel ? ` → ${runningStepLabel}` : ''}
+                </span>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={handleSaveFlows}
+              className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-zinc-300 hover:bg-zinc-800"
+            >
+              <Save className="h-3.5 w-3.5" />
+              Save
+            </button>
+            <button
+              type="button"
+              disabled={running || activeFlow.steps.length === 0}
+              onClick={handleRunFlow}
+              className="inline-flex items-center gap-1.5 rounded bg-emerald-600 px-4 py-1.5 font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+            >
+              <Play className="h-3.5 w-3.5 fill-current" />
+              {running ? 'Running Flow...' : 'Run Flow'}
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-auto bg-[radial-gradient(#27272a_1px,transparent_1px)] [background-size:16px_16px] p-6">
+            <div className="mx-auto flex max-w-2xl flex-col items-center">
+              {activeFlow.steps.map((step, idx) => {
+                const kind = step.kind ?? 'request';
+                const selected = step.id === selectedStepId;
+
+                return (
+                  <div key={step.id} className="flex w-full flex-col items-center">
+                    {kind === 'parallel' ? (
+                      <div
+                        onClick={() => setSelectedStepId(step.id)}
+                        className={`w-full cursor-pointer rounded-xl border-2 border-dashed p-3 transition ${
+                          selected
+                            ? 'border-sky-400 bg-sky-950/20'
+                            : 'border-sky-500/40 bg-zinc-950/90 hover:border-sky-400/70'
+                        }`}
+                      >
+                        <div className="mb-2 flex items-center justify-between">
+                          <div className="flex items-center gap-2 font-semibold text-sky-300">
+                            <GitFork className="h-3.5 w-3.5" />
+                            <span>
+                              #{idx + 1} PARALLEL ({step.branches?.length ?? 0} branches)
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                moveStep(idx, -1);
+                              }}
+                              className="rounded p-1 text-zinc-500 hover:text-zinc-200"
+                            >
+                              <ArrowUp className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                moveStep(idx, 1);
+                              }}
+                              className="rounded p-1 text-zinc-500 hover:text-zinc-200"
+                            >
+                              <ArrowDown className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const nextBranch = makeDefaultStep(
+                                  (step.branches?.length ?? 0) + 1,
+                                  'GET',
+                                  'https://httpbin.org/get'
+                                );
+                                nextBranch.name = `Branch ${(step.branches?.length ?? 0) + 1}`;
+                                updateStep(step.id, {
+                                  branches: [...(step.branches ?? []), nextBranch],
+                                });
+                              }}
+                              className="rounded bg-sky-500/20 px-2 py-0.5 text-[10px] text-sky-300 hover:bg-sky-500/30"
+                            >
+                              + Branch
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                updateFlow({
+                                  steps: removeStepRecursive(activeFlow.steps, step.id),
+                                });
+                              }}
+                              className="rounded p-1 text-zinc-500 hover:text-rose-400"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2.5">
+                          {(step.branches ?? []).map((br, bi) => (
+                            <div key={br.id}>{renderRequestCard(br, `${idx + 1}.${bi + 1}`)}</div>
+                          ))}
+                        </div>
+                      </div>
+                    ) : kind === 'loop' ? (
+                      <div
+                        onClick={() => setSelectedStepId(step.id)}
+                        className={`w-full cursor-pointer rounded-xl border-2 border-dashed p-3 transition ${
+                          selected
+                            ? 'border-amber-400 bg-amber-950/20'
+                            : 'border-amber-500/40 bg-zinc-950/90 hover:border-amber-400/70'
+                        }`}
+                      >
+                        <div className="mb-2 flex items-center justify-between">
+                          <div className="flex items-center gap-2 font-semibold text-amber-300">
+                            <Repeat className="h-3.5 w-3.5" />
+                            <span>
+                              #{idx + 1} LOOP (
+                              {step.loopOverVar?.trim()
+                                ? `each in {{${step.loopOverVar}}}`
+                                : `×${step.loopCount ?? 3}`}
+                              )
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                moveStep(idx, -1);
+                              }}
+                              className="rounded p-1 text-zinc-500 hover:text-zinc-200"
+                            >
+                              <ArrowUp className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                moveStep(idx, 1);
+                              }}
+                              className="rounded p-1 text-zinc-500 hover:text-zinc-200"
+                            >
+                              <ArrowDown className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const child = makeDefaultStep(
+                                  (step.children?.length ?? 0) + 1,
+                                  'GET',
+                                  'https://httpbin.org/get?i={{$loopIteration}}'
+                                );
+                                updateStep(step.id, {
+                                  children: [...(step.children ?? []), child],
+                                });
+                              }}
+                              className="rounded bg-amber-500/20 px-2 py-0.5 text-[10px] text-amber-300 hover:bg-amber-500/30"
+                            >
+                              + Step in Loop
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                updateFlow({
+                                  steps: removeStepRecursive(activeFlow.steps, step.id),
+                                });
+                              }}
+                              className="rounded p-1 text-zinc-500 hover:text-rose-400"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-col gap-2">
+                          {(step.children ?? []).map((ch, ci) => (
+                            <div key={ch.id}>{renderRequestCard(ch, `${idx + 1}.${ci + 1}`)}</div>
+                          ))}
+                        </div>
+                      </div>
+                    ) : kind === 'delay' ? (
+                      <div
+                        onClick={() => setSelectedStepId(step.id)}
+                        className={`flex w-72 cursor-pointer items-center justify-between rounded-full border px-4 py-2 transition ${
+                          selected
+                            ? 'border-violet-400 bg-violet-950/30'
+                            : 'border-zinc-800 bg-zinc-950 hover:border-zinc-700'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 text-violet-300">
+                          <Clock className="h-3.5 w-3.5" />
+                          <span className="font-mono font-semibold">
+                            WAIT {step.delayMs ?? 1000} ms
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            updateFlow({
+                              steps: removeStepRecursive(activeFlow.steps, step.id),
+                            });
+                          }}
+                          className="text-zinc-500 hover:text-rose-400"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="w-full max-w-md relative">
+                        <div className="absolute -right-14 top-3 flex flex-col gap-0.5">
+                          <button
+                            type="button"
+                            onClick={() => moveStep(idx, -1)}
+                            className="rounded border border-zinc-800 bg-zinc-900 p-1 text-zinc-500 hover:text-zinc-200"
+                            title="Move Up"
+                          >
+                            <ArrowUp className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => moveStep(idx, 1)}
+                            className="rounded border border-zinc-800 bg-zinc-900 p-1 text-zinc-500 hover:text-zinc-200"
+                            title="Move Down"
+                          >
+                            <ArrowDown className="h-3 w-3" />
+                          </button>
+                        </div>
+                        {renderRequestCard(step, String(idx + 1))}
+                      </div>
+                    )}
+
+                    {/* Connector Arrow */}
+                    <div className="flex h-7 flex-col items-center justify-center text-zinc-600">
+                      <div className="h-4 w-0.5 bg-zinc-700" />
+                      <div className="text-[10px] leading-none">▼</div>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {/* Add Node Toolbar */}
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = makeDefaultStep(activeFlow.steps.length + 1);
+                    updateFlow({ steps: [...activeFlow.steps, next] });
+                    setSelectedStepId(next.id);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-dashed border-zinc-700 bg-zinc-900/70 px-3 py-2 font-medium text-zinc-200 hover:border-indigo-500"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Request
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = makeParallelStep();
+                    updateFlow({ steps: [...activeFlow.steps, next] });
+                    setSelectedStepId(next.id);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-dashed border-sky-500/40 bg-sky-950/20 px-3 py-2 font-medium text-sky-300 hover:border-sky-400"
+                >
+                  <GitFork className="h-3.5 w-3.5" />
+                  Parallel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = makeLoopStep();
+                    updateFlow({ steps: [...activeFlow.steps, next] });
+                    setSelectedStepId(next.id);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-dashed border-amber-500/40 bg-amber-950/20 px-3 py-2 font-medium text-amber-300 hover:border-amber-400"
+                >
+                  <Repeat className="h-3.5 w-3.5" />
+                  Loop
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = makeDelayStep();
+                    updateFlow({ steps: [...activeFlow.steps, next] });
+                    setSelectedStepId(next.id);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-dashed border-violet-500/40 bg-violet-950/20 px-3 py-2 font-medium text-violet-300 hover:border-violet-400"
+                >
+                  <Clock className="h-3.5 w-3.5" />
+                  Delay
+                </button>
+
+                {savedRequests.length > 0 && (
+                  <select
+                    value=""
+                    onChange={(e) => {
+                      const found = savedRequests.find((r) => r.id === e.target.value);
+                      if (!found) return;
+                      const step: FlowStep = {
+                        id: crypto.randomUUID(),
+                        kind: 'request',
+                        name: found.name,
+                        stopOnError: true,
+                        extractions: [],
+                        request: structuredClone(found),
+                      };
+                      updateFlow({ steps: [...activeFlow.steps, step] });
+                      setSelectedStepId(step.id);
+                    }}
+                    className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-zinc-300 focus:border-indigo-500 focus:outline-none"
+                  >
+                    <option value="">+ From Collection...</option>
+                    {savedRequests.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        [{r.method}] {r.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Right Panel: Step Inspector */}
+      <div className="flex w-80 max-w-[40vw] min-w-0 shrink-0 flex-col overflow-hidden bg-zinc-950 xl:w-96">
+        {!activeStep ? (
+          <div className="flex flex-1 items-center justify-center text-zinc-500">
+            Select a step node on the flowchart to configure it.
+          </div>
+        ) : activeStep.kind === 'loop' ? (
+          <div className="flex flex-col gap-4 p-4">
+            <div className="flex items-center gap-2 text-sm font-bold text-amber-300">
+              <Repeat className="h-4 w-4" />
+              <span>Loop Configuration</span>
+            </div>
+            <label className="flex flex-col gap-1">
+              <span className="text-zinc-400">Repeat Count (1–100)</span>
+              <input
+                type="number"
+                min={1}
+                max={100}
+                value={activeStep.loopCount ?? 3}
+                onChange={(e) =>
+                  updateStep(activeStep.id, { loopCount: Number(e.target.value) || 1 })
+                }
+                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-zinc-400">
+                Or Iterate Over Extracted JSON Array Variable (optional)
+              </span>
+              <input
+                type="text"
+                value={activeStep.loopOverVar ?? ''}
+                onChange={(e) =>
+                  updateStep(activeStep.id, { loopOverVar: e.target.value })
+                }
+                placeholder="e.g. userIds (exposes {{$loopItem}} & {{$loopIndex}})"
+                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100"
+              />
+            </label>
+            <p className="text-[11px] text-zinc-500">
+              Inside loop child steps, use <code className="text-zinc-300">{'{{$loopIndex}}'}</code>{' '}
+              (0-based), <code className="text-zinc-300">{'{{$loopIteration}}'}</code> (1-based),
+              or <code className="text-zinc-300">{'{{$loopItem}}'}</code>.
+            </p>
+          </div>
+        ) : activeStep.kind === 'delay' ? (
+          <div className="flex flex-col gap-4 p-4">
+            <div className="flex items-center gap-2 text-sm font-bold text-violet-300">
+              <Clock className="h-4 w-4" />
+              <span>Delay Step</span>
+            </div>
+            <label className="flex flex-col gap-1">
+              <span className="text-zinc-400">Wait Duration (ms, max 30,000)</span>
+              <input
+                type="number"
+                min={0}
+                max={30000}
+                value={activeStep.delayMs ?? 1000}
+                onChange={(e) =>
+                  updateStep(activeStep.id, {
+                    delayMs: Number(e.target.value) || 0,
+                    name: `Wait ${Number(e.target.value) || 0}ms`,
+                  })
+                }
+                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100"
+              />
+            </label>
+          </div>
+        ) : activeStep.kind === 'parallel' ? (
+          <div className="flex flex-col gap-3 p-4">
+            <div className="flex items-center gap-2 text-sm font-bold text-sky-300">
+              <GitFork className="h-4 w-4" />
+              <span>Parallel Group</span>
+            </div>
+            <p className="text-zinc-400">
+              All branches inside this group execute concurrently with{' '}
+              <code className="text-zinc-200">Promise.all</code>. Click any branch card on the
+              flowchart to edit its URL, body, or extracted variables.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="flex items-center gap-1 border-b border-zinc-800 px-3">
+              {(
+                [
+                  ['request', 'Request Config'],
+                  ['extract', `Extract Vars (${activeStep.extractions.length})`],
+                  ['output', `Step Output${stepResult ? ' •' : ''}`],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setInspectorTab(k)}
+                  className={`border-b-2 px-3 py-2.5 font-medium ${
+                    inspectorTab === k
+                      ? 'border-indigo-500 text-zinc-100'
+                      : 'border-transparent text-zinc-500 hover:text-zinc-300'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3">
+              {inspectorTab === 'request' && (
+                <div className="flex flex-col gap-3">
+                  <input
+                    type="text"
+                    value={activeStep.name}
+                    onChange={(e) => updateStep(activeStep.id, { name: e.target.value })}
+                    placeholder="Step Name"
+                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-semibold text-zinc-100"
+                  />
+
+                  <div className="flex gap-2">
+                    <select
+                      value={activeStep.request.method}
+                      onChange={(e) =>
+                        updateStep(activeStep.id, {
+                          request: {
+                            ...activeStep.request,
+                            method: e.target.value as HttpMethod,
+                          },
+                        })
+                      }
+                      className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1.5 font-mono font-bold text-zinc-100"
+                    >
+                      {(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const).map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      value={activeStep.request.url}
+                      onChange={(e) =>
+                        updateStep(activeStep.id, {
+                          request: { ...activeStep.request, url: e.target.value },
+                        })
+                      }
+                      placeholder="https://api.example.com/items/{{id}}"
+                      className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+                    />
+                  </div>
+
+                  <div className="flex gap-2 text-[11px]">
+                    {(['body', 'params', 'headers', 'tests'] as const).map((rt) => (
+                      <button
+                        key={rt}
+                        type="button"
+                        onClick={() => setReqTab(rt)}
+                        className={`rounded px-2.5 py-1 font-medium uppercase ${
+                          reqTab === rt
+                            ? 'bg-zinc-800 text-zinc-100'
+                            : 'text-zinc-500 hover:text-zinc-300'
+                        }`}
+                      >
+                        {rt}
+                      </button>
+                    ))}
+                  </div>
+
+                  {reqTab === 'params' && (
+                    <KeyValueEditor
+                      items={activeStep.request.params}
+                      onChange={(params) =>
+                        updateStep(activeStep.id, {
+                          request: { ...activeStep.request, params },
+                        })
+                      }
+                    />
+                  )}
+                  {reqTab === 'headers' && (
+                    <KeyValueEditor
+                      items={activeStep.request.headers}
+                      onChange={(headers) =>
+                        updateStep(activeStep.id, {
+                          request: { ...activeStep.request, headers },
+                        })
+                      }
+                    />
+                  )}
+                  {reqTab === 'body' && (
+                    <textarea
+                      rows={9}
+                      value={activeStep.request.body.raw ?? ''}
+                      onChange={(e) =>
+                        updateStep(activeStep.id, {
+                          request: {
+                            ...activeStep.request,
+                            body: { mode: 'json', raw: e.target.value },
+                          },
+                        })
+                      }
+                      placeholder='{\n  "id": "{{userId}}"\n}'
+                      className="w-full rounded border border-zinc-800 bg-zinc-900/70 p-2.5 font-mono text-zinc-100"
+                    />
+                  )}
+                  {reqTab === 'tests' && (
+                    <textarea
+                      rows={7}
+                      value={activeStep.request.postResponseScript ?? ''}
+                      onChange={(e) =>
+                        updateStep(activeStep.id, {
+                          request: {
+                            ...activeStep.request,
+                            postResponseScript: e.target.value,
+                          },
+                        })
+                      }
+                      placeholder='pm.test("OK", () => pm.expect(pm.response.code).to.equal(200));'
+                      className="w-full rounded border border-zinc-800 bg-zinc-900/70 p-2.5 font-mono text-amber-200"
+                    />
+                  )}
+
+                  <label className="inline-flex items-center gap-2 text-zinc-400">
+                    <input
+                      type="checkbox"
+                      checked={activeStep.stopOnError !== false}
+                      onChange={(e) =>
+                        updateStep(activeStep.id, { stopOnError: e.target.checked })
+                      }
+                      className="accent-indigo-500"
+                    />
+                    Stop flow if this step fails
+                  </label>
+                </div>
+              )}
+
+              {inspectorTab === 'extract' && (
+                <div className="flex flex-col gap-3">
+                  <p className="text-[11px] text-zinc-400">
+                    Extract values from this step&apos;s response so later steps can reference{' '}
+                    <code className="text-indigo-300">{'{{varName}}'}</code>.
+                  </p>
+                  {activeStep.extractions.map((ex) => (
+                    <div
+                      key={ex.id}
+                      className="flex items-center gap-1.5 rounded border border-zinc-800 bg-zinc-900/50 p-2"
+                    >
+                      <input
+                        type="text"
+                        value={ex.varName}
+                        placeholder="userId"
+                        onChange={(e) =>
+                          updateStep(activeStep.id, {
+                            extractions: activeStep.extractions.map((x) =>
+                              x.id === ex.id ? { ...x, varName: e.target.value } : x
+                            ),
+                          })
+                        }
+                        className="w-24 rounded border border-zinc-700 bg-zinc-950 px-2 py-1 font-mono text-zinc-100"
+                      />
+                      <select
+                        value={ex.source}
+                        onChange={(e) =>
+                          updateStep(activeStep.id, {
+                            extractions: activeStep.extractions.map((x) =>
+                              x.id === ex.id
+                                ? { ...x, source: e.target.value as FlowExtraction['source'] }
+                                : x
+                            ),
+                          })
+                        }
+                        className="rounded border border-zinc-700 bg-zinc-950 px-1.5 py-1 text-zinc-200"
+                      >
+                        <option value="body">JSON Body</option>
+                        <option value="header">Header</option>
+                        <option value="status">Status</option>
+                      </select>
+                      <input
+                        type="text"
+                        value={ex.path}
+                        placeholder="data.id"
+                        onChange={(e) =>
+                          updateStep(activeStep.id, {
+                            extractions: activeStep.extractions.map((x) =>
+                              x.id === ex.id ? { ...x, path: e.target.value } : x
+                            ),
+                          })
+                        }
+                        className="min-w-0 flex-1 rounded border border-zinc-700 bg-zinc-950 px-2 py-1 font-mono text-zinc-100"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateStep(activeStep.id, {
+                            extractions: activeStep.extractions.filter(
+                              (x) => x.id !== ex.id
+                            ),
+                          })
+                        }
+                        className="p-1 text-zinc-500 hover:text-rose-400"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateStep(activeStep.id, {
+                        extractions: [
+                          ...activeStep.extractions,
+                          {
+                            id: crypto.randomUUID(),
+                            varName: '',
+                            source: 'body',
+                            path: '',
+                          },
+                        ],
+                      })
+                    }
+                    className="inline-flex w-fit items-center gap-1 rounded border border-zinc-700 px-3 py-1.5 text-zinc-300 hover:bg-zinc-800"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Add Extraction
+                  </button>
+                </div>
+              )}
+
+              {inspectorTab === 'output' && (
+                <div className="flex flex-col gap-3">
+                  {!stepResult ? (
+                    <div className="py-8 text-center text-zinc-500">
+                      Run the flow to inspect this step&apos;s output.
+                    </div>
+                  ) : (
+                    <>
+                      <div className="font-mono text-zinc-300">
+                        {stepResult.method} {stepResult.resolvedUrl} →{' '}
+                        <span className={stepResult.ok ? 'text-emerald-400' : 'text-rose-400'}>
+                          {stepResult.status || 'ERR'} ({stepResult.durationMs}ms)
+                        </span>
+                      </div>
+                      {Object.keys(stepResult.extractedVars).length > 0 && (
+                        <div className="rounded border border-indigo-500/30 bg-indigo-500/10 p-2 font-mono text-[11px] text-indigo-200">
+                          Extracted: {JSON.stringify(stepResult.extractedVars)}
+                        </div>
+                      )}
+                      <div className="max-h-96 overflow-auto rounded border border-zinc-800 bg-zinc-900/60 p-2.5">
+                        {(() => {
+                          try {
+                            return (
+                              <JsonHighlight
+                                code={JSON.stringify(JSON.parse(stepResult.responseBody), null, 2)}
+                              />
+                            );
+                          } catch {
+                            return (
+                              <pre className="whitespace-pre-wrap font-mono text-zinc-300">
+                                {stepResult.responseBody}
+                              </pre>
+                            );
+                          }
+                        })()}
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+
+      {confirmDeleteId && (
+        <ConfirmDialog
+          title="Delete Flow"
+          message="Delete this API flow from the project?"
+          onCancel={() => setConfirmDeleteId(null)}
+          onConfirm={async () => {
+            const next = flows.filter((f) => f.id !== confirmDeleteId);
+            setFlows(next);
+            if (selectedFlowId === confirmDeleteId) {
+              setSelectedFlowId(next[0]?.id ?? null);
+              setSelectedStepId(next[0]?.steps[0]?.id ?? null);
+            }
+            await api.saveFlows(project.folderPath, next);
+            setConfirmDeleteId(null);
+            notify('Flow deleted', 'info');
+          }}
+        />
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,927 @@
+import {
+  Cpu,
+  FolderOpen,
+  Gauge,
+  GitBranch,
+  Globe,
+  ListChecks,
+  Plus,
+  Radio,
+  Search,
+  Send,
+  Settings,
+  X,
+} from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type {
+  Collection,
+  CollectionFolder,
+  ExecuteResponsePayload,
+  GlobalConfig,
+  HistoryEntry,
+  HttpRequestItem,
+  ProjectData,
+  ProjectMeta,
+} from '../shared/types';
+import { api } from './api';
+import { CommandPalette } from './components/CommandPalette';
+import { ConfirmDialog, PromptDialog } from './components/Dialogs';
+import { LoadTestModal } from './components/LoadTestModal';
+import { ImportModal } from './components/Modals';
+import { RequestEditor } from './components/RequestEditor';
+import { ResponseViewer } from './components/ResponseViewer';
+import { methodColor, Sidebar } from './components/Sidebar';
+import { useToast } from './components/ToastProvider';
+import { EnvironmentsPage } from './pages/EnvironmentsPage';
+import { FlowsPage } from './pages/FlowsPage';
+import { LoadTestPage } from './pages/LoadTestPage';
+import { McpPage } from './pages/McpPage';
+import { ProjectsPage } from './pages/ProjectsPage';
+import { RunnerPage } from './pages/RunnerPage';
+import { SettingsPage } from './pages/SettingsPage';
+import { WsPage } from './pages/WsPage';
+
+type AppPage =
+  | 'http'
+  | 'flows'
+  | 'mcp'
+  | 'ws'
+  | 'runner'
+  | 'load-test'
+  | 'environments'
+  | 'projects'
+  | 'settings';
+
+function getPageFromHash(): AppPage {
+  const h = window.location.hash.replace(/^#\/?/, '').toLowerCase();
+  if (
+    h === 'flows' ||
+    h === 'mcp' ||
+    h === 'ws' ||
+    h === 'runner' ||
+    h === 'load-test' ||
+    h === 'environments' ||
+    h === 'projects' ||
+    h === 'settings'
+  ) {
+    return h;
+  }
+  return 'http';
+}
+
+interface WorkspaceTab {
+  tabId: string;
+  request: HttpRequestItem;
+  collectionId?: string;
+  isDirty: boolean;
+  response: ExecuteResponsePayload | null;
+}
+
+function makeBlankRequest(name = 'New Request'): HttpRequestItem {
+  return {
+    id: crypto.randomUUID(),
+    kind: 'http',
+    name,
+    method: 'GET',
+    url: '',
+    params: [],
+    pathParams: [],
+    headers: [],
+    auth: { type: 'inherit' },
+    body: { mode: 'none' },
+  };
+}
+
+export function App() {
+  const [page, setPage] = useState<AppPage>(getPageFromHash);
+  const [config, setConfig] = useState<GlobalConfig | null>(null);
+  const [project, setProject] = useState<ProjectData | null>(null);
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const [tabs, setTabs] = useState<WorkspaceTab[]>([]);
+  const [activeTabId, setActiveTabId] = useState<string | null>(null);
+  const [isSending, setIsSending] = useState(false);
+
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [showLoadTestModal, setShowLoadTestModal] = useState(false);
+  const [showCommandPalette, setShowCommandPalette] = useState(false);
+  const [promptState, setPromptState] = useState<{
+    title: string;
+    label: string;
+    initialValue: string;
+    confirmLabel: string;
+    onConfirm: (value: string) => Promise<void>;
+  } | null>(null);
+  const [confirmState, setConfirmState] = useState<{
+    title: string;
+    message: string;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
+  const lastWatchStamp = useRef<number>(0);
+
+  const { notify } = useToast();
+
+  const navigate = (next: AppPage) => {
+    window.location.hash = `#/${next}`;
+    setPage(next);
+  };
+
+  useEffect(() => {
+    const onHash = () => setPage(getPageFromHash());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  // Apply theme to <html>
+  useEffect(() => {
+    const theme = config?.settings?.theme ?? config?.theme ?? 'dark';
+    document.documentElement.classList.remove('dark', 'light');
+    document.documentElement.classList.add(theme);
+  }, [config?.settings?.theme, config?.theme]);
+
+  const openRequestInTab = useCallback(
+    (req: HttpRequestItem, collectionId?: string) => {
+      const existing = tabs.find((t) => t.request.id === req.id);
+      if (existing) {
+        setActiveTabId(existing.tabId);
+        return;
+      }
+      const tabId = crypto.randomUUID();
+      setTabs((prev) => [
+        ...prev,
+        {
+          tabId,
+          request: structuredClone(req),
+          collectionId,
+          isDirty: false,
+          response: null,
+        },
+      ]);
+      setActiveTabId(tabId);
+    },
+    [tabs]
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    const boot = async (attempt = 0) => {
+      try {
+        const data = await api.bootstrap();
+        if (cancelled) return;
+        setConfig(data.config);
+        setProject(data.project);
+        setHistory(data.history);
+        const firstReq = data.project.collections[0]?.requests[0];
+        if (firstReq) {
+          const tabId = crypto.randomUUID();
+          setTabs([
+            {
+              tabId,
+              request: structuredClone(firstReq),
+              collectionId: data.project.collections[0].id,
+              isDirty: false,
+              response: null,
+            },
+          ]);
+          setActiveTabId(tabId);
+        } else {
+          const tabId = crypto.randomUUID();
+          setTabs([
+            {
+              tabId,
+              request: makeBlankRequest('Scratch Request'),
+              isDirty: false,
+              response: null,
+            },
+          ]);
+          setActiveTabId(tabId);
+        }
+      } catch {
+        if (!cancelled && attempt < 8) {
+          setTimeout(() => void boot(attempt + 1), 600);
+        }
+      }
+    };
+    void boot();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const activeTab = tabs.find((t) => t.tabId === activeTabId) ?? null;
+
+  const updateActiveTab = (patch: Partial<WorkspaceTab>) => {
+    if (!activeTabId) return;
+    setTabs((prev) =>
+      prev.map((t) => (t.tabId === activeTabId ? { ...t, ...patch } : t))
+    );
+  };
+
+  const handleSaveTab = useCallback(async () => {
+    if (!project || !activeTab || !activeTab.collectionId) return;
+    const col = project.collections.find((c) => c.id === activeTab.collectionId);
+    if (!col) return;
+
+    const updatedCol = replaceRequestInCollection(col, activeTab.request);
+    await api.saveCollection(project.folderPath, updatedCol);
+    setProject((prev) =>
+      prev
+        ? {
+            ...prev,
+            collections: prev.collections.map((c) =>
+              c.id === updatedCol.id ? updatedCol : c
+            ),
+          }
+        : prev
+    );
+    setTabs((prev) =>
+      prev.map((t) => (t.tabId === activeTab.tabId ? { ...t, isDirty: false } : t))
+    );
+    notify(`Saved "${activeTab.request.name}"`, 'success');
+  }, [project, activeTab, notify]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        void handleSaveTab();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setShowCommandPalette((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleSaveTab]);
+
+  // Watch active project folder for external edits (e.g. git pull)
+  useEffect(() => {
+    if (!project?.folderPath) return;
+    const timer = setInterval(async () => {
+      try {
+        const { stamp } = await api.watchProject(project.folderPath);
+        if (lastWatchStamp.current > 0 && stamp > lastWatchStamp.current) {
+          const refreshed = await api.openProject(project.folderPath);
+          setProject(refreshed.project);
+        }
+        lastWatchStamp.current = stamp;
+      } catch {
+        // ignore
+      }
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [project?.folderPath]);
+
+  const handleSend = async () => {
+    if (!project || !activeTab || !activeTab.request.url.trim()) return;
+    setIsSending(true);
+    try {
+      const res = await api.execute({
+        request: activeTab.request,
+        collectionId: activeTab.collectionId,
+        projectFolderPath: project.folderPath,
+      });
+      updateActiveTab({ response: res.response });
+      setHistory(res.history);
+      if (res.response.envUpdates && project.activeEnvironmentId) {
+        const refreshed = await api.bootstrap();
+        setProject(refreshed.project);
+      }
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Request execution failed', 'error');
+    } finally {
+      setIsSending(false);
+    }
+  };
+
+  const handlePasteCurl = async (curlText: string) => {
+    try {
+      const { request } = await api.importCurl(curlText);
+      if (activeTab) {
+        updateActiveTab({
+          request: { ...request, id: activeTab.request.id },
+          isDirty: true,
+        });
+        notify('Parsed cURL command into request', 'success');
+      }
+    } catch {
+      if (activeTab) {
+        updateActiveTab({
+          request: { ...activeTab.request, url: curlText },
+          isDirty: true,
+        });
+      }
+    }
+  };
+
+  const handleNewScratchTab = () => {
+    const tabId = crypto.randomUUID();
+    setTabs((prev) => [
+      ...prev,
+      {
+        tabId,
+        request: makeBlankRequest(`Request ${prev.length + 1}`),
+        isDirty: false,
+        response: null,
+      },
+    ]);
+    setActiveTabId(tabId);
+  };
+
+  const closeTab = (tabId: string) => {
+    setTabs((prev) => {
+      const filtered = prev.filter((t) => t.tabId !== tabId);
+      if (activeTabId === tabId) {
+        setActiveTabId(filtered[filtered.length - 1]?.tabId ?? null);
+      }
+      return filtered;
+    });
+  };
+
+  if (!config || !project) {
+    return (
+      <div className="flex h-screen w-screen items-center justify-center bg-zinc-950 text-xs text-zinc-400">
+        Loading LocalPost workspace...
+      </div>
+    );
+  }
+
+  const appSettings = config.settings ?? {
+    theme: config.theme ?? 'dark',
+    accent: 'indigo' as const,
+    splitLayout: 'vertical' as const,
+    editorFontSize: 12,
+    tabSize: 2,
+    wordWrap: true,
+    defaultTimeoutMs: 30000,
+    previewCapKb: 200,
+  };
+
+  return (
+    <div className="flex h-screen w-screen overflow-hidden bg-zinc-950 text-zinc-100">
+      {/* Multi-Page Activity Navigation Rail */}
+      <nav className="flex w-16 shrink-0 flex-col items-center justify-between border-r border-zinc-800 bg-zinc-950 py-3">
+        <div className="flex flex-col items-center gap-1.5">
+          <div
+            className="mb-2 flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600 font-mono text-xs font-bold text-white shadow-sm"
+            title="LocalPost — Local-First API Studio"
+          >
+            LP
+          </div>
+          {(
+            [
+              ['http', 'HTTP', 'HTTP / REST APIs', Send],
+              ['flows', 'Flows', 'API Flow Sequence Builder', GitBranch],
+              ['mcp', 'MCP', 'MCP Studio', Cpu],
+              ['ws', 'WS/SSE', 'WebSocket & SSE Tester', Radio],
+              ['runner', 'Runner', 'Collection Runner', ListChecks],
+              ['load-test', 'Load', 'HTTP Load Tester', Gauge],
+              ['environments', 'Envs', 'Environments & Variables', Globe],
+              ['projects', 'Proj', 'Projects & Folders', FolderOpen],
+            ] as const
+          ).map(([key, shortLabel, title, Icon]) => {
+            const active = page === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => navigate(key)}
+                title={title}
+                className={`flex h-11 w-12 flex-col items-center justify-center rounded-lg text-[10px] transition ${
+                  active
+                    ? 'bg-indigo-500/20 text-indigo-400 ring-1 ring-indigo-500/40'
+                    : 'text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200'
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                <span className="mt-0.5 font-medium">{shortLabel}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-col items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setShowCommandPalette(true)}
+            title="Quick Switcher (Ctrl+K)"
+            className="flex h-10 w-12 flex-col items-center justify-center rounded-lg text-[10px] text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200"
+          >
+            <Search className="h-4 w-4" />
+            <span className="mt-0.5 font-medium">Ctrl+K</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('settings')}
+            title="App Settings & Theme"
+            className={`flex h-11 w-12 flex-col items-center justify-center rounded-lg text-[10px] transition ${
+              page === 'settings'
+                ? 'bg-indigo-500/20 text-indigo-400 ring-1 ring-indigo-500/40'
+                : 'text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200'
+            }`}
+          >
+            <Settings className="h-4 w-4" />
+            <span className="mt-0.5 font-medium">Settings</span>
+          </button>
+        </div>
+      </nav>
+
+      {/* Route Views */}
+      {page === 'flows' ? (
+        <FlowsPage project={project} />
+      ) : page === 'mcp' ? (
+        <McpPage folderPath={project.folderPath} />
+      ) : page === 'ws' ? (
+        <WsPage folderPath={project.folderPath} />
+      ) : page === 'runner' ? (
+        <RunnerPage project={project} />
+      ) : page === 'load-test' ? (
+        <LoadTestPage project={project} />
+      ) : page === 'environments' ? (
+        <EnvironmentsPage
+          config={config}
+          project={project}
+          onSaveGlobalConfig={async (updated) => {
+            const saved = await api.saveConfig(updated);
+            setConfig(saved);
+          }}
+          onSaveEnvironment={async (env) => {
+            const saved = await api.saveEnvironment(project.folderPath, env);
+            setProject((prev) => {
+              if (!prev) return prev;
+              const exists = prev.environments.some((e) => e.id === saved.id);
+              return {
+                ...prev,
+                environments: exists
+                  ? prev.environments.map((e) => (e.id === saved.id ? saved : e))
+                  : [...prev.environments, saved],
+              };
+            });
+          }}
+          onDeleteEnvironment={async (envId) => {
+            await api.deleteEnvironment(project.folderPath, envId);
+            setProject((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    environments: prev.environments.filter((e) => e.id !== envId),
+                    activeEnvironmentId:
+                      prev.activeEnvironmentId === envId
+                        ? null
+                        : prev.activeEnvironmentId,
+                  }
+                : prev
+            );
+          }}
+        />
+      ) : page === 'projects' ? (
+        <ProjectsPage
+          config={config}
+          project={project}
+          onOpenFolder={async (folderPath, name) => {
+            const data = await api.openProject(folderPath, name);
+            setConfig(data.config);
+            setProject(data.project);
+            setHistory(data.history);
+            setTabs([]);
+            setActiveTabId(null);
+            const firstReq = data.project.collections[0]?.requests[0];
+            if (firstReq) {
+              openRequestInTab(firstReq, data.project.collections[0].id);
+            }
+          }}
+          onForgetFolder={async (folderPath) => {
+            const res = await api.forgetProject(folderPath);
+            setConfig(res.config);
+          }}
+          onSaveMeta={async (meta) => {
+            const res = await api.saveProjectMeta(project.folderPath, meta);
+            setConfig(res.config);
+            setProject({ ...project, settings: meta.settings });
+          }}
+        />
+      ) : page === 'settings' ? (
+        <SettingsPage
+          config={config}
+          onSaveConfig={async (updated) => {
+            const saved = await api.saveConfig(updated);
+            setConfig(saved);
+          }}
+        />
+      ) : (
+        <>
+          <Sidebar
+            project={project}
+            history={history}
+            activeRequestId={activeTab?.request.id}
+            onOpenProjectModal={() => navigate('projects')}
+            onOpenEnvModal={() => navigate('environments')}
+            onOpenImportModal={() => setShowImportModal(true)}
+            onSelectEnvironment={async (envId) => {
+              const meta: ProjectMeta = {
+                id: project.id,
+                name: project.name,
+                settings: project.settings,
+                activeEnvironmentId: envId,
+              };
+              await api.saveProjectMeta(project.folderPath, meta);
+              setProject({ ...project, activeEnvironmentId: envId });
+              notify('Active environment updated', 'info');
+            }}
+            onCreateCollection={() =>
+              setPromptState({
+                title: 'New Collection',
+                label: 'Collection Name',
+                initialValue: 'New Collection',
+                confirmLabel: 'Create',
+                onConfirm: async (name) => {
+                  const col: Collection = {
+                    id: crypto.randomUUID(),
+                    name,
+                    variables: [],
+                    folders: [],
+                    requests: [makeBlankRequest('New Request')],
+                  };
+                  await api.saveCollection(project.folderPath, col);
+                  setProject({ ...project, collections: [...project.collections, col] });
+                  openRequestInTab(col.requests[0], col.id);
+                  notify(`Created collection "${name}"`, 'success');
+                },
+              })
+            }
+            onRenameCollection={(collectionId) => {
+              const col = project.collections.find((c) => c.id === collectionId);
+              if (!col) return;
+              setPromptState({
+                title: 'Rename Collection',
+                label: 'Collection Name',
+                initialValue: col.name,
+                confirmLabel: 'Rename',
+                onConfirm: async (name) => {
+                  const updated = { ...col, name };
+                  await api.saveCollection(project.folderPath, updated);
+                  setProject({
+                    ...project,
+                    collections: project.collections.map((c) =>
+                      c.id === collectionId ? updated : c
+                    ),
+                  });
+                  notify(`Renamed to "${name}"`, 'success');
+                },
+              });
+            }}
+            onCreateFolder={(collectionId) => {
+              const col = project.collections.find((c) => c.id === collectionId);
+              if (!col) return;
+              setPromptState({
+                title: 'New Folder',
+                label: 'Folder Name',
+                initialValue: 'New Folder',
+                confirmLabel: 'Create',
+                onConfirm: async (name) => {
+                  const folder: CollectionFolder = {
+                    id: crypto.randomUUID(),
+                    name,
+                    folders: [],
+                    requests: [],
+                  };
+                  const updated = { ...col, folders: [...col.folders, folder] };
+                  await api.saveCollection(project.folderPath, updated);
+                  setProject({
+                    ...project,
+                    collections: project.collections.map((c) =>
+                      c.id === collectionId ? updated : c
+                    ),
+                  });
+                  notify(`Created folder "${name}"`, 'success');
+                },
+              });
+            }}
+            onDuplicateRequest={async (collectionId, req) => {
+              const col = project.collections.find((c) => c.id === collectionId);
+              if (!col) return;
+              const copy: HttpRequestItem = {
+                ...structuredClone(req),
+                id: crypto.randomUUID(),
+                name: `${req.name} (Copy)`,
+              };
+              const updated = { ...col, requests: [...col.requests, copy] };
+              await api.saveCollection(project.folderPath, updated);
+              setProject({
+                ...project,
+                collections: project.collections.map((c) =>
+                  c.id === collectionId ? updated : c
+                ),
+              });
+              openRequestInTab(copy, collectionId);
+              notify(`Duplicated "${req.name}"`, 'success');
+            }}
+            onExportCollection={async (collectionId) => {
+              const col = await api.exportCollection(project.folderPath, collectionId);
+              const blob = new Blob([JSON.stringify(col, null, 2)], {
+                type: 'application/json',
+              });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = `${col.name.toLowerCase().replace(/[^a-z0-9-_]+/g, '-')}.collection.json`;
+              a.click();
+              URL.revokeObjectURL(url);
+              notify(`Exported "${col.name}"`, 'success');
+            }}
+            onDeleteCollection={(collectionId) => {
+              const col = project.collections.find((c) => c.id === collectionId);
+              setConfirmState({
+                title: 'Delete Collection',
+                message: `Delete "${col?.name ?? 'Collection'}" and its saved JSON file?`,
+                onConfirm: async () => {
+                  await api.deleteCollection(project.folderPath, collectionId);
+                  setProject({
+                    ...project,
+                    collections: project.collections.filter(
+                      (c) => c.id !== collectionId
+                    ),
+                  });
+                  notify('Collection deleted', 'info');
+                },
+              });
+            }}
+            onCreateRequest={async (collectionId, folderId) => {
+              const col = project.collections.find((c) => c.id === collectionId);
+              if (!col) return;
+              const req = makeBlankRequest('New Request');
+              const updatedCol = addRequestToCollection(col, req, folderId);
+              await api.saveCollection(project.folderPath, updatedCol);
+              setProject({
+                ...project,
+                collections: project.collections.map((c) =>
+                  c.id === collectionId ? updatedCol : c
+                ),
+              });
+              openRequestInTab(req, collectionId);
+            }}
+            onDeleteRequest={(collectionId, requestId) => {
+              setConfirmState({
+                title: 'Delete Request',
+                message: 'Remove this request from the collection?',
+                onConfirm: async () => {
+                  const col = project.collections.find((c) => c.id === collectionId);
+                  if (!col) return;
+                  const updatedCol = removeRequestFromCollection(col, requestId);
+                  await api.saveCollection(project.folderPath, updatedCol);
+                  setProject({
+                    ...project,
+                    collections: project.collections.map((c) =>
+                      c.id === collectionId ? updatedCol : c
+                    ),
+                  });
+                  notify('Request deleted', 'info');
+                },
+              });
+            }}
+            onSelectRequest={(req, collectionId) =>
+              openRequestInTab(req, collectionId)
+            }
+            onSelectHistory={(entry) => openRequestInTab(entry.requestSnapshot)}
+            onClearHistory={() => {
+              setConfirmState({
+                title: 'Clear History',
+                message: 'Clear all recorded request history for this project?',
+                onConfirm: async () => {
+                  await api.clearHistory(project.folderPath);
+                  setHistory([]);
+                  notify('History cleared', 'info');
+                },
+              });
+            }}
+          />
+
+          <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+            {/* Tab Bar */}
+            <div className="flex items-center overflow-x-auto border-b border-zinc-800 bg-zinc-900/50 px-1 pt-1">
+              {tabs.map((tab) => {
+                const active = tab.tabId === activeTabId;
+                return (
+                  <div
+                    key={tab.tabId}
+                    className={`group flex max-w-52 items-center gap-2 rounded-t-md border-x border-t px-3 py-1.5 text-xs ${
+                      active
+                        ? 'border-zinc-800 bg-zinc-950 text-zinc-100'
+                        : 'border-transparent text-zinc-500 hover:bg-zinc-900/60 hover:text-zinc-300'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setActiveTabId(tab.tabId)}
+                      className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                    >
+                      <span
+                        className={`font-mono text-[10px] font-bold ${methodColor(
+                          tab.request.method
+                        )}`}
+                      >
+                        {tab.request.method}
+                      </span>
+                      <span className="truncate">
+                        {tab.request.name || 'Untitled'}
+                      </span>
+                      {tab.isDirty && <span className="text-indigo-400">•</span>}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => closeTab(tab.tabId)}
+                      className="rounded p-0.5 text-zinc-500 opacity-60 hover:bg-zinc-800 hover:text-zinc-200 group-hover:opacity-100"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                );
+              })}
+              <button
+                type="button"
+                onClick={handleNewScratchTab}
+                className="ml-1 rounded p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+                title="New Request Tab"
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            {activeTab ? (
+              <div
+                className={`flex flex-1 overflow-hidden ${
+                  appSettings.splitLayout === 'horizontal' ? 'flex-row' : 'flex-col'
+                }`}
+              >
+                <div
+                  className={
+                    appSettings.splitLayout === 'horizontal'
+                      ? 'flex w-1/2 flex-col overflow-y-auto border-r border-zinc-800'
+                      : 'flex flex-col'
+                  }
+                >
+                  <RequestEditor
+                    request={activeTab.request}
+                    isDirty={activeTab.isDirty}
+                    isSending={isSending}
+                    canSave={Boolean(activeTab.collectionId)}
+                    onChange={(updated) =>
+                      updateActiveTab({ request: updated, isDirty: true })
+                    }
+                    onSend={handleSend}
+                    onSave={handleSaveTab}
+                    onOpenLoadTest={() => setShowLoadTestModal(true)}
+                    onPasteCurl={handlePasteCurl}
+                  />
+                </div>
+                <ResponseViewer
+                  response={activeTab.response}
+                  isSending={isSending}
+                  previewCapKb={appSettings.previewCapKb}
+                  fontSize={appSettings.editorFontSize}
+                  wordWrap={appSettings.wordWrap}
+                />
+              </div>
+            ) : (
+              <div className="flex flex-1 flex-col items-center justify-center gap-2 text-xs text-zinc-500">
+                <p>No open tabs.</p>
+                <button
+                  type="button"
+                  onClick={handleNewScratchTab}
+                  className="rounded bg-indigo-600 px-3 py-1.5 font-medium text-white hover:bg-indigo-500"
+                >
+                  New Request
+                </button>
+              </div>
+            )}
+          </main>
+        </>
+      )}
+
+      {showImportModal && (
+        <ImportModal
+          folderPath={project.folderPath}
+          onClose={() => setShowImportModal(false)}
+          onImportedCollection={(col) => {
+            setProject((prev) =>
+              prev ? { ...prev, collections: [...prev.collections, col] } : prev
+            );
+            notify(`Imported collection "${col.name}"`, 'success');
+          }}
+          onImportedEnvironment={(env) => {
+            setProject((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    environments: [...prev.environments, env],
+                    activeEnvironmentId: env.id,
+                  }
+                : prev
+            );
+            notify(`Imported environment "${env.name}"`, 'success');
+          }}
+          onImportedWorkspace={(updatedProject) => {
+            setProject(updatedProject);
+            notify(`Imported workspace "${updatedProject.name}"`, 'success');
+          }}
+          onImportedCurl={(req) => {
+            openRequestInTab(req);
+            notify('Imported cURL request', 'success');
+          }}
+        />
+      )}
+
+      {showLoadTestModal && activeTab && (
+        <LoadTestModal
+          request={activeTab.request}
+          collectionId={activeTab.collectionId}
+          folderPath={project.folderPath}
+          onClose={() => setShowLoadTestModal(false)}
+        />
+      )}
+
+      {showCommandPalette && (
+        <CommandPalette
+          project={project}
+          onClose={() => setShowCommandPalette(false)}
+          onNavigate={navigate}
+          onSelectRequest={(req, colId) => openRequestInTab(req, colId)}
+        />
+      )}
+
+      {promptState && (
+        <PromptDialog
+          title={promptState.title}
+          label={promptState.label}
+          initialValue={promptState.initialValue}
+          confirmLabel={promptState.confirmLabel}
+          onCancel={() => setPromptState(null)}
+          onConfirm={async (value) => {
+            const fn = promptState.onConfirm;
+            setPromptState(null);
+            await fn(value);
+          }}
+        />
+      )}
+
+      {confirmState && (
+        <ConfirmDialog
+          title={confirmState.title}
+          message={confirmState.message}
+          onCancel={() => setConfirmState(null)}
+          onConfirm={async () => {
+            await confirmState.onConfirm();
+            setConfirmState(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+// Tree mutation helpers
+function addRequestToCollection(
+  col: Collection,
+  req: HttpRequestItem,
+  folderId?: string
+): Collection {
+  if (!folderId) {
+    return { ...col, requests: [...col.requests, req] };
+  }
+  const addToFolder = (folder: CollectionFolder): CollectionFolder =>
+    folder.id === folderId
+      ? { ...folder, requests: [...folder.requests, req] }
+      : { ...folder, folders: folder.folders.map(addToFolder) };
+  return { ...col, folders: col.folders.map(addToFolder) };
+}
+
+function replaceRequestInCollection(
+  col: Collection,
+  req: HttpRequestItem
+): Collection {
+  const replaceInFolder = (folder: CollectionFolder): CollectionFolder => ({
+    ...folder,
+    requests: folder.requests.map((r) => (r.id === req.id ? req : r)),
+    folders: folder.folders.map(replaceInFolder),
+  });
+  return {
+    ...col,
+    requests: col.requests.map((r) => (r.id === req.id ? req : r)),
+    folders: col.folders.map(replaceInFolder),
+  };
+}
+
+function removeRequestFromCollection(
+  col: Collection,
+  requestId: string
+): Collection {
+  const removeFromFolder = (folder: CollectionFolder): CollectionFolder => ({
+    ...folder,
+    requests: folder.requests.filter((r) => r.id !== requestId),
+    folders: folder.folders.map(removeFromFolder),
+  });
+  return {
+    ...col,
+    requests: col.requests.filter((r) => r.id !== requestId),
+    folders: col.folders.map(removeFromFolder),
+  };
+}
