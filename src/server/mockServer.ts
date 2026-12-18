@@ -1,18 +1,29 @@
 import http from 'node:http';
-import type { Collection, CollectionFolder, HttpRequestItem } from '../shared/types.js';
+import vm from 'node:vm';
+import type {
+  Collection,
+  CollectionFolder,
+  HttpRequestItem,
+  MockRouteConfig,
+} from '../shared/types.js';
+import { pushConsoleLog } from './consoleLog.js';
 
-interface MockRoute {
+interface CompiledMockRoute {
   method: string;
   pathPattern: string;
   status: number;
+  delayMs: number;
   headers: Record<string, string>;
+  requiredParams: Array<{ key: string; value: string }>;
+  requiredQuery: Array<{ key: string; value: string }>;
   body: string;
+  validationScript?: string;
 }
 
 let server: http.Server | null = null;
 let activePort = 4311;
 let activeCollectionName = '';
-let activeRoutes: MockRoute[] = [];
+let activeRoutes: CompiledMockRoute[] = [];
 
 function normalizeRoutePath(rawUrl: string): string {
   let cleaned = rawUrl.replace(/\{\{[^}]+\}\}/g, '');
@@ -29,15 +40,42 @@ function normalizeRoutePath(rawUrl: string): string {
   return cleaned || '/';
 }
 
-function collectRoutes(col: Collection): MockRoute[] {
-  const routes: MockRoute[] = [];
+function collectRoutes(col: Collection): CompiledMockRoute[] {
+  const routes: CompiledMockRoute[] = [];
+
+  for (const mr of col.mockRoutes ?? []) {
+    if (!mr.enabled) continue;
+    const hdrs: Record<string, string> = { 'Content-Type': 'application/json' };
+    for (const h of mr.headers ?? []) {
+      if (h.enabled && h.key.trim()) hdrs[h.key.trim()] = h.value;
+    }
+    routes.push({
+      method: mr.method.toUpperCase(),
+      pathPattern: normalizeRoutePath(mr.path),
+      status: mr.status || 200,
+      delayMs: Math.max(0, Math.min(30000, mr.delayMs ?? 0)),
+      headers: hdrs,
+      requiredParams: (mr.requiredParams ?? [])
+        .filter((p) => p.enabled && p.key.trim())
+        .map((p) => ({ key: p.key.trim(), value: p.value })),
+      requiredQuery: (mr.requiredQuery ?? [])
+        .filter((q) => q.enabled && q.key.trim())
+        .map((q) => ({ key: q.key.trim(), value: q.value })),
+      body: mr.responseBody ?? '{}',
+      validationScript: mr.validationScript,
+    });
+  }
+
   const addReq = (r: HttpRequestItem) => {
     const ex = r.examples?.[0];
     routes.push({
       method: r.method.toUpperCase(),
       pathPattern: normalizeRoutePath(r.url),
       status: ex?.status ?? 200,
+      delayMs: 0,
       headers: ex?.headers ?? { 'Content-Type': 'application/json' },
+      requiredParams: [],
+      requiredQuery: [],
       body:
         ex?.body ??
         JSON.stringify(
@@ -61,34 +99,108 @@ function collectRoutes(col: Collection): MockRoute[] {
   return routes;
 }
 
-function matchPath(pattern: string, actual: string): boolean {
-  if (pattern === actual) return true;
+function matchPathAndExtractParams(
+  pattern: string,
+  actual: string
+): Record<string, string> | null {
   const pParts = pattern.split('/').filter(Boolean);
   const aParts = actual.split('/').filter(Boolean);
-  if (pParts.length !== aParts.length) return false;
-  return pParts.every(
-    (p, i) => p.startsWith(':') || (p.startsWith('{') && p.endsWith('}')) || p === aParts[i]
-  );
+  if (pParts.length !== aParts.length) return null;
+  const params: Record<string, string> = {};
+  for (let i = 0; i < pParts.length; i++) {
+    const p = pParts[i];
+    const a = decodeURIComponent(aParts[i]);
+    if (p.startsWith(':')) {
+      params[p.slice(1)] = a;
+    } else if (p.startsWith('{') && p.endsWith('}')) {
+      params[p.slice(1, -1)] = a;
+    } else if (p !== aParts[i]) {
+      return null;
+    }
+  }
+  return params;
+}
+
+function interpolateMockTemplate(
+  template: string,
+  ctx: {
+    params: Record<string, string>;
+    query: Record<string, string>;
+    body: unknown;
+  }
+): string {
+  return template.replace(/\{\{([^}]+)\}\}/g, (full, expr: string) => {
+    const trimmed = expr.trim();
+    if (trimmed.startsWith('params.')) {
+      return ctx.params[trimmed.slice(7)] ?? '';
+    }
+    if (trimmed.startsWith('query.')) {
+      return ctx.query[trimmed.slice(6)] ?? '';
+    }
+    if (trimmed.startsWith('body.') && ctx.body && typeof ctx.body === 'object') {
+      const val = (ctx.body as Record<string, unknown>)[trimmed.slice(5)];
+      return val === undefined ? '' : String(val);
+    }
+    return full;
+  });
+}
+
+function readRawBody(req: http.IncomingMessage): Promise<string> {
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => chunks.push(c));
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', () => resolve(''));
+  });
 }
 
 export async function startMockServer(
   collection: Collection,
   port = 4311
-): Promise<{ running: boolean; port: number; url: string; collectionName: string; routeCount: number }> {
+): Promise<{
+  running: boolean;
+  port: number;
+  url: string;
+  collectionName: string;
+  routeCount: number;
+}> {
   await stopMockServer();
   activeRoutes = collectRoutes(collection);
   activeCollectionName = collection.name;
   activePort = port;
 
-  server = http.createServer((req, res) => {
+  server = http.createServer(async (req, res) => {
     const reqMethod = (req.method ?? 'GET').toUpperCase();
-    const reqPath = (req.url ?? '/').split('?')[0];
+    const parsedUrl = new URL(req.url ?? '/', `http://127.0.0.1:${port}`);
+    const reqPath = parsedUrl.pathname;
 
-    const matched = activeRoutes.find(
-      (rt) => rt.method === reqMethod && matchPath(rt.pathPattern, reqPath)
-    );
+    if (reqMethod === 'OPTIONS') {
+      res.writeHead(204, {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': '*',
+        'Access-Control-Allow-Headers': '*',
+      });
+      res.end();
+      return;
+    }
+
+    let matched: CompiledMockRoute | null = null;
+    let params: Record<string, string> = {};
+    for (const rt of activeRoutes) {
+      if (rt.method !== '*' && rt.method !== reqMethod) continue;
+      const extracted = matchPathAndExtractParams(rt.pathPattern, reqPath);
+      if (extracted) {
+        matched = rt;
+        params = extracted;
+        break;
+      }
+    }
+
     if (!matched) {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.writeHead(404, {
+        'Content-Type': 'application/json',
+        'Access-Control-Allow-Origin': '*',
+      });
       res.end(
         JSON.stringify({
           error: 'No matching mock route',
@@ -100,11 +212,130 @@ export async function startMockServer(
       return;
     }
 
-    res.writeHead(matched.status, {
+    const query: Record<string, string> = {};
+    parsedUrl.searchParams.forEach((v, k) => {
+      query[k] = v;
+    });
+
+    const rawBody = await readRawBody(req);
+    let parsedBody: unknown = rawBody;
+    if (rawBody.trim()) {
+      try {
+        parsedBody = JSON.parse(rawBody);
+      } catch {
+        parsedBody = rawBody;
+      }
+    }
+
+    // Validate required path params
+    for (const rp of matched.requiredParams) {
+      const actual = params[rp.key];
+      if (actual === undefined || actual === '' || (rp.value && actual !== rp.value)) {
+        res.writeHead(400, {
+          'Content-Type': 'application/json',
+          'Access-Control-Allow-Origin': '*',
+        });
+        res.end(
+          JSON.stringify({
+            error: `Path parameter "${rp.key}" validation failed`,
+            expected: rp.value || '(non-empty)',
+            actual: actual ?? null,
+          })
+        );
+        return;
+      }
+    }
+
+    // Validate required query params
+    for (const rq of matched.requiredQuery) {
+      const actual = query[rq.key];
+      if (actual === undefined || actual === '' || (rq.value && actual !== rq.value)) {
+        res.writeHead(400, {
+          'Content-Type': 'application/json',
+          'Access-Control-Allow-Origin': '*',
+        });
+        res.end(
+          JSON.stringify({
+            error: `Query parameter "${rq.key}" validation failed`,
+            expected: rq.value || '(non-empty)',
+            actual: actual ?? null,
+          })
+        );
+        return;
+      }
+    }
+
+    let finalStatus = matched.status;
+    const finalHeaders: Record<string, string> = {
       'Access-Control-Allow-Origin': '*',
       ...matched.headers,
+    };
+    let finalBody = interpolateMockTemplate(matched.body, {
+      params,
+      query,
+      body: parsedBody,
     });
-    res.end(matched.body);
+
+    // Execute optional JS validation script
+    if (matched.validationScript?.trim()) {
+      let rejected: { status: number; message: string } | null = null;
+      const sandboxRes = {
+        status: finalStatus,
+        headers: finalHeaders,
+        body: finalBody,
+      };
+      const sandbox = {
+        req: {
+          method: reqMethod,
+          path: reqPath,
+          params,
+          query,
+          headers: req.headers,
+          body: parsedBody,
+          rawBody,
+        },
+        res: sandboxRes,
+        assert: (cond: unknown, message = 'Validation failed') => {
+          if (!cond) {
+            rejected = { status: 400, message };
+            throw new Error(message);
+          }
+        },
+        reject: (status = 400, message = 'Request rejected') => {
+          rejected = { status, message };
+          throw new Error(message);
+        },
+      };
+
+      try {
+        vm.runInNewContext(matched.validationScript, sandbox, { timeout: 500 });
+        finalStatus = sandboxRes.status;
+        finalBody =
+          typeof sandboxRes.body === 'string'
+            ? sandboxRes.body
+            : JSON.stringify(sandboxRes.body, null, 2);
+      } catch (err) {
+        const errStatus = (rejected as { status: number } | null)?.status ?? 400;
+        const errMsg =
+          (rejected as { message: string } | null)?.message ??
+          (err instanceof Error ? err.message : 'Validation error');
+        pushConsoleLog('http', 'warn', `Mock ${reqMethod} ${reqPath} -> ${errStatus}: ${errMsg}`);
+        res.writeHead(errStatus, {
+          'Content-Type': 'application/json',
+          'Access-Control-Allow-Origin': '*',
+        });
+        res.end(JSON.stringify({ error: errMsg }));
+        return;
+      }
+    }
+
+    if (matched.delayMs > 0) {
+      await new Promise((r) => setTimeout(r, matched.delayMs));
+    }
+
+    pushConsoleLog('http', 'info', `Mock ${reqMethod} ${reqPath} -> ${finalStatus}`);
+    res.writeHead(finalStatus, finalHeaders);
+    res.end(finalBody);
   });
 
   await new Promise<void>((resolve, reject) => {

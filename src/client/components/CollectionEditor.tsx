@@ -1,12 +1,19 @@
-import { FolderGit2, Play, Radio, Save, Square } from 'lucide-react';
+import { FolderGit2, Play, Plus, Radio, Save, Square, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { AuthConfig, Collection, CollectionFolder } from '../../shared/types';
+import type {
+  AuthConfig,
+  Collection,
+  CollectionFolder,
+  MockRouteConfig,
+} from '../../shared/types';
 import { api } from '../api';
 import { CodeEditor } from './CodeEditor';
 import { KeyValueEditor } from './KeyValueEditor';
+import { HttpMethodSelect } from './shared/HttpMethod';
+import { ScriptEditorPanel } from './shared/ScriptEditorPanel';
 import { useToast } from './ToastProvider';
 
-type CollectionTab = 'overview' | 'headers' | 'auth' | 'variables' | 'scripts';
+type CollectionTab = 'overview' | 'headers' | 'auth' | 'variables' | 'scripts' | 'mock';
 
 function countRequestsInFolders(folders: CollectionFolder[]): number {
   return folders.reduce(
@@ -114,6 +121,7 @@ export function CollectionEditor({
             ['auth', 'Authorization'],
             ['variables', `Variables (${collection.variables.length})`],
             ['scripts', 'Scripts'],
+            ['mock', `Mock Server (${collection.mockRoutes?.length ?? 0})`],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -392,38 +400,233 @@ export function CollectionEditor({
 
         {tab === 'scripts' && (
           <div className="mx-auto flex max-w-4xl flex-col gap-5">
-            <div>
-              <div className="mb-1.5 font-semibold text-zinc-300">
-                Pre-Request Script (runs before every request in this collection)
+            <ScriptEditorPanel
+              phase="pre"
+              title="Pre-Request Script"
+              description="Runs before every request in this collection"
+              value={collection.preRequestScript ?? ''}
+              onChange={(preRequestScript) =>
+                onChange({ ...collection, preRequestScript })
+              }
+              tabSize={tabSize}
+              showLineNumbers={showLineNumbers}
+              autoClosePairs={autoClosePairs}
+            />
+            <ScriptEditorPanel
+              phase="post"
+              title="Post-Response Script"
+              description="Runs after every request in this collection"
+              value={collection.postResponseScript ?? ''}
+              onChange={(postResponseScript) =>
+                onChange({ ...collection, postResponseScript })
+              }
+              tabSize={tabSize}
+              showLineNumbers={showLineNumbers}
+              autoClosePairs={autoClosePairs}
+            />
+          </div>
+        )}
+
+        {tab === 'mock' && (
+          <div className="mx-auto flex max-w-4xl flex-col gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-900/40 p-3">
+              <div>
+                <div className="font-semibold text-zinc-200">
+                  Custom Mock Routes &amp; JS Validation
+                </div>
+                <div className="text-[11px] text-zinc-400">
+                  Configure HTTP method, path params (e.g. <code>/users/:id</code>), required query/path params,
+                  response body, and custom JavaScript validation (<code>assert()</code> / <code>reject()</code>).
+                </div>
               </div>
-              <CodeEditor
-                rows={7}
-                value={collection.preRequestScript ?? ''}
-                onChange={(preRequestScript) =>
-                  onChange({ ...collection, preRequestScript })
-                }
-                tabSize={tabSize}
-                showLineNumbers={showLineNumbers}
-                autoClosePairs={autoClosePairs}
-                className="text-amber-200"
-              />
+              <button
+                type="button"
+                onClick={() => {
+                  const nextRoute: MockRouteConfig = {
+                    id: crypto.randomUUID(),
+                    enabled: true,
+                    name: 'New Mock Route',
+                    method: 'GET',
+                    path: '/api/items/:id',
+                    status: 200,
+                    delayMs: 0,
+                    headers: [
+                      {
+                        id: crypto.randomUUID(),
+                        key: 'Content-Type',
+                        value: 'application/json',
+                        enabled: true,
+                      },
+                    ],
+                    requiredParams: [],
+                    requiredQuery: [],
+                    responseBody: '{\n  "ok": true,\n  "id": "{{params.id}}"\n}',
+                    validationScript:
+                      '// Available: req { method, path, params, query, headers, body }, res, assert(cond, msg), reject(status, msg)\nassert(req.params.id, "id param is required");',
+                  };
+                  onChange({
+                    ...collection,
+                    mockRoutes: [...(collection.mockRoutes ?? []), nextRoute],
+                  });
+                }}
+                className="inline-flex items-center gap-1 rounded bg-indigo-600 px-3 py-1.5 font-medium text-white hover:bg-indigo-500"
+              >
+                <Plus className="h-3.5 w-3.5" /> Add Mock Route
+              </button>
             </div>
-            <div>
-              <div className="mb-1.5 font-semibold text-zinc-300">
-                Post-Response Script (runs after every request in this collection)
+
+            {(collection.mockRoutes ?? []).length === 0 ? (
+              <div className="rounded-lg border border-dashed border-zinc-800 p-8 text-center text-zinc-500">
+                No custom mock routes configured. Saved request examples still work automatically, or click
+                &ldquo;Add Mock Route&rdquo; to define custom routes with JS validation.
               </div>
-              <CodeEditor
-                rows={7}
-                value={collection.postResponseScript ?? ''}
-                onChange={(postResponseScript) =>
-                  onChange({ ...collection, postResponseScript })
-                }
-                tabSize={tabSize}
-                showLineNumbers={showLineNumbers}
-                autoClosePairs={autoClosePairs}
-                className="text-amber-200"
-              />
-            </div>
+            ) : (
+              (collection.mockRoutes ?? []).map((route, idx) => {
+                const updateRoute = (patch: Partial<MockRouteConfig>) => {
+                  onChange({
+                    ...collection,
+                    mockRoutes: (collection.mockRoutes ?? []).map((r) =>
+                      r.id === route.id ? { ...r, ...patch } : r
+                    ),
+                  });
+                };
+                return (
+                  <div
+                    key={route.id}
+                    className="flex flex-col gap-3 rounded-lg border border-zinc-800 bg-zinc-900/30 p-4"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={route.enabled}
+                        onChange={(e) => updateRoute({ enabled: e.target.checked })}
+                        className="h-3.5 w-3.5 accent-indigo-500"
+                        title="Enable route"
+                      />
+                      <span className="font-mono text-[11px] text-zinc-500">#{idx + 1}</span>
+                      <HttpMethodSelect
+                        value={route.method}
+                        includeWildcard
+                        onChange={(method) => updateRoute({ method })}
+                      />
+                      <input
+                        type="text"
+                        value={route.path}
+                        onChange={(e) => updateRoute({ path: e.target.value })}
+                        placeholder="/api/users/:id"
+                        className="min-w-48 flex-1 rounded border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 font-mono text-zinc-100 outline-none focus:border-indigo-500"
+                      />
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-zinc-500">Status</span>
+                        <input
+                          type="number"
+                          value={route.status}
+                          onChange={(e) =>
+                            updateRoute({ status: Number(e.target.value) || 200 })
+                          }
+                          className="w-16 rounded border border-zinc-700 bg-zinc-950 px-2 py-1.5 font-mono text-zinc-100"
+                        />
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-zinc-500">Delay(ms)</span>
+                        <input
+                          type="number"
+                          min={0}
+                          value={route.delayMs ?? 0}
+                          onChange={(e) =>
+                            updateRoute({ delayMs: Math.max(0, Number(e.target.value) || 0) })
+                          }
+                          className="w-16 rounded border border-zinc-700 bg-zinc-950 px-2 py-1.5 font-mono text-zinc-100"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onChange({
+                            ...collection,
+                            mockRoutes: (collection.mockRoutes ?? []).filter(
+                              (r) => r.id !== route.id
+                            ),
+                          })
+                        }
+                        className="rounded p-1.5 text-zinc-500 hover:bg-rose-500/10 hover:text-rose-400"
+                        title="Delete mock route"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                      <div>
+                        <div className="mb-1 text-[11px] font-medium text-zinc-400">
+                          Required Path Params (optional exact match or non-empty)
+                        </div>
+                        <KeyValueEditor
+                          items={route.requiredParams ?? []}
+                          onChange={(requiredParams) => updateRoute({ requiredParams })}
+                          keyPlaceholder="Param name"
+                          valuePlaceholder="Expected value (blank = any)"
+                        />
+                      </div>
+                      <div>
+                        <div className="mb-1 text-[11px] font-medium text-zinc-400">
+                          Required Query Params (optional exact match or non-empty)
+                        </div>
+                        <KeyValueEditor
+                          items={route.requiredQuery ?? []}
+                          onChange={(requiredQuery) => updateRoute({ requiredQuery })}
+                          keyPlaceholder="Query key"
+                          valuePlaceholder="Expected value (blank = any)"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="mb-1 text-[11px] font-medium text-zinc-400">
+                        Response Headers
+                      </div>
+                      <KeyValueEditor
+                        items={route.headers}
+                        onChange={(headers) => updateRoute({ headers })}
+                        keyPlaceholder="Header"
+                        valuePlaceholder="Value"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                      <div>
+                        <div className="mb-1 text-[11px] font-medium text-zinc-400">
+                          Response Body (supports <code>{'{{params.x}}'}</code>, <code>{'{{query.x}}'}</code>, <code>{'{{body.x}}'}</code>)
+                        </div>
+                        <CodeEditor
+                          rows={6}
+                          value={route.responseBody}
+                          onChange={(responseBody) => updateRoute({ responseBody })}
+                          tabSize={tabSize}
+                          showLineNumbers={showLineNumbers}
+                          autoClosePairs={autoClosePairs}
+                          className="text-emerald-200"
+                        />
+                      </div>
+                      <div>
+                        <div className="mb-1 text-[11px] font-medium text-zinc-400">
+                          JS Request Validation Script
+                        </div>
+                        <CodeEditor
+                          rows={6}
+                          value={route.validationScript ?? ''}
+                          onChange={(validationScript) => updateRoute({ validationScript })}
+                          tabSize={tabSize}
+                          showLineNumbers={showLineNumbers}
+                          autoClosePairs={autoClosePairs}
+                          className="text-amber-200"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
           </div>
         )}
       </div>

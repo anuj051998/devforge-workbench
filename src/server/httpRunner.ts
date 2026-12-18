@@ -147,11 +147,24 @@ export async function executeHttpRequest(
           if (item.type === 'file' && item.fileBase64) {
             const bytes = Buffer.from(item.fileBase64, 'base64');
             const blob = new Blob([bytes], {
-              type: item.fileMime || 'application/octet-stream',
+              type: item.contentType?.trim() || item.fileMime || 'application/octet-stream',
             });
             fd.append(k, blob, item.fileName || 'file');
           } else {
-            fd.append(k, interpolateString(item.value, vars));
+            const val = interpolateString(item.value, vars);
+            const explicitCt =
+              item.contentType?.trim() ||
+              (item.type === 'json'
+                ? 'application/json'
+                : item.type === 'xml'
+                  ? 'application/xml'
+                  : '');
+            if (explicitCt) {
+              const blob = new Blob([val], { type: explicitCt });
+              fd.append(k, blob, `${k}.${item.type === 'json' ? 'json' : item.type === 'xml' ? 'xml' : 'txt'}`);
+            } else {
+              fd.append(k, val);
+            }
           }
         }
         const tempRes = new Response(fd);

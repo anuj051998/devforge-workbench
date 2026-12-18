@@ -14,7 +14,8 @@ export interface KeyValuePair {
   enabled: boolean;
   description?: string;
   secret?: boolean;
-  type?: 'text' | 'file';
+  type?: 'text' | 'file' | 'json' | 'number' | 'boolean' | 'xml' | 'multiline';
+  contentType?: string;
   fileName?: string;
   fileMime?: string;
   fileBase64?: string;
@@ -96,6 +97,7 @@ export interface Collection {
   variables: KeyValuePair[];
   folders: CollectionFolder[];
   requests: HttpRequestItem[];
+  mockRoutes?: MockRouteConfig[];
 }
 
 export interface Environment {
@@ -123,6 +125,22 @@ export interface ProjectMeta {
   headers?: KeyValuePair[];
   preRequestScript?: string;
   postResponseScript?: string;
+  mockRoutes?: MockRouteConfig[];
+}
+
+export interface MockRouteConfig {
+  id: string;
+  enabled: boolean;
+  name: string;
+  method: HttpMethod | '*';
+  path: string;
+  status: number;
+  delayMs?: number;
+  headers: KeyValuePair[];
+  requiredParams?: KeyValuePair[];
+  requiredQuery?: KeyValuePair[];
+  responseBody: string;
+  validationScript?: string;
 }
 
 export interface ProjectData {
@@ -137,6 +155,22 @@ export interface ProjectData {
   headers?: KeyValuePair[];
   preRequestScript?: string;
   postResponseScript?: string;
+  mockRoutes?: MockRouteConfig[];
+}
+
+export interface MockRouteConfig {
+  id: string;
+  enabled: boolean;
+  name: string;
+  method: HttpMethod | '*';
+  path: string;
+  status: number;
+  delayMs?: number;
+  headers: KeyValuePair[];
+  requiredParams?: KeyValuePair[];
+  requiredQuery?: KeyValuePair[];
+  responseBody: string;
+  validationScript?: string;
 }
 
 export interface HistoryEntry {

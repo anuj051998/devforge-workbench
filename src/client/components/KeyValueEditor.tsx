@@ -56,8 +56,9 @@ export function KeyValueEditor({
             <tr className="border-b border-zinc-800 bg-zinc-900/80 text-left text-zinc-400">
               <th className="w-8 px-2 py-1.5 text-center">On</th>
               <th className="px-2 py-1.5 font-medium">{keyPlaceholder}</th>
-              {showTypeToggle && <th className="w-20 px-2 py-1.5 font-medium">Type</th>}
+              {showTypeToggle && <th className="w-24 px-2 py-1.5 font-medium">Type</th>}
               <th className="px-2 py-1.5 font-medium">{valuePlaceholder}</th>
+              {showTypeToggle && <th className="w-36 px-2 py-1.5 font-medium">Content-Type</th>}
               {showDescription && <th className="px-2 py-1.5 font-medium">Description</th>}
               {showSecretToggle && <th className="w-16 px-2 py-1.5 text-center">Secret</th>}
               <th className="w-8 px-2 py-1.5" />
@@ -67,7 +68,12 @@ export function KeyValueEditor({
             {items.length === 0 ? (
               <tr>
                 <td
-                  colSpan={showDescription && showSecretToggle ? 6 : showDescription || showSecretToggle ? 5 : 4}
+                  colSpan={
+                    4 +
+                    (showTypeToggle ? 2 : 0) +
+                    (showDescription ? 1 : 0) +
+                    (showSecretToggle ? 1 : 0)
+                  }
                   className="px-3 py-4 text-center text-zinc-500"
                 >
                   No entries yet. Click &ldquo;Add Row&rdquo; below.
@@ -105,23 +111,39 @@ export function KeyValueEditor({
                       />
                     </td>
                     {showTypeToggle && (
-                      <td className="px-1.5 py-1">
+                      <td className="px-1.5 py-1 align-top">
                         <select
                           aria-label="Field type"
                           value={item.type ?? 'text'}
-                          onChange={(e) =>
+                          onChange={(e) => {
+                            const nextType = e.target.value as NonNullable<KeyValuePair['type']>;
                             updateRow(item.id, {
-                              type: e.target.value as 'text' | 'file',
-                            })
-                          }
+                              type: nextType,
+                              value:
+                                nextType === 'boolean' && item.value !== 'true' && item.value !== 'false'
+                                  ? 'true'
+                                  : item.value,
+                              contentType:
+                                nextType === 'json'
+                                  ? item.contentType || 'application/json'
+                                  : nextType === 'xml'
+                                    ? item.contentType || 'application/xml'
+                                    : item.contentType,
+                            });
+                          }}
                           className="w-full rounded border border-zinc-800 bg-zinc-900 px-1.5 py-1 text-[11px] text-zinc-200"
                         >
                           <option value="text">Text</option>
                           <option value="file">File</option>
+                          <option value="json">JSON</option>
+                          <option value="number">Number</option>
+                          <option value="boolean">Boolean</option>
+                          <option value="xml">XML</option>
+                          <option value="multiline">Multiline</option>
                         </select>
                       </td>
                     )}
-                    <td className="px-1.5 py-1">
+                    <td className="px-1.5 py-1 align-top">
                       {showTypeToggle && item.type === 'file' ? (
                         <label className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-200 hover:bg-zinc-800">
                           <Upload className="h-3 w-3 text-indigo-400" />
@@ -149,10 +171,42 @@ export function KeyValueEditor({
                             }}
                           />
                         </label>
+                      ) : showTypeToggle && item.type === 'boolean' ? (
+                        <select
+                          aria-label={valuePlaceholder}
+                          value={item.value === 'false' ? 'false' : 'true'}
+                          onChange={(e) => updateRow(item.id, { value: e.target.value })}
+                          className="w-full rounded border border-zinc-800 bg-zinc-900 px-1.5 py-1 font-mono text-zinc-100"
+                        >
+                          <option value="true">true</option>
+                          <option value="false">false</option>
+                        </select>
+                      ) : showTypeToggle &&
+                        (item.type === 'json' || item.type === 'xml' || item.type === 'multiline') ? (
+                        <textarea
+                          rows={2}
+                          aria-label={valuePlaceholder}
+                          value={item.value}
+                          placeholder={
+                            item.type === 'json'
+                              ? '{"key": "value"}'
+                              : item.type === 'xml'
+                                ? '<root><item>1</item></root>'
+                                : 'Multiline text...'
+                          }
+                          onChange={(e) => updateRow(item.id, { value: e.target.value })}
+                          className="w-full rounded border border-zinc-800/80 bg-zinc-950/60 px-1.5 py-1 font-mono text-[11px] text-zinc-100 placeholder:text-zinc-600 focus:border-indigo-500 focus:outline-none"
+                        />
                       ) : (
                         <div className="flex items-center gap-1">
                           <input
-                            type={isSecret && !isRevealed ? 'password' : 'text'}
+                            type={
+                              showTypeToggle && item.type === 'number'
+                                ? 'number'
+                                : isSecret && !isRevealed
+                                  ? 'password'
+                                  : 'text'
+                            }
                             name={`value-${item.id}`}
                             aria-label={valuePlaceholder}
                             value={item.value}
@@ -178,6 +232,17 @@ export function KeyValueEditor({
                         </div>
                       )}
                     </td>
+                    {showTypeToggle && (
+                      <td className="px-1.5 py-1 align-top">
+                        <input
+                          type="text"
+                          value={item.contentType ?? ''}
+                          placeholder={item.type === 'file' ? item.fileMime || 'auto' : 'auto'}
+                          onChange={(e) => updateRow(item.id, { contentType: e.target.value })}
+                          className="w-full rounded bg-transparent px-1.5 py-1 font-mono text-[11px] text-zinc-300 placeholder:text-zinc-600 focus:bg-zinc-800/80 focus:outline-none"
+                        />
+                      </td>
+                    )}
                     {showDescription && (
                       <td className="px-1.5 py-1">
                         <input

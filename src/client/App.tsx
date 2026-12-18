@@ -600,7 +600,6 @@ export function App() {
               ['monitors', 'Monitor', 'Scheduled Monitors', Activity],
               ['load-test', 'Load', 'HTTP Load Tester', Gauge],
               ['environments', 'Envs', 'Environments & Variables', Globe],
-              ['projects', 'Proj', 'Projects & Folders', FolderOpen],
             ] as const
           ).map(([key, shortLabel, title, Icon]) => {
             const active = page === key;
