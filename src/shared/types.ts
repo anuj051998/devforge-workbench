@@ -138,17 +138,27 @@ export interface AppSettings {
   theme: 'dark' | 'light';
   accent: 'indigo' | 'emerald' | 'amber' | 'rose';
   splitLayout: 'vertical' | 'horizontal';
+  compactSidebar?: boolean;
+  colorizeMethods?: boolean;
   editorFontSize: number;
   tabSize: number;
   wordWrap: boolean;
   showLineNumbers?: boolean;
+  autoClosePairs?: boolean;
   autoFormatJson?: boolean;
   defaultTimeoutMs: number;
   defaultVerifySsl?: boolean;
   defaultFollowRedirects?: boolean;
+  maxRedirects?: number;
+  defaultUserAgent?: string;
+  noCacheHeader?: boolean;
   historyLimit?: number;
   proxyUrl?: string;
   previewCapKb: number;
+  defaultConcurrency?: number;
+  defaultFlowDelayMs?: number;
+  flowStopOnError?: boolean;
+  mcpTimeoutMs?: number;
 }
 
 export interface GlobalConfig {

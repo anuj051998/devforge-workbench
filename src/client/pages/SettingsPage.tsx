@@ -1,5 +1,6 @@
 import {
   Activity,
+  Cpu,
   Database,
   Keyboard,
   Monitor,
@@ -12,22 +13,54 @@ import { useState } from 'react';
 import type { AppSettings, GlobalConfig } from '../../shared/types';
 import { useToast } from '../components/ToastProvider';
 
+type SettingsCategory =
+  | 'appearance'
+  | 'editor'
+  | 'network'
+  | 'runner'
+  | 'storage'
+  | 'shortcuts';
+
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
   accent: 'indigo',
   splitLayout: 'vertical',
+  compactSidebar: false,
+  colorizeMethods: true,
   editorFontSize: 12,
   tabSize: 2,
   wordWrap: true,
   showLineNumbers: true,
+  autoClosePairs: true,
   autoFormatJson: true,
   defaultTimeoutMs: 30000,
   defaultVerifySsl: true,
   defaultFollowRedirects: true,
+  maxRedirects: 10,
+  defaultUserAgent: 'LocalPost/0.1.0',
+  noCacheHeader: false,
   historyLimit: 100,
   proxyUrl: '',
   previewCapKb: 200,
+  defaultConcurrency: 10,
+  defaultFlowDelayMs: 0,
+  flowStopOnError: true,
+  mcpTimeoutMs: 15000,
 };
+
+const CATEGORIES: Array<{
+  id: SettingsCategory;
+  label: string;
+  desc: string;
+  Icon: typeof Monitor;
+}> = [
+  { id: 'appearance', label: 'Appearance', desc: 'Theme, accent & layout', Icon: Monitor },
+  { id: 'editor', label: 'Code Editor', desc: 'Fonts, tabs & formatting', Icon: Sliders },
+  { id: 'network', label: 'Network & Proxy', desc: 'SSL, redirects & headers', Icon: Network },
+  { id: 'runner', label: 'Runner, Flows & MCP', desc: 'Concurrency & timeouts', Icon: Cpu },
+  { id: 'storage', label: 'Storage & Health', desc: 'Workspace & diagnostics', Icon: Database },
+  { id: 'shortcuts', label: 'Shortcuts', desc: 'Keyboard bindings', Icon: Keyboard },
+];
 
 export function SettingsPage({
   config,
@@ -36,13 +69,14 @@ export function SettingsPage({
   config: GlobalConfig;
   onSaveConfig: (updated: GlobalConfig) => Promise<void>;
 }) {
+  const [category, setCategory] = useState<SettingsCategory>('appearance');
   const [settings, setSettings] = useState<AppSettings>({
     ...DEFAULT_SETTINGS,
     ...(config.settings ?? {}),
     theme: config.settings?.theme ?? config.theme ?? 'dark',
   });
   const [saving, setSaving] = useState(false);
-  const [healthStatus, setHealthStatus] = useState<string>('');
+  const [healthStatus, setHealthStatus] = useState('');
   const { notify } = useToast();
 
   const handleSave = async () => {
@@ -73,9 +107,7 @@ export function SettingsPage({
     try {
       const res = await fetch('/api/health');
       const data = (await res.json()) as { ok: boolean; version?: string };
-      setHealthStatus(
-        data.ok ? `Healthy (v${data.version ?? '0.1.0'})` : 'Unhealthy'
-      );
+      setHealthStatus(data.ok ? `Healthy (v${data.version ?? '0.1.0'})` : 'Unhealthy');
       notify('Backend server is healthy', 'success');
     } catch {
       setHealthStatus('Unreachable');
@@ -84,14 +116,48 @@ export function SettingsPage({
   };
 
   return (
-    <div className="flex flex-1 flex-col overflow-y-auto bg-zinc-950 p-6 text-xs">
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
-        <div className="flex items-center justify-between border-b border-zinc-800 pb-4">
+    <div className="flex h-full flex-1 overflow-hidden bg-zinc-950 text-xs">
+      {/* Settings Category Sidepanel */}
+      <aside className="flex w-64 shrink-0 flex-col border-r border-zinc-800 bg-zinc-950 p-3">
+        <div className="mb-3 px-2">
+          <h1 className="text-sm font-bold text-zinc-100">Settings</h1>
+          <p className="mt-0.5 text-[11px] text-zinc-500">LocalPost preferences</p>
+        </div>
+
+        <div className="flex flex-1 flex-col gap-1">
+          {CATEGORIES.map(({ id, label, desc, Icon }) => {
+            const active = category === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setCategory(id)}
+                className={`flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition ${
+                  active
+                    ? 'bg-indigo-500/15 text-indigo-300 ring-1 ring-indigo-500/40'
+                    : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
+                }`}
+              >
+                <Icon className="mt-0.5 h-4 w-4 shrink-0" />
+                <div className="min-w-0">
+                  <div className="font-semibold">{label}</div>
+                  <div className="truncate text-[10px] text-zinc-500">{desc}</div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </aside>
+
+      {/* Main Category Content */}
+      <div className="flex flex-1 flex-col overflow-hidden">
+        <div className="flex items-center justify-between border-b border-zinc-800 px-6 py-3">
           <div>
-            <h1 className="text-lg font-bold text-zinc-100">App Settings</h1>
-            <p className="mt-0.5 text-zinc-500">
-              Stored locally in{' '}
-              <code className="text-zinc-400">~/.local-api-client/config.json</code>
+            <h2 className="text-base font-bold text-zinc-100">
+              {CATEGORIES.find((c) => c.id === category)?.label}
+            </h2>
+            <p className="text-[11px] text-zinc-500">
+              {CATEGORIES.find((c) => c.id === category)?.desc}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -101,7 +167,7 @@ export function SettingsPage({
               className="inline-flex items-center gap-1.5 rounded border border-zinc-700 px-3 py-1.5 text-zinc-300 hover:bg-zinc-800"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              Reset
+              Reset All
             </button>
             <button
               type="button"
@@ -115,309 +181,406 @@ export function SettingsPage({
           </div>
         </div>
 
-        {/* Appearance & Layout */}
-        <section className="rounded-lg border border-zinc-800 bg-zinc-900/30 p-4">
-          <div className="mb-3 flex items-center gap-2 font-semibold text-zinc-200">
-            <Monitor className="h-4 w-4 text-indigo-400" />
-            <span>Appearance & Layout</span>
-          </div>
-          <div className="grid grid-cols-3 gap-4">
-            <label className="flex flex-col gap-1.5">
-              <span className="text-zinc-400">Theme</span>
-              <select
-                value={settings.theme}
-                onChange={(e) =>
-                  setSettings({
-                    ...settings,
-                    theme: e.target.value as 'dark' | 'light',
-                  })
-                }
-                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 text-zinc-100 focus:border-indigo-500 focus:outline-none"
-              >
-                <option value="dark">Dark Mode</option>
-                <option value="light">Light Mode</option>
-              </select>
-            </label>
+        <div className="flex-1 overflow-y-auto p-6">
+          <div className="mx-auto flex max-w-2xl flex-col gap-5">
+            {category === 'appearance' && (
+              <div className="flex flex-col gap-4 rounded-lg border border-zinc-800 bg-zinc-900/30 p-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-zinc-400">Theme Mode</span>
+                    <select
+                      value={settings.theme}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          theme: e.target.value as 'dark' | 'light',
+                        })
+                      }
+                      className="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 text-zinc-100 focus:border-indigo-500 focus:outline-none"
+                    >
+                      <option value="dark">Dark Mode</option>
+                      <option value="light">Light Mode</option>
+                    </select>
+                  </label>
 
-            <label className="flex flex-col gap-1.5">
-              <span className="text-zinc-400">Accent Color</span>
-              <select
-                value={settings.accent}
-                onChange={(e) =>
-                  setSettings({
-                    ...settings,
-                    accent: e.target.value as AppSettings['accent'],
-                  })
-                }
-                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 text-zinc-100 focus:border-indigo-500 focus:outline-none"
-              >
-                <option value="indigo">Indigo</option>
-                <option value="emerald">Emerald</option>
-                <option value="amber">Amber</option>
-                <option value="rose">Rose</option>
-              </select>
-            </label>
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-zinc-400">Accent Color</span>
+                    <select
+                      value={settings.accent}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          accent: e.target.value as AppSettings['accent'],
+                        })
+                      }
+                      className="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 text-zinc-100 focus:border-indigo-500 focus:outline-none"
+                    >
+                      <option value="indigo">Indigo</option>
+                      <option value="emerald">Emerald</option>
+                      <option value="amber">Amber</option>
+                      <option value="rose">Rose</option>
+                    </select>
+                  </label>
 
-            <label className="flex flex-col gap-1.5">
-              <span className="text-zinc-400">Request / Response Split</span>
-              <select
-                value={settings.splitLayout}
-                onChange={(e) =>
-                  setSettings({
-                    ...settings,
-                    splitLayout: e.target.value as 'vertical' | 'horizontal',
-                  })
-                }
-                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 text-zinc-100 focus:border-indigo-500 focus:outline-none"
-              >
-                <option value="vertical">Top / Bottom (Vertical)</option>
-                <option value="horizontal">Left / Right (Side-by-Side)</option>
-              </select>
-            </label>
-          </div>
-        </section>
+                  <label className="col-span-2 flex flex-col gap-1.5">
+                    <span className="text-zinc-400">Request / Response Split Layout</span>
+                    <select
+                      value={settings.splitLayout}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          splitLayout: e.target.value as 'vertical' | 'horizontal',
+                        })
+                      }
+                      className="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 text-zinc-100 focus:border-indigo-500 focus:outline-none"
+                    >
+                      <option value="vertical">Top / Bottom (Vertical)</option>
+                      <option value="horizontal">Left / Right (Side-by-Side)</option>
+                    </select>
+                  </label>
+                </div>
 
-        {/* Editor & Performance */}
-        <section className="rounded-lg border border-zinc-800 bg-zinc-900/30 p-4">
-          <div className="mb-3 flex items-center gap-2 font-semibold text-zinc-200">
-            <Sliders className="h-4 w-4 text-emerald-400" />
-            <span>Editor & Performance</span>
-          </div>
-          <div className="grid grid-cols-3 gap-4">
-            <label className="flex flex-col gap-1.5">
-              <span className="text-zinc-400">Font Size (px)</span>
-              <input
-                type="number"
-                min={10}
-                max={20}
-                value={settings.editorFontSize}
-                onChange={(e) =>
-                  setSettings({
-                    ...settings,
-                    editorFontSize: Number(e.target.value) || 12,
-                  })
-                }
-                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
-              />
-            </label>
+                <div className="flex flex-col gap-2.5 border-t border-zinc-800 pt-3">
+                  <ToggleRow
+                    label="Compact sidebar spacing"
+                    checked={Boolean(settings.compactSidebar)}
+                    onChange={(compactSidebar) => setSettings({ ...settings, compactSidebar })}
+                  />
+                  <ToggleRow
+                    label="Color-code HTTP method badges (GET, POST, DELETE...)"
+                    checked={settings.colorizeMethods !== false}
+                    onChange={(colorizeMethods) => setSettings({ ...settings, colorizeMethods })}
+                  />
+                </div>
+              </div>
+            )}
 
-            <label className="flex flex-col gap-1.5">
-              <span className="text-zinc-400">Tab Size (spaces)</span>
-              <select
-                value={settings.tabSize}
-                onChange={(e) =>
-                  setSettings({ ...settings, tabSize: Number(e.target.value) || 2 })
-                }
-                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
-              >
-                <option value={2}>2 spaces</option>
-                <option value={4}>4 spaces</option>
-              </select>
-            </label>
+            {category === 'editor' && (
+              <div className="flex flex-col gap-4 rounded-lg border border-zinc-800 bg-zinc-900/30 p-4">
+                <div className="grid grid-cols-3 gap-4">
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-zinc-400">Font Size (px)</span>
+                    <input
+                      type="number"
+                      min={10}
+                      max={20}
+                      value={settings.editorFontSize}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          editorFontSize: Number(e.target.value) || 12,
+                        })
+                      }
+                      className="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100"
+                    />
+                  </label>
 
-            <label className="flex flex-col gap-1.5">
-              <span className="text-zinc-400">Response Preview Cap (KB)</span>
-              <input
-                type="number"
-                min={50}
-                max={2048}
-                value={settings.previewCapKb}
-                onChange={(e) =>
-                  setSettings({
-                    ...settings,
-                    previewCapKb: Number(e.target.value) || 200,
-                  })
-                }
-                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
-              />
-            </label>
-          </div>
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-zinc-400">Tab Size</span>
+                    <select
+                      value={settings.tabSize}
+                      onChange={(e) =>
+                        setSettings({ ...settings, tabSize: Number(e.target.value) || 2 })
+                      }
+                      className="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100"
+                    >
+                      <option value={2}>2 spaces</option>
+                      <option value={4}>4 spaces</option>
+                    </select>
+                  </label>
 
-          <div className="mt-4 flex flex-wrap gap-6">
-            <label className="inline-flex items-center gap-2 text-zinc-300">
-              <input
-                type="checkbox"
-                checked={settings.wordWrap}
-                onChange={(e) =>
-                  setSettings({ ...settings, wordWrap: e.target.checked })
-                }
-                className="accent-indigo-500"
-              />
-              Word-wrap long lines
-            </label>
-            <label className="inline-flex items-center gap-2 text-zinc-300">
-              <input
-                type="checkbox"
-                checked={settings.showLineNumbers !== false}
-                onChange={(e) =>
-                  setSettings({ ...settings, showLineNumbers: e.target.checked })
-                }
-                className="accent-indigo-500"
-              />
-              Show line numbers in editor
-            </label>
-            <label className="inline-flex items-center gap-2 text-zinc-300">
-              <input
-                type="checkbox"
-                checked={settings.autoFormatJson !== false}
-                onChange={(e) =>
-                  setSettings({ ...settings, autoFormatJson: e.target.checked })
-                }
-                className="accent-indigo-500"
-              />
-              Auto-format JSON responses
-            </label>
-          </div>
-        </section>
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-zinc-400">Response Cap (KB)</span>
+                    <input
+                      type="number"
+                      min={50}
+                      max={2048}
+                      value={settings.previewCapKb}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          previewCapKb: Number(e.target.value) || 200,
+                        })
+                      }
+                      className="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100"
+                    />
+                  </label>
+                </div>
 
-        {/* Network & Request Defaults */}
-        <section className="rounded-lg border border-zinc-800 bg-zinc-900/30 p-4">
-          <div className="mb-3 flex items-center gap-2 font-semibold text-zinc-200">
-            <Network className="h-4 w-4 text-sky-400" />
-            <span>Network & Request Defaults</span>
-          </div>
-          <div className="grid grid-cols-3 gap-4">
-            <label className="flex flex-col gap-1.5">
-              <span className="text-zinc-400">Default Timeout (ms)</span>
-              <input
-                type="number"
-                min={1000}
-                max={120000}
-                value={settings.defaultTimeoutMs}
-                onChange={(e) =>
-                  setSettings({
-                    ...settings,
-                    defaultTimeoutMs: Number(e.target.value) || 30000,
-                  })
-                }
-                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
-              />
-            </label>
+                <div className="flex flex-col gap-2.5 border-t border-zinc-800 pt-3">
+                  <ToggleRow
+                    label="Show line numbers in code editor"
+                    checked={settings.showLineNumbers !== false}
+                    onChange={(showLineNumbers) => setSettings({ ...settings, showLineNumbers })}
+                  />
+                  <ToggleRow
+                    label="Word-wrap long lines in response viewer"
+                    checked={settings.wordWrap}
+                    onChange={(wordWrap) => setSettings({ ...settings, wordWrap })}
+                  />
+                  <ToggleRow
+                    label="Auto-close brackets & quotes while typing"
+                    checked={settings.autoClosePairs !== false}
+                    onChange={(autoClosePairs) => setSettings({ ...settings, autoClosePairs })}
+                  />
+                  <ToggleRow
+                    label="Auto-format JSON responses in Pretty tab"
+                    checked={settings.autoFormatJson !== false}
+                    onChange={(autoFormatJson) => setSettings({ ...settings, autoFormatJson })}
+                  />
+                </div>
+              </div>
+            )}
 
-            <label className="flex flex-col gap-1.5">
-              <span className="text-zinc-400">Max History Entries</span>
-              <input
-                type="number"
-                min={10}
-                max={500}
-                value={settings.historyLimit ?? 100}
-                onChange={(e) =>
-                  setSettings({
-                    ...settings,
-                    historyLimit: Number(e.target.value) || 100,
-                  })
-                }
-                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
-              />
-            </label>
+            {category === 'network' && (
+              <div className="flex flex-col gap-4 rounded-lg border border-zinc-800 bg-zinc-900/30 p-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-zinc-400">Default Timeout (ms)</span>
+                    <input
+                      type="number"
+                      min={1000}
+                      max={120000}
+                      value={settings.defaultTimeoutMs}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          defaultTimeoutMs: Number(e.target.value) || 30000,
+                        })
+                      }
+                      className="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100"
+                    />
+                  </label>
 
-            <label className="flex flex-col gap-1.5">
-              <span className="text-zinc-400">HTTP Proxy URL (optional)</span>
-              <input
-                type="text"
-                value={settings.proxyUrl ?? ''}
-                onChange={(e) =>
-                  setSettings({ ...settings, proxyUrl: e.target.value })
-                }
-                placeholder="http://127.0.0.1:8888"
-                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
-              />
-            </label>
-          </div>
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-zinc-400">Max Redirects</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={30}
+                      value={settings.maxRedirects ?? 10}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          maxRedirects: Number(e.target.value) || 10,
+                        })
+                      }
+                      className="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100"
+                    />
+                  </label>
 
-          <div className="mt-4 flex flex-wrap gap-6">
-            <label className="inline-flex items-center gap-2 text-zinc-300">
-              <input
-                type="checkbox"
-                checked={settings.defaultVerifySsl !== false}
-                onChange={(e) =>
-                  setSettings({ ...settings, defaultVerifySsl: e.target.checked })
-                }
-                className="accent-indigo-500"
-              />
-              Verify SSL certificates by default
-            </label>
-            <label className="inline-flex items-center gap-2 text-zinc-300">
-              <input
-                type="checkbox"
-                checked={settings.defaultFollowRedirects !== false}
-                onChange={(e) =>
-                  setSettings({
-                    ...settings,
-                    defaultFollowRedirects: e.target.checked,
-                  })
-                }
-                className="accent-indigo-500"
-              />
-              Follow HTTP redirects by default
-            </label>
-          </div>
-        </section>
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-zinc-400">Default User-Agent</span>
+                    <input
+                      type="text"
+                      value={settings.defaultUserAgent ?? ''}
+                      onChange={(e) =>
+                        setSettings({ ...settings, defaultUserAgent: e.target.value })
+                      }
+                      placeholder="LocalPost/0.1.0"
+                      className="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100"
+                    />
+                  </label>
 
-        {/* Storage & Diagnostics */}
-        <section className="rounded-lg border border-zinc-800 bg-zinc-900/30 p-4">
-          <div className="mb-3 flex items-center gap-2 font-semibold text-zinc-200">
-            <Database className="h-4 w-4 text-violet-400" />
-            <span>Storage & Diagnostics</span>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-col gap-1 text-zinc-400">
-              <span>
-                Active Workspace:{' '}
-                <code className="text-zinc-200">
-                  {config.activeFolderPath ?? 'Default'}
-                </code>
-              </span>
-              <span>
-                Remembered Projects:{' '}
-                <strong className="text-zinc-200">
-                  {config.recentFolders.length}
-                </strong>{' '}
-                · Global Variables:{' '}
-                <strong className="text-zinc-200">
-                  {config.globalVariables.length}
-                </strong>
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              {healthStatus && (
-                <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-mono text-[11px] text-emerald-400">
-                  {healthStatus}
-                </span>
-              )}
-              <button
-                type="button"
-                onClick={checkHealth}
-                className="inline-flex items-center gap-1.5 rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-zinc-200 hover:bg-zinc-800"
-              >
-                <Activity className="h-3.5 w-3.5 text-emerald-400" />
-                Check Server Health
-              </button>
-            </div>
-          </div>
-        </section>
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-zinc-400">HTTP Proxy URL (optional)</span>
+                    <input
+                      type="text"
+                      value={settings.proxyUrl ?? ''}
+                      onChange={(e) => setSettings({ ...settings, proxyUrl: e.target.value })}
+                      placeholder="http://127.0.0.1:8888"
+                      className="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100"
+                    />
+                  </label>
+                </div>
 
-        {/* Keyboard Shortcuts */}
-        <section className="rounded-lg border border-zinc-800 bg-zinc-900/30 p-4">
-          <div className="mb-3 flex items-center gap-2 font-semibold text-zinc-200">
-            <Keyboard className="h-4 w-4 text-amber-400" />
-            <span>Keyboard Shortcuts</span>
+                <div className="flex flex-col gap-2.5 border-t border-zinc-800 pt-3">
+                  <ToggleRow
+                    label="Verify SSL certificates by default"
+                    checked={settings.defaultVerifySsl !== false}
+                    onChange={(defaultVerifySsl) => setSettings({ ...settings, defaultVerifySsl })}
+                  />
+                  <ToggleRow
+                    label="Follow HTTP redirects by default"
+                    checked={settings.defaultFollowRedirects !== false}
+                    onChange={(defaultFollowRedirects) =>
+                      setSettings({ ...settings, defaultFollowRedirects })
+                    }
+                  />
+                  <ToggleRow
+                    label="Send Cache-Control: no-cache header by default"
+                    checked={Boolean(settings.noCacheHeader)}
+                    onChange={(noCacheHeader) => setSettings({ ...settings, noCacheHeader })}
+                  />
+                </div>
+              </div>
+            )}
+
+            {category === 'runner' && (
+              <div className="flex flex-col gap-4 rounded-lg border border-zinc-800 bg-zinc-900/30 p-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-zinc-400">Default Load Test Concurrency</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={settings.defaultConcurrency ?? 10}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          defaultConcurrency: Number(e.target.value) || 10,
+                        })
+                      }
+                      className="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100"
+                    />
+                  </label>
+
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-zinc-400">Default Flow Step Delay (ms)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={10000}
+                      value={settings.defaultFlowDelayMs ?? 0}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          defaultFlowDelayMs: Number(e.target.value) || 0,
+                        })
+                      }
+                      className="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100"
+                    />
+                  </label>
+
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-zinc-400">MCP Connection Timeout (ms)</span>
+                    <input
+                      type="number"
+                      min={1000}
+                      max={60000}
+                      value={settings.mcpTimeoutMs ?? 15000}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          mcpTimeoutMs: Number(e.target.value) || 15000,
+                        })
+                      }
+                      className="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100"
+                    />
+                  </label>
+
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-zinc-400">Max History Entries</span>
+                    <input
+                      type="number"
+                      min={10}
+                      max={500}
+                      value={settings.historyLimit ?? 100}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          historyLimit: Number(e.target.value) || 100,
+                        })
+                      }
+                      className="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100"
+                    />
+                  </label>
+                </div>
+
+                <div className="flex flex-col gap-2.5 border-t border-zinc-800 pt-3">
+                  <ToggleRow
+                    label="Stop API Flow execution on first step error by default"
+                    checked={settings.flowStopOnError !== false}
+                    onChange={(flowStopOnError) => setSettings({ ...settings, flowStopOnError })}
+                  />
+                </div>
+              </div>
+            )}
+
+            {category === 'storage' && (
+              <div className="flex flex-col gap-4 rounded-lg border border-zinc-800 bg-zinc-900/30 p-4">
+                <div className="flex flex-col gap-2 text-zinc-300">
+                  <div>
+                    <span className="text-zinc-500">Global Config:</span>{' '}
+                    <code className="text-zinc-200">~/.local-api-client/config.json</code>
+                  </div>
+                  <div>
+                    <span className="text-zinc-500">Active Workspace:</span>{' '}
+                    <code className="text-zinc-200">
+                      {config.activeFolderPath ?? 'Default Workspace'}
+                    </code>
+                  </div>
+                  <div>
+                    <span className="text-zinc-500">Remembered Projects:</span>{' '}
+                    <strong>{config.recentFolders.length}</strong> ·{' '}
+                    <span className="text-zinc-500">Global Variables:</span>{' '}
+                    <strong>{config.globalVariables.length}</strong>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between border-t border-zinc-800 pt-3">
+                  <span className="text-zinc-400">
+                    {healthStatus ? (
+                      <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 font-mono text-emerald-400">
+                        {healthStatus}
+                      </span>
+                    ) : (
+                      'Verify local Node.js backend status'
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={checkHealth}
+                    className="inline-flex items-center gap-1.5 rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-zinc-200 hover:bg-zinc-800"
+                  >
+                    <Activity className="h-3.5 w-3.5 text-emerald-400" />
+                    Check Server Health
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {category === 'shortcuts' && (
+              <div className="flex flex-col gap-2 rounded-lg border border-zinc-800 bg-zinc-900/30 p-4">
+                <ShortcutRow keys="Ctrl + Enter" desc="Send active HTTP request" />
+                <ShortcutRow keys="Ctrl + S" desc="Save active request to collection" />
+                <ShortcutRow keys="Ctrl + K" desc="Open Quick Switcher command palette" />
+                <ShortcutRow keys="Tab" desc="Indent inside Code Editor" />
+              </div>
+            )}
           </div>
-          <div className="grid grid-cols-2 gap-2 text-zinc-300">
-            <ShortcutRow keys="Ctrl + Enter" desc="Send active HTTP request" />
-            <ShortcutRow keys="Ctrl + S" desc="Save active request to collection" />
-            <ShortcutRow keys="Ctrl + K" desc="Open Quick Switcher palette" />
-            <ShortcutRow keys="Tab" desc="Indent 2/4 spaces in code editor" />
-          </div>
-        </section>
+        </div>
       </div>
     </div>
   );
 }
 
+function ToggleRow({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <label className="inline-flex cursor-pointer items-center gap-2.5 text-zinc-300">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="h-3.5 w-3.5 accent-indigo-500"
+      />
+      <span>{label}</span>
+    </label>
+  );
+}
+
 function ShortcutRow({ keys, desc }: { keys: string; desc: string }) {
   return (
-    <div className="flex items-center justify-between rounded border border-zinc-800/80 bg-zinc-950/60 px-3 py-2">
+    <div className="flex items-center justify-between rounded border border-zinc-800/80 bg-zinc-950/60 px-3 py-2.5">
       <span className="text-zinc-400">{desc}</span>
       <kbd className="rounded bg-zinc-800 px-2 py-0.5 font-mono text-[11px] text-zinc-200">
         {keys}
