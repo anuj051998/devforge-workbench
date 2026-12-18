@@ -1149,6 +1149,179 @@ export function App() {
                 },
               });
             }}
+            onBulkDelete={({ collectionIds, requests }) => {
+              const total = collectionIds.length + requests.length;
+              if (total === 0) return;
+              setConfirmState({
+                title: 'Bulk Delete',
+                message: `Delete ${collectionIds.length} collection(s) and ${requests.length} request(s)?`,
+                onConfirm: async () => {
+                  const colSet = new Set(collectionIds);
+                  for (const cid of collectionIds) {
+                    await api.deleteCollection(project.folderPath, cid);
+                  }
+                  let nextCollections = project.collections.filter(
+                    (c) => !colSet.has(c.id)
+                  );
+                  const reqsByCol = new Map<string, string[]>();
+                  for (const { requestId, collectionId } of requests) {
+                    if (colSet.has(collectionId)) continue;
+                    const arr = reqsByCol.get(collectionId) ?? [];
+                    arr.push(requestId);
+                    reqsByCol.set(collectionId, arr);
+                  }
+                  for (const [cid, reqIds] of reqsByCol.entries()) {
+                    const col = nextCollections.find((c) => c.id === cid);
+                    if (!col) continue;
+                    let updated = col;
+                    for (const rid of reqIds) {
+                      updated = removeRequestFromCollection(updated, rid);
+                    }
+                    await api.saveCollection(project.folderPath, updated);
+                    nextCollections = nextCollections.map((c) =>
+                      c.id === cid ? updated : c
+                    );
+                  }
+                  const reqSet = new Set(requests.map((r) => r.requestId));
+                  setProject({ ...project, collections: nextCollections });
+                  setTabs((prev) =>
+                    prev.filter((t) => {
+                      if (t.tabType === 'collection' && colSet.has(t.collection.id)) {
+                        return false;
+                      }
+                      if (t.tabType === 'folder' && colSet.has(t.collectionId)) {
+                        return false;
+                      }
+                      if (
+                        t.tabType === 'request' &&
+                        (reqSet.has(t.request.id) ||
+                          (t.collectionId && colSet.has(t.collectionId)))
+                      ) {
+                        return false;
+                      }
+                      return true;
+                    })
+                  );
+                  notify(`Deleted ${total} item(s)`, 'info');
+                },
+              });
+            }}
+            onBulkDuplicate={async ({ collectionIds, requests }) => {
+              let nextCollections = [...project.collections];
+              const colSet = new Set(collectionIds);
+
+              for (const cid of collectionIds) {
+                const orig = nextCollections.find((c) => c.id === cid);
+                if (!orig) continue;
+                const cloned: Collection = {
+                  ...structuredClone(orig),
+                  id: crypto.randomUUID(),
+                  name: `${orig.name} (Copy)`,
+                };
+                await api.saveCollection(project.folderPath, cloned);
+                nextCollections.push(cloned);
+              }
+
+              const reqsByCol = new Map<string, string[]>();
+              for (const { requestId, collectionId } of requests) {
+                if (colSet.has(collectionId)) continue;
+                const arr = reqsByCol.get(collectionId) ?? [];
+                arr.push(requestId);
+                reqsByCol.set(collectionId, arr);
+              }
+              for (const [cid, reqIds] of reqsByCol.entries()) {
+                const col = nextCollections.find((c) => c.id === cid);
+                if (!col) continue;
+                const copies: HttpRequestItem[] = [];
+                for (const rid of reqIds) {
+                  const orig = findRequestInCollection(col, rid);
+                  if (orig) {
+                    copies.push({
+                      ...structuredClone(orig),
+                      id: crypto.randomUUID(),
+                      name: `${orig.name} (Copy)`,
+                    });
+                  }
+                }
+                if (copies.length > 0) {
+                  const updated = { ...col, requests: [...col.requests, ...copies] };
+                  await api.saveCollection(project.folderPath, updated);
+                  nextCollections = nextCollections.map((c) =>
+                    c.id === cid ? updated : c
+                  );
+                }
+              }
+              setProject({ ...project, collections: nextCollections });
+              notify(
+                `Copied ${collectionIds.length} collection(s) and ${requests.length} request(s)`,
+                'success'
+              );
+            }}
+            onBulkMoveRequests={async (requests, toCollectionId, toFolderId) => {
+              let nextCollections = [...project.collections];
+              const movedItems: HttpRequestItem[] = [];
+
+              const bySource = new Map<string, string[]>();
+              for (const { requestId, collectionId } of requests) {
+                const arr = bySource.get(collectionId) ?? [];
+                arr.push(requestId);
+                bySource.set(collectionId, arr);
+              }
+
+              for (const [cid, reqIds] of bySource.entries()) {
+                const col = nextCollections.find((c) => c.id === cid);
+                if (!col) continue;
+                let updated = col;
+                for (const rid of reqIds) {
+                  const found = findRequestInCollection(updated, rid);
+                  if (found) {
+                    movedItems.push(found);
+                    updated = removeRequestFromCollection(updated, rid);
+                  }
+                }
+                await api.saveCollection(project.folderPath, updated);
+                nextCollections = nextCollections.map((c) =>
+                  c.id === cid ? updated : c
+                );
+              }
+
+              let destCol = nextCollections.find((c) => c.id === toCollectionId);
+              if (destCol && movedItems.length > 0) {
+                for (const item of movedItems) {
+                  destCol = addRequestToCollection(destCol, item, toFolderId);
+                }
+                await api.saveCollection(project.folderPath, destCol);
+                nextCollections = nextCollections.map((c) =>
+                  c.id === toCollectionId ? destCol! : c
+                );
+                const movedIds = new Set(movedItems.map((m) => m.id));
+                setTabs((prev) =>
+                  prev.map((t) =>
+                    t.tabType === 'request' && movedIds.has(t.request.id)
+                      ? { ...t, collectionId: toCollectionId }
+                      : t
+                  )
+                );
+              }
+
+              setProject({ ...project, collections: nextCollections });
+              notify(`Moved ${movedItems.length} request(s)`, 'success');
+            }}
+            onBulkExportCollections={async (collectionIds) => {
+              for (const cid of collectionIds) {
+                const col = await api.exportCollection(project.folderPath, cid);
+                const blob = new Blob([JSON.stringify(col, null, 2)], {
+                  type: 'application/json',
+                });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `${col.name.toLowerCase().replace(/[^a-z0-9-_]+/g, '-')}.collection.json`;
+                a.click();
+                URL.revokeObjectURL(url);
+              }
+              notify(`Exported ${collectionIds.length} collection(s)`, 'success');
+            }}
           />
 
           <main className="flex min-w-0 flex-1 flex-col overflow-hidden">

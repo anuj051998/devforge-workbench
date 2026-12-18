@@ -1,4 +1,5 @@
 import {
+  CheckSquare,
   ChevronDown,
   ChevronRight,
   Clock,
@@ -6,6 +7,7 @@ import {
   Download,
   Edit3,
   Folder,
+  FolderInput,
   FolderOpen,
   FolderPlus,
   Globe,
@@ -14,6 +16,7 @@ import {
   Search,
   SlidersHorizontal,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useState } from 'react';
 import type {
@@ -74,6 +77,20 @@ interface SidebarProps {
   onSelectRequest: (req: HttpRequestItem, collectionId: string) => void;
   onSelectHistory: (entry: HistoryEntry) => void;
   onClearHistory: () => void;
+  onBulkDelete: (selection: {
+    collectionIds: string[];
+    requests: Array<{ requestId: string; collectionId: string }>;
+  }) => void;
+  onBulkDuplicate: (selection: {
+    collectionIds: string[];
+    requests: Array<{ requestId: string; collectionId: string }>;
+  }) => void;
+  onBulkMoveRequests: (
+    requests: Array<{ requestId: string; collectionId: string }>,
+    toCollectionId: string,
+    toFolderId?: string
+  ) => void;
+  onBulkExportCollections: (collectionIds: string[]) => void;
 }
 
 export function Sidebar({
@@ -103,11 +120,65 @@ export function Sidebar({
   onSelectRequest,
   onSelectHistory,
   onClearHistory,
+  onBulkDelete,
+  onBulkDuplicate,
+  onBulkMoveRequests,
+  onBulkExportCollections,
 }: SidebarProps) {
   const [tab, setTab] = useState<'collections' | 'history'>('collections');
   const [filter, setFilter] = useState('');
   const [historyFilter, setHistoryFilter] = useState('');
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedCollections, setSelectedCollections] = useState<Set<string>>(new Set());
+  const [selectedRequests, setSelectedRequests] = useState<Map<string, string>>(new Map());
+  const [showMovePicker, setShowMovePicker] = useState(false);
+  const [moveTargetColId, setMoveTargetColId] = useState('');
+  const [moveTargetFolderId, setMoveTargetFolderId] = useState('');
+
+  const showCheckboxes =
+    selectionMode || selectedCollections.size > 0 || selectedRequests.size > 0;
+
+  const toggleSelectCollection = (colId: string) => {
+    setSelectedCollections((prev) => {
+      const next = new Set(prev);
+      if (next.has(colId)) next.delete(colId);
+      else next.add(colId);
+      return next;
+    });
+  };
+
+  const toggleSelectRequest = (reqId: string, colId: string) => {
+    setSelectedRequests((prev) => {
+      const next = new Map(prev);
+      if (next.has(reqId)) next.delete(reqId);
+      else next.set(reqId, colId);
+      return next;
+    });
+  };
+
+  const clearSelection = () => {
+    setSelectedCollections(new Set());
+    setSelectedRequests(new Map());
+    setShowMovePicker(false);
+    setSelectionMode(false);
+  };
+
+  const selectAllVisible = () => {
+    const nextCols = new Set<string>();
+    const nextReqs = new Map<string, string>();
+    const collectFolderReqs = (f: CollectionFolder, colId: string) => {
+      for (const r of f.requests) nextReqs.set(r.id, colId);
+      for (const sub of f.folders) collectFolderReqs(sub, colId);
+    };
+    for (const c of project.collections) {
+      nextCols.add(c.id);
+      for (const r of c.requests) nextReqs.set(r.id, c.id);
+      for (const f of c.folders) collectFolderReqs(f, c.id);
+    }
+    setSelectedCollections(nextCols);
+    setSelectedRequests(nextReqs);
+  };
 
   const toggle = (id: string) =>
     setExpanded((prev) => ({ ...prev, [id]: !(prev[id] ?? true) }));
@@ -215,15 +286,32 @@ export function Sidebar({
                 Import
               </button>
             </div>
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-2 top-2 h-3.5 w-3.5 text-zinc-500" />
-              <input
-                type="text"
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                placeholder="Filter requests..."
-                className="w-full rounded border border-zinc-800 bg-zinc-900/60 py-1.5 pl-7 pr-2 text-xs text-zinc-200 placeholder:text-zinc-600 focus:border-indigo-500 focus:outline-none"
-              />
+            <div className="flex items-center gap-1.5">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-2 top-2 h-3.5 w-3.5 text-zinc-500" />
+                <input
+                  type="text"
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                  placeholder="Filter requests..."
+                  className="w-full rounded border border-zinc-800 bg-zinc-900/60 py-1.5 pl-7 pr-2 text-xs text-zinc-200 placeholder:text-zinc-600 focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (showCheckboxes) clearSelection();
+                  else setSelectionMode(true);
+                }}
+                title="Toggle Multi-Select (or Ctrl+Click items)"
+                className={`rounded border p-1.5 transition ${
+                  showCheckboxes
+                    ? 'border-indigo-500/60 bg-indigo-500/20 text-indigo-300'
+                    : 'border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
+                }`}
+              >
+                <CheckSquare className="h-3.5 w-3.5" />
+              </button>
             </div>
           </div>
 
@@ -258,10 +346,160 @@ export function Sidebar({
                   onDuplicateRequest={onDuplicateRequest}
                   onDeleteRequest={onDeleteRequest}
                   onSelectRequest={onSelectRequest}
+                  showCheckboxes={showCheckboxes}
+                  selectedCollections={selectedCollections}
+                  selectedRequests={selectedRequests}
+                  onToggleSelectCollection={toggleSelectCollection}
+                  onToggleSelectRequest={toggleSelectRequest}
                 />
               ))
             )}
           </div>
+
+          {showCheckboxes && (
+            <div className="flex flex-col gap-2 border-t border-zinc-800 bg-zinc-900/90 p-2 text-[11px]">
+              <div className="flex items-center justify-between text-zinc-300">
+                <span className="font-medium">
+                  {selectedCollections.size} col · {selectedRequests.size} req selected
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={selectAllVisible}
+                    className="rounded px-1.5 py-0.5 text-indigo-300 hover:bg-zinc-800"
+                  >
+                    All
+                  </button>
+                  <button
+                    type="button"
+                    onClick={clearSelection}
+                    className="rounded p-0.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+                    title="Clear selection"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {(selectedCollections.size > 0 || selectedRequests.size > 0) && (
+                <div className="flex flex-wrap gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onBulkDuplicate({
+                        collectionIds: Array.from(selectedCollections),
+                        requests: Array.from(selectedRequests.entries()).map(
+                          ([requestId, collectionId]) => ({ requestId, collectionId })
+                        ),
+                      });
+                      clearSelection();
+                    }}
+                    className="inline-flex flex-1 items-center justify-center gap-1 rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-zinc-200 hover:bg-zinc-800"
+                    title="Duplicate selected items"
+                  >
+                    <Copy className="h-3 w-3" /> Copy
+                  </button>
+
+                  {selectedRequests.size > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoveTargetColId(project.collections[0]?.id ?? '');
+                        setMoveTargetFolderId('');
+                        setShowMovePicker((v) => !v);
+                      }}
+                      className="inline-flex flex-1 items-center justify-center gap-1 rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-sky-300 hover:bg-zinc-800"
+                      title="Move selected requests"
+                    >
+                      <FolderInput className="h-3 w-3" /> Move
+                    </button>
+                  )}
+
+                  {selectedCollections.size > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onBulkExportCollections(Array.from(selectedCollections));
+                        clearSelection();
+                      }}
+                      className="inline-flex flex-1 items-center justify-center gap-1 rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-emerald-300 hover:bg-zinc-800"
+                      title="Export selected collections"
+                    >
+                      <Download className="h-3 w-3" /> Export
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onBulkDelete({
+                        collectionIds: Array.from(selectedCollections),
+                        requests: Array.from(selectedRequests.entries()).map(
+                          ([requestId, collectionId]) => ({ requestId, collectionId })
+                        ),
+                      });
+                      clearSelection();
+                    }}
+                    className="inline-flex flex-1 items-center justify-center gap-1 rounded border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-rose-300 hover:bg-rose-500/20"
+                    title="Delete selected items"
+                  >
+                    <Trash2 className="h-3 w-3" /> Delete
+                  </button>
+                </div>
+              )}
+
+              {showMovePicker && selectedRequests.size > 0 && (
+                <div className="flex flex-col gap-1.5 rounded border border-zinc-800 bg-zinc-950 p-2">
+                  <select
+                    value={moveTargetColId}
+                    onChange={(e) => {
+                      setMoveTargetColId(e.target.value);
+                      setMoveTargetFolderId('');
+                    }}
+                    className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-200"
+                  >
+                    {project.collections.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={moveTargetFolderId}
+                    onChange={(e) => setMoveTargetFolderId(e.target.value)}
+                    className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-200"
+                  >
+                    <option value="">Collection Root</option>
+                    {(
+                      project.collections.find((c) => c.id === moveTargetColId)?.folders ??
+                      []
+                    ).map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!moveTargetColId) return;
+                      onBulkMoveRequests(
+                        Array.from(selectedRequests.entries()).map(
+                          ([requestId, collectionId]) => ({ requestId, collectionId })
+                        ),
+                        moveTargetColId,
+                        moveTargetFolderId || undefined
+                      );
+                      clearSelection();
+                    }}
+                    className="rounded bg-indigo-600 px-2 py-1 font-medium text-white hover:bg-indigo-500"
+                  >
+                    Move {selectedRequests.size} Request(s)
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </>
       ) : (
         <div className="flex flex-1 flex-col overflow-hidden">
@@ -360,6 +598,11 @@ function CollectionNode({
   onDuplicateRequest,
   onDeleteRequest,
   onSelectRequest,
+  showCheckboxes,
+  selectedCollections,
+  selectedRequests,
+  onToggleSelectCollection,
+  onToggleSelectRequest,
 }: {
   collection: Collection;
   filter: string;
@@ -387,6 +630,11 @@ function CollectionNode({
   onDuplicateRequest: (collectionId: string, req: HttpRequestItem) => void;
   onDeleteRequest: (collectionId: string, requestId: string) => void;
   onSelectRequest: (req: HttpRequestItem, collectionId: string) => void;
+  showCheckboxes: boolean;
+  selectedCollections: Set<string>;
+  selectedRequests: Map<string, string>;
+  onToggleSelectCollection: (collectionId: string) => void;
+  onToggleSelectRequest: (requestId: string, collectionId: string) => void;
 }) {
   const open = isOpen(collection.id);
   const isCollectionActive = activeCollectionId === collection.id;
@@ -424,6 +672,14 @@ function CollectionNode({
         }`}
       >
         <div className="flex min-w-0 flex-1 items-center gap-1">
+          {showCheckboxes && (
+            <input
+              type="checkbox"
+              checked={selectedCollections.has(collection.id)}
+              onChange={() => onToggleSelectCollection(collection.id)}
+              className="mr-1 h-3.5 w-3.5 shrink-0 accent-indigo-500"
+            />
+          )}
           <button
             type="button"
             onClick={() => toggle(collection.id)}
@@ -438,11 +694,17 @@ function CollectionNode({
           </button>
           <button
             type="button"
-            onClick={() => onEditCollection(collection.id)}
+            onClick={(e) => {
+              if (e.ctrlKey || e.metaKey) {
+                onToggleSelectCollection(collection.id);
+              } else {
+                onEditCollection(collection.id);
+              }
+            }}
             className={`min-w-0 flex-1 truncate text-left text-xs font-semibold ${
               isCollectionActive ? 'text-indigo-200' : 'text-zinc-200 hover:text-white'
             }`}
-            title="Edit collection (Title, Headers, Auth, Variables, Scripts)"
+            title="Edit collection (Ctrl+Click to multi-select)"
           >
             {collection.name}
           </button>
@@ -520,6 +782,9 @@ function CollectionNode({
               onDuplicateRequest={onDuplicateRequest}
               onDeleteRequest={onDeleteRequest}
               onSelectRequest={onSelectRequest}
+              showCheckboxes={showCheckboxes}
+              selectedRequests={selectedRequests}
+              onToggleSelectRequest={onToggleSelectRequest}
             />
           ))}
           {collection.requests
@@ -535,6 +800,9 @@ function CollectionNode({
                 req={req}
                 collectionId={collection.id}
                 active={req.id === activeRequestId}
+                showCheckbox={showCheckboxes}
+                checked={selectedRequests.has(req.id)}
+                onToggleCheck={() => onToggleSelectRequest(req.id, collection.id)}
                 onSelect={() => onSelectRequest(req, collection.id)}
                 onRename={() => onRenameRequest(collection.id, req)}
                 onDuplicate={() => onDuplicateRequest(collection.id, req)}
@@ -564,6 +832,9 @@ function FolderNode({
   onDuplicateRequest,
   onDeleteRequest,
   onSelectRequest,
+  showCheckboxes,
+  selectedRequests,
+  onToggleSelectRequest,
 }: {
   collectionId: string;
   folder: CollectionFolder;
@@ -586,6 +857,9 @@ function FolderNode({
   onDuplicateRequest: (collectionId: string, req: HttpRequestItem) => void;
   onDeleteRequest: (collectionId: string, requestId: string) => void;
   onSelectRequest: (req: HttpRequestItem, collectionId: string) => void;
+  showCheckboxes: boolean;
+  selectedRequests: Map<string, string>;
+  onToggleSelectRequest: (requestId: string, collectionId: string) => void;
 }) {
   const open = isOpen(folder.id);
   const isFolderActive = activeFolderId === folder.id;
@@ -693,6 +967,9 @@ function FolderNode({
               onDuplicateRequest={onDuplicateRequest}
               onDeleteRequest={onDeleteRequest}
               onSelectRequest={onSelectRequest}
+              showCheckboxes={showCheckboxes}
+              selectedRequests={selectedRequests}
+              onToggleSelectRequest={onToggleSelectRequest}
             />
           ))}
           {folder.requests
@@ -708,6 +985,9 @@ function FolderNode({
                 req={req}
                 collectionId={collectionId}
                 active={req.id === activeRequestId}
+                showCheckbox={showCheckboxes}
+                checked={selectedRequests.has(req.id)}
+                onToggleCheck={() => onToggleSelectRequest(req.id, collectionId)}
                 onSelect={() => onSelectRequest(req, collectionId)}
                 onRename={() => onRenameRequest(collectionId, req)}
                 onDuplicate={() => onDuplicateRequest(collectionId, req)}
@@ -724,6 +1004,9 @@ function RequestRow({
   req,
   collectionId,
   active,
+  showCheckbox,
+  checked,
+  onToggleCheck,
   onSelect,
   onRename,
   onDuplicate,
@@ -732,6 +1015,9 @@ function RequestRow({
   req: HttpRequestItem;
   collectionId: string;
   active: boolean;
+  showCheckbox: boolean;
+  checked: boolean;
+  onToggleCheck: () => void;
   onSelect: () => void;
   onRename: () => void;
   onDuplicate: () => void;
@@ -748,23 +1034,38 @@ function RequestRow({
         e.dataTransfer.effectAllowed = 'move';
       }}
       className={`group flex items-center justify-between rounded px-1.5 py-1 text-xs ${
-        active
-          ? 'bg-indigo-500/15 text-zinc-100 ring-1 ring-indigo-500/40'
-          : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
+        checked
+          ? 'bg-indigo-500/20 text-zinc-100 ring-1 ring-indigo-500/50'
+          : active
+            ? 'bg-indigo-500/15 text-zinc-100 ring-1 ring-indigo-500/40'
+            : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
       }`}
     >
-      <button
-        type="button"
-        onClick={onSelect}
-        className="flex min-w-0 flex-1 items-center gap-2 text-left"
-      >
-        <span
-          className={`w-10 shrink-0 font-mono text-[10px] font-bold ${methodColor(req.method)}`}
+      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+        {showCheckbox && (
+          <input
+            type="checkbox"
+            checked={checked}
+            onChange={onToggleCheck}
+            className="h-3.5 w-3.5 shrink-0 accent-indigo-500"
+          />
+        )}
+        <button
+          type="button"
+          onClick={(e) => {
+            if (e.ctrlKey || e.metaKey) onToggleCheck();
+            else onSelect();
+          }}
+          className="flex min-w-0 flex-1 items-center gap-2 text-left"
         >
-          {req.method}
-        </span>
-        <span className="truncate">{req.name}</span>
-      </button>
+          <span
+            className={`w-10 shrink-0 font-mono text-[10px] font-bold ${methodColor(req.method)}`}
+          >
+            {req.method}
+          </span>
+          <span className="truncate">{req.name}</span>
+        </button>
+      </div>
       <div className="hidden items-center gap-0.5 group-hover:flex">
         <button
           type="button"
