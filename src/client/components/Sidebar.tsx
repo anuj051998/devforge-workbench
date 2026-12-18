@@ -46,6 +46,7 @@ interface SidebarProps {
   project: ProjectData;
   history: HistoryEntry[];
   activeRequestId?: string;
+  activeCollectionId?: string;
   onOpenProjectModal: () => void;
   onOpenEnvModal: () => void;
   onOpenImportModal: () => void;
@@ -71,6 +72,7 @@ export function Sidebar({
   project,
   history,
   activeRequestId,
+  activeCollectionId,
   onOpenProjectModal,
   onOpenEnvModal,
   onOpenImportModal,
@@ -227,6 +229,7 @@ export function Sidebar({
                   collection={col}
                   filter={lowerFilter}
                   activeRequestId={activeRequestId}
+                  activeCollectionId={activeCollectionId}
                   isOpen={isOpen}
                   toggle={toggle}
                   onCreateRequest={onCreateRequest}
@@ -325,6 +328,7 @@ function CollectionNode({
   collection,
   filter,
   activeRequestId,
+  activeCollectionId,
   isOpen,
   toggle,
   onCreateRequest,
@@ -343,6 +347,7 @@ function CollectionNode({
   collection: Collection;
   filter: string;
   activeRequestId?: string;
+  activeCollectionId?: string;
   isOpen: (id: string) => boolean;
   toggle: (id: string) => void;
   onCreateRequest: (collectionId: string, folderId?: string) => void;
@@ -359,22 +364,41 @@ function CollectionNode({
   onSelectRequest: (req: HttpRequestItem, collectionId: string) => void;
 }) {
   const open = isOpen(collection.id);
+  const isCollectionActive = activeCollectionId === collection.id;
 
   return (
     <div className="mb-1">
-      <div className="group flex items-center justify-between rounded px-1.5 py-1 hover:bg-zinc-900">
-        <button
-          type="button"
-          onClick={() => toggle(collection.id)}
-          className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-xs font-semibold text-zinc-200"
-        >
-          {open ? (
-            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
-          ) : (
-            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
-          )}
-          <span className="truncate">{collection.name}</span>
-        </button>
+      <div
+        className={`group flex items-center justify-between rounded px-1.5 py-1 ${
+          isCollectionActive
+            ? 'bg-indigo-500/15 text-indigo-200 ring-1 ring-inset ring-indigo-500/40'
+            : 'hover:bg-zinc-900'
+        }`}
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-1">
+          <button
+            type="button"
+            onClick={() => toggle(collection.id)}
+            className="rounded p-0.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+            title={open ? 'Collapse collection' : 'Expand collection'}
+          >
+            {open ? (
+              <ChevronDown className="h-3.5 w-3.5 shrink-0" />
+            ) : (
+              <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => onEditCollection(collection.id)}
+            className={`min-w-0 flex-1 truncate text-left text-xs font-semibold ${
+              isCollectionActive ? 'text-indigo-200' : 'text-zinc-200 hover:text-white'
+            }`}
+            title="Edit collection (Title, Headers, Auth, Variables, Scripts)"
+          >
+            {collection.name}
+          </button>
+        </div>
         <div className="hidden items-center gap-0.5 group-hover:flex">
           <button
             type="button"
@@ -477,6 +501,7 @@ function FolderNode({
   folder,
   filter,
   activeRequestId,
+  activeCollectionId,
   isOpen,
   toggle,
   onCreateRequest,
@@ -491,6 +516,7 @@ function FolderNode({
   folder: CollectionFolder;
   filter: string;
   activeRequestId?: string;
+  activeCollectionId?: string;
   isOpen: (id: string) => boolean;
   toggle: (id: string) => void;
   onCreateRequest: (collectionId: string, folderId?: string) => void;

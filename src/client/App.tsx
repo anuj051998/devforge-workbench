@@ -2,6 +2,7 @@ import {
   Activity,
   Cpu,
   FileCode2,
+  FolderGit2,
   FolderOpen,
   Gauge,
   GitBranch,
@@ -29,7 +30,7 @@ import type {
   ProjectMeta,
 } from '../shared/types';
 import { api } from './api';
-import { CollectionSettingsModal } from './components/CollectionSettingsModal';
+import { CollectionEditor } from './components/CollectionEditor';
 import { CommandPalette } from './components/CommandPalette';
 import { ConfirmDialog, PromptDialog } from './components/Dialogs';
 import { LoadTestModal } from './components/LoadTestModal';
@@ -83,14 +84,22 @@ function getPageFromHash(): AppPage {
   return 'http';
 }
 
-interface WorkspaceTab {
-  tabId: string;
-  request: HttpRequestItem;
-  collectionId?: string;
-  isDirty: boolean;
-  response: ExecuteResponsePayload | null;
-  previousResponse?: ExecuteResponsePayload | null;
-}
+type WorkspaceTab =
+  | {
+      tabId: string;
+      tabType: 'request';
+      request: HttpRequestItem;
+      collectionId?: string;
+      isDirty: boolean;
+      response: ExecuteResponsePayload | null;
+      previousResponse?: ExecuteResponsePayload | null;
+    }
+  | {
+      tabId: string;
+      tabType: 'collection';
+      collection: Collection;
+      isDirty: boolean;
+    };
 
 function makeBlankRequest(name = 'New Request'): HttpRequestItem {
   return {
@@ -123,7 +132,6 @@ export function App() {
   const [consoleLogs, setConsoleLogs] = useState<ConsoleLogEntry[]>([]);
   const [consoleSearch, setConsoleSearch] = useState('');
   const [consoleSource, setConsoleSource] = useState<string>('all');
-  const [editingCollectionId, setEditingCollectionId] = useState<string | null>(null);
   const [promptState, setPromptState] = useState<{
     title: string;
     label: string;
@@ -160,7 +168,9 @@ export function App() {
 
   const openRequestInTab = useCallback(
     (req: HttpRequestItem, collectionId?: string) => {
-      const existing = tabs.find((t) => t.request.id === req.id);
+      const existing = tabs.find(
+        (t) => t.tabType === 'request' && t.request.id === req.id
+      );
       if (existing) {
         setActiveTabId(existing.tabId);
         return;
@@ -170,6 +180,7 @@ export function App() {
         ...prev,
         {
           tabId,
+          tabType: 'request',
           request: structuredClone(req),
           collectionId,
           isDirty: false,
@@ -179,6 +190,33 @@ export function App() {
       setActiveTabId(tabId);
     },
     [tabs]
+  );
+
+  const openCollectionInTab = useCallback(
+    (collectionId: string) => {
+      if (!project) return;
+      const existing = tabs.find(
+        (t) => t.tabType === 'collection' && t.collection.id === collectionId
+      );
+      if (existing) {
+        setActiveTabId(existing.tabId);
+        return;
+      }
+      const col = project.collections.find((c) => c.id === collectionId);
+      if (!col) return;
+      const tabId = crypto.randomUUID();
+      setTabs((prev) => [
+        ...prev,
+        {
+          tabId,
+          tabType: 'collection',
+          collection: structuredClone(col),
+          isDirty: false,
+        },
+      ]);
+      setActiveTabId(tabId);
+    },
+    [project, tabs]
   );
 
   useEffect(() => {
@@ -196,6 +234,7 @@ export function App() {
           setTabs([
             {
               tabId,
+              tabType: 'request',
               request: structuredClone(firstReq),
               collectionId: data.project.collections[0].id,
               isDirty: false,
@@ -208,6 +247,7 @@ export function App() {
           setTabs([
             {
               tabId,
+              tabType: 'request',
               request: makeBlankRequest('Scratch Request'),
               isDirty: false,
               response: null,
@@ -229,15 +269,51 @@ export function App() {
 
   const activeTab = tabs.find((t) => t.tabId === activeTabId) ?? null;
 
-  const updateActiveTab = (patch: Partial<WorkspaceTab>) => {
+  const updateActiveRequestTab = (
+    patch: Partial<Extract<WorkspaceTab, { tabType: 'request' }>>
+  ) => {
     if (!activeTabId) return;
     setTabs((prev) =>
-      prev.map((t) => (t.tabId === activeTabId ? { ...t, ...patch } : t))
+      prev.map((t) =>
+        t.tabId === activeTabId && t.tabType === 'request' ? { ...t, ...patch } : t
+      )
+    );
+  };
+
+  const updateActiveCollectionTab = (
+    patch: Partial<Extract<WorkspaceTab, { tabType: 'collection' }>>
+  ) => {
+    if (!activeTabId) return;
+    setTabs((prev) =>
+      prev.map((t) =>
+        t.tabId === activeTabId && t.tabType === 'collection' ? { ...t, ...patch } : t
+      )
     );
   };
 
   const handleSaveTab = useCallback(async () => {
-    if (!project || !activeTab || !activeTab.collectionId) return;
+    if (!project || !activeTab) return;
+    if (activeTab.tabType === 'collection') {
+      const updatedCol = activeTab.collection;
+      await api.saveCollection(project.folderPath, updatedCol);
+      setProject((prev) =>
+        prev
+          ? {
+              ...prev,
+              collections: prev.collections.map((c) =>
+                c.id === updatedCol.id ? updatedCol : c
+              ),
+            }
+          : prev
+      );
+      setTabs((prev) =>
+        prev.map((t) => (t.tabId === activeTab.tabId ? { ...t, isDirty: false } : t))
+      );
+      notify(`Saved collection "${updatedCol.name}"`, 'success');
+      return;
+    }
+
+    if (!activeTab.collectionId) return;
     const col = project.collections.find((c) => c.id === activeTab.collectionId);
     if (!col) return;
 
@@ -300,7 +376,13 @@ export function App() {
   }, [project?.folderPath]);
 
   const handleSend = async () => {
-    if (!project || !activeTab || !activeTab.request.url.trim()) return;
+    if (
+      !project ||
+      !activeTab ||
+      activeTab.tabType !== 'request' ||
+      !activeTab.request.url.trim()
+    )
+      return;
     setIsSending(true);
     try {
       const res = await api.execute({
@@ -308,7 +390,7 @@ export function App() {
         collectionId: activeTab.collectionId,
         projectFolderPath: project.folderPath,
       });
-      updateActiveTab({
+      updateActiveRequestTab({
         previousResponse: activeTab.response,
         response: res.response,
       });
@@ -327,16 +409,16 @@ export function App() {
   const handlePasteCurl = async (curlText: string) => {
     try {
       const { request } = await api.importCurl(curlText);
-      if (activeTab) {
-        updateActiveTab({
+      if (activeTab && activeTab.tabType === 'request') {
+        updateActiveRequestTab({
           request: { ...request, id: activeTab.request.id },
           isDirty: true,
         });
         notify('Parsed cURL command into request', 'success');
       }
     } catch {
-      if (activeTab) {
-        updateActiveTab({
+      if (activeTab && activeTab.tabType === 'request') {
+        updateActiveRequestTab({
           request: { ...activeTab.request, url: curlText },
           isDirty: true,
         });
@@ -350,6 +432,7 @@ export function App() {
       ...prev,
       {
         tabId,
+        tabType: 'request',
         request: makeBlankRequest(`Request ${prev.length + 1}`),
         isDirty: false,
         response: null,
@@ -576,7 +659,12 @@ export function App() {
           <Sidebar
             project={project}
             history={history}
-            activeRequestId={activeTab?.request.id}
+            activeRequestId={
+              activeTab?.tabType === 'request' ? activeTab.request.id : undefined
+            }
+            activeCollectionId={
+              activeTab?.tabType === 'collection' ? activeTab.collection.id : undefined
+            }
             onOpenProjectModal={() => navigate('projects')}
             onOpenEnvModal={() => navigate('environments')}
             onOpenImportModal={() => setShowImportModal(true)}
@@ -612,7 +700,7 @@ export function App() {
                 },
               })
             }
-            onEditCollection={(collectionId) => setEditingCollectionId(collectionId)}
+            onEditCollection={(collectionId) => openCollectionInTab(collectionId)}
             onRenameCollection={(collectionId) => {
               const col = project.collections.find((c) => c.id === collectionId);
               if (!col) return;
@@ -630,6 +718,13 @@ export function App() {
                       c.id === collectionId ? updated : c
                     ),
                   });
+                  setTabs((prev) =>
+                    prev.map((t) =>
+                      t.tabType === 'collection' && t.collection.id === collectionId
+                        ? { ...t, collection: { ...t.collection, name } }
+                        : t
+                    )
+                  );
                   notify(`Renamed to "${name}"`, 'success');
                 },
               });
@@ -728,7 +823,9 @@ export function App() {
                   });
                   setTabs((prev) =>
                     prev.map((t) =>
-                      t.request.id === req.id ? { ...t, request: { ...t.request, name } } : t
+                      t.tabType === 'request' && t.request.id === req.id
+                        ? { ...t, request: { ...t.request, name } }
+                        : t
                     )
                   );
                   notify(`Renamed to "${name}"`, 'success');
@@ -780,6 +877,12 @@ export function App() {
                       (c) => c.id !== collectionId
                     ),
                   });
+                  setTabs((prev) =>
+                    prev.filter(
+                      (t) =>
+                        !(t.tabType === 'collection' && t.collection.id === collectionId)
+                    )
+                  );
                   notify('Collection deleted', 'info');
                 },
               });
@@ -853,16 +956,27 @@ export function App() {
                       onClick={() => setActiveTabId(tab.tabId)}
                       className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
                     >
-                      <span
-                        className={`font-mono text-[10px] font-bold ${methodColor(
-                          tab.request.method
-                        )}`}
-                      >
-                        {tab.request.method}
-                      </span>
-                      <span className="truncate">
-                        {tab.request.name || 'Untitled'}
-                      </span>
+                      {tab.tabType === 'collection' ? (
+                        <>
+                          <FolderGit2 className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                          <span className="truncate">
+                            {tab.collection.name || 'Untitled Collection'}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span
+                            className={`font-mono text-[10px] font-bold ${methodColor(
+                              tab.request.method
+                            )}`}
+                          >
+                            {tab.request.method}
+                          </span>
+                          <span className="truncate">
+                            {tab.request.name || 'Untitled'}
+                          </span>
+                        </>
+                      )}
                       {tab.isDirty && <span className="text-indigo-400">•</span>}
                     </button>
                     <button
@@ -886,76 +1000,90 @@ export function App() {
             </div>
 
             {activeTab ? (
-              <div
-                className={`flex flex-1 overflow-hidden ${
-                  appSettings.splitLayout === 'horizontal' ? 'flex-row' : 'flex-col'
-                }`}
-              >
-                <div
-                  className={
-                    appSettings.splitLayout === 'horizontal'
-                      ? 'flex w-1/2 flex-col overflow-y-auto border-r border-zinc-800'
-                      : 'flex flex-col'
+              activeTab.tabType === 'collection' ? (
+                <CollectionEditor
+                  collection={activeTab.collection}
+                  isDirty={activeTab.isDirty}
+                  tabSize={appSettings.tabSize}
+                  showLineNumbers={appSettings.showLineNumbers}
+                  autoClosePairs={appSettings.autoClosePairs}
+                  onChange={(updated) =>
+                    updateActiveCollectionTab({ collection: updated, isDirty: true })
                   }
+                  onSave={handleSaveTab}
+                />
+              ) : (
+                <div
+                  className={`flex flex-1 overflow-hidden ${
+                    appSettings.splitLayout === 'horizontal' ? 'flex-row' : 'flex-col'
+                  }`}
                 >
-                  <RequestEditor
-                    request={activeTab.request}
-                    isDirty={activeTab.isDirty}
-                    isSending={isSending}
-                    canSave={Boolean(activeTab.collectionId)}
-                    folderPath={project.folderPath}
-                    tabSize={appSettings.tabSize}
-                    showLineNumbers={appSettings.showLineNumbers}
-                    autoClosePairs={appSettings.autoClosePairs}
-                    availableVars={(() => {
-                      const map: Record<string, string> = {};
-                      const activeEnv = project.environments.find(
-                        (e) => e.id === project.activeEnvironmentId
-                      );
-                      const col = project.collections.find(
-                        (c) => c.id === activeTab.collectionId
-                      );
-                      for (const list of [
-                        config.globalVariables,
-                        activeEnv?.variables ?? [],
-                        col?.variables ?? [],
-                      ]) {
-                        for (const item of list) {
-                          if (item.enabled && item.key.trim()) {
-                            map[item.key.trim()] = item.secret ? '••••••' : item.value;
+                  <div
+                    className={
+                      appSettings.splitLayout === 'horizontal'
+                        ? 'flex w-1/2 flex-col overflow-y-auto border-r border-zinc-800'
+                        : 'flex flex-col'
+                    }
+                  >
+                    <RequestEditor
+                      request={activeTab.request}
+                      isDirty={activeTab.isDirty}
+                      isSending={isSending}
+                      canSave={Boolean(activeTab.collectionId)}
+                      folderPath={project.folderPath}
+                      tabSize={appSettings.tabSize}
+                      showLineNumbers={appSettings.showLineNumbers}
+                      autoClosePairs={appSettings.autoClosePairs}
+                      availableVars={(() => {
+                        const map: Record<string, string> = {};
+                        const activeEnv = project.environments.find(
+                          (e) => e.id === project.activeEnvironmentId
+                        );
+                        const col = project.collections.find(
+                          (c) => c.id === activeTab.collectionId
+                        );
+                        for (const list of [
+                          config.globalVariables,
+                          activeEnv?.variables ?? [],
+                          col?.variables ?? [],
+                        ]) {
+                          for (const item of list) {
+                            if (item.enabled && item.key.trim()) {
+                              map[item.key.trim()] = item.secret ? '••••••' : item.value;
+                            }
                           }
                         }
+                        return map;
+                      })()}
+                      onChange={(updated) =>
+                        updateActiveRequestTab({ request: updated, isDirty: true })
                       }
-                      return map;
-                    })()}
-                    onChange={(updated) =>
-                      updateActiveTab({ request: updated, isDirty: true })
-                    }
-                    onSend={handleSend}
-                    onSave={handleSaveTab}
-                    onOpenLoadTest={() => setShowLoadTestModal(true)}
-                    onPasteCurl={handlePasteCurl}
+                      onSend={handleSend}
+                      onSave={handleSaveTab}
+                      onOpenLoadTest={() => setShowLoadTestModal(true)}
+                      onPasteCurl={handlePasteCurl}
+                    />
+                  </div>
+                  <ResponseViewer
+                    response={activeTab.response}
+                    previousResponse={activeTab.previousResponse}
+                    examples={activeTab.request.examples ?? []}
+                    onSaveExample={(example) => {
+                      updateActiveRequestTab({
+                        request: {
+                          ...activeTab.request,
+                          examples: [...(activeTab.request.examples ?? []), example],
+                        },
+                        isDirty: true,
+                      });
+                    }}
+                    isSending={isSending}
+                    previewCapKb={appSettings.previewCapKb}
+                    fontSize={appSettings.editorFontSize}
+                    wordWrap={appSettings.wordWrap}
                   />
                 </div>
-                <ResponseViewer
-                  response={activeTab.response}
-                  previousResponse={activeTab.previousResponse}
-                  examples={activeTab.request.examples ?? []}
-                  onSaveExample={(example) => {
-                    updateActiveTab({
-                      request: {
-                        ...activeTab.request,
-                        examples: [...(activeTab.request.examples ?? []), example],
-                      },
-                      isDirty: true,
-                    });
-                  }}
-                  isSending={isSending}
-                  previewCapKb={appSettings.previewCapKb}
-                  fontSize={appSettings.editorFontSize}
-                  wordWrap={appSettings.wordWrap}
-                />
-              </div>
+              )
             ) : (
               <div className="flex flex-1 flex-col items-center justify-center gap-2 text-xs text-zinc-500">
                 <p>No open tabs.</p>
@@ -1005,7 +1133,7 @@ export function App() {
         />
       )}
 
-      {showLoadTestModal && activeTab && (
+      {showLoadTestModal && activeTab && activeTab.tabType === 'request' && (
         <LoadTestModal
           request={activeTab.request}
           collectionId={activeTab.collectionId}
@@ -1049,32 +1177,6 @@ export function App() {
           }}
         />
       )}
-
-      {editingCollectionId &&
-        (() => {
-          const col = project.collections.find((c) => c.id === editingCollectionId);
-          if (!col) return null;
-          return (
-            <CollectionSettingsModal
-              collection={col}
-              onClose={() => setEditingCollectionId(null)}
-              onSave={async (updatedCol) => {
-                await api.saveCollection(project.folderPath, updatedCol);
-                setProject((prev) =>
-                  prev
-                    ? {
-                        ...prev,
-                        collections: prev.collections.map((c) =>
-                          c.id === updatedCol.id ? updatedCol : c
-                        ),
-                      }
-                    : prev
-                );
-                notify(`Saved settings for "${updatedCol.name}"`, 'success');
-              }}
-            />
-          );
-        })()}
 
       {showConsole && (
         <div className="fixed bottom-0 left-16 right-0 z-40 flex h-56 flex-col border-t border-zinc-800 bg-zinc-950/95 shadow-2xl backdrop-blur-md">

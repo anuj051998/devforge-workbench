@@ -1,0 +1,351 @@
+import { FolderGit2, Save } from 'lucide-react';
+import { useState } from 'react';
+import type { AuthConfig, Collection, CollectionFolder } from '../../shared/types';
+import { CodeEditor } from './CodeEditor';
+import { KeyValueEditor } from './KeyValueEditor';
+
+type CollectionTab = 'overview' | 'headers' | 'auth' | 'variables' | 'scripts';
+
+function countRequestsInFolders(folders: CollectionFolder[]): number {
+  return folders.reduce(
+    (sum, f) => sum + f.requests.length + countRequestsInFolders(f.folders),
+    0
+  );
+}
+
+export function CollectionEditor({
+  collection,
+  isDirty,
+  tabSize = 2,
+  showLineNumbers = true,
+  autoClosePairs = true,
+  onChange,
+  onSave,
+}: {
+  collection: Collection;
+  isDirty: boolean;
+  tabSize?: number;
+  showLineNumbers?: boolean;
+  autoClosePairs?: boolean;
+  onChange: (updated: Collection) => void;
+  onSave: () => Promise<void>;
+}) {
+  const [tab, setTab] = useState<CollectionTab>('overview');
+  const [saving, setSaving] = useState(false);
+
+  const auth: AuthConfig = collection.auth ?? { type: 'none' };
+  const totalRequests =
+    collection.requests.length + countRequestsInFolders(collection.folders);
+
+  const handleSaveClick = async () => {
+    setSaving(true);
+    try {
+      await onSave();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-1 flex-col overflow-hidden bg-zinc-950">
+      {/* Header with editable Collection Title & Save */}
+      <div className="flex items-center justify-between gap-4 border-b border-zinc-800 px-5 py-3">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-300">
+            <FolderGit2 className="h-4 w-4" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <input
+              type="text"
+              value={collection.name}
+              onChange={(e) => onChange({ ...collection, name: e.target.value })}
+              placeholder="Collection Name"
+              className="w-full rounded border border-transparent bg-transparent px-1.5 py-0.5 text-sm font-semibold text-zinc-100 outline-none hover:border-zinc-800 focus:border-indigo-500 focus:bg-zinc-900"
+            />
+            <div className="mt-0.5 flex items-center gap-3 px-1.5 text-[11px] text-zinc-500">
+              <span>{totalRequests} requests</span>
+              <span>•</span>
+              <span>{collection.folders.length} folders</span>
+              <span>•</span>
+              <span>{collection.variables.length} variables</span>
+            </div>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleSaveClick}
+          disabled={saving || !isDirty}
+          title="Save collection (Ctrl+S)"
+          className={`flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+            isDirty
+              ? 'bg-indigo-600 text-white hover:bg-indigo-500'
+              : 'border border-zinc-800 bg-zinc-900 text-zinc-500'
+          } disabled:opacity-60`}
+        >
+          <Save className="h-3.5 w-3.5" />
+          {saving ? 'Saving...' : isDirty ? 'Save' : 'Saved'}
+        </button>
+      </div>
+
+      {/* Sub-navigation tabs */}
+      <div className="flex border-b border-zinc-800 px-5 text-xs">
+        {(
+          [
+            ['overview', 'Overview'],
+            ['headers', `Headers (${collection.headers?.length ?? 0})`],
+            ['auth', 'Authorization'],
+            ['variables', `Variables (${collection.variables.length})`],
+            ['scripts', 'Scripts'],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setTab(key)}
+            className={`border-b-2 px-3 py-2.5 font-medium transition ${
+              tab === key
+                ? 'border-indigo-500 text-zinc-100'
+                : 'border-transparent text-zinc-500 hover:text-zinc-300'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {/* Tab Content */}
+      <div className="flex-1 overflow-y-auto p-5 text-xs">
+        {tab === 'overview' && (
+          <div className="mx-auto flex max-w-3xl flex-col gap-4">
+            <div>
+              <label className="mb-1.5 block font-medium text-zinc-300">
+                Collection Title
+              </label>
+              <input
+                type="text"
+                value={collection.name}
+                onChange={(e) => onChange({ ...collection, name: e.target.value })}
+                placeholder="Collection Name"
+                className="w-full rounded-md border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100 outline-none focus:border-indigo-500"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block font-medium text-zinc-300">
+                Description / Documentation
+              </label>
+              <textarea
+                rows={6}
+                value={collection.description ?? ''}
+                onChange={(e) =>
+                  onChange({ ...collection, description: e.target.value })
+                }
+                placeholder="Describe this collection, base URL conventions, auth flow, or usage notes..."
+                className="w-full rounded-md border border-zinc-800 bg-zinc-900 p-3 text-xs leading-relaxed text-zinc-100 outline-none focus:border-indigo-500"
+              />
+            </div>
+
+            <div className="grid grid-cols-3 gap-3 rounded-lg border border-zinc-800/80 bg-zinc-900/40 p-3">
+              <div>
+                <div className="text-[11px] text-zinc-500">Shared Auth</div>
+                <div className="mt-0.5 font-mono text-xs text-zinc-200">
+                  {auth.type === 'none' ? 'Inherit Project' : auth.type.toUpperCase()}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-zinc-500">Shared Headers</div>
+                <div className="mt-0.5 font-mono text-xs text-zinc-200">
+                  {collection.headers?.filter((h) => h.enabled).length ?? 0} active
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-zinc-500">Scripts</div>
+                <div className="mt-0.5 font-mono text-xs text-zinc-200">
+                  {[
+                    collection.preRequestScript?.trim() ? 'Pre' : null,
+                    collection.postResponseScript?.trim() ? 'Post' : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' + ') || 'None'}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {tab === 'headers' && (
+          <div className="mx-auto max-w-4xl">
+            <p className="mb-3 text-zinc-400">
+              Shared headers are automatically attached to every request in this collection
+              unless overridden on the request itself.
+            </p>
+            <KeyValueEditor
+              items={collection.headers ?? []}
+              onChange={(headers) => onChange({ ...collection, headers })}
+              keyPlaceholder="Header Name (e.g. X-Client-Version)"
+              valuePlaceholder="Value"
+              showDescription
+            />
+          </div>
+        )}
+
+        {tab === 'auth' && (
+          <div className="mx-auto flex max-w-2xl flex-col gap-4">
+            <p className="text-zinc-400">
+              Requests set to <span className="text-zinc-200">Inherit Auth</span> will use
+              this collection&apos;s authorization configuration.
+            </p>
+            <div className="flex items-center gap-3">
+              <label className="w-28 text-zinc-400">Auth Type</label>
+              <select
+                value={auth.type}
+                onChange={(e) =>
+                  onChange({
+                    ...collection,
+                    auth: { ...auth, type: e.target.value as AuthConfig['type'] },
+                  })
+                }
+                className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-zinc-100 outline-none focus:border-indigo-500"
+              >
+                <option value="none">No Auth (Inherit Project)</option>
+                <option value="bearer">Bearer Token</option>
+                <option value="basic">Basic Auth</option>
+                <option value="apikey">API Key</option>
+              </select>
+            </div>
+            {auth.type === 'bearer' && (
+              <div className="flex items-center gap-3">
+                <label className="w-28 text-zinc-400">Token</label>
+                <input
+                  type="text"
+                  value={auth.bearerToken ?? ''}
+                  onChange={(e) =>
+                    onChange({
+                      ...collection,
+                      auth: { ...auth, bearerToken: e.target.value },
+                    })
+                  }
+                  placeholder="{{API_TOKEN}}"
+                  className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100 outline-none focus:border-indigo-500"
+                />
+              </div>
+            )}
+            {auth.type === 'basic' && (
+              <div className="grid grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  value={auth.basicUsername ?? ''}
+                  placeholder="Username"
+                  onChange={(e) =>
+                    onChange({
+                      ...collection,
+                      auth: { ...auth, basicUsername: e.target.value },
+                    })
+                  }
+                  className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100 outline-none focus:border-indigo-500"
+                />
+                <input
+                  type="password"
+                  value={auth.basicPassword ?? ''}
+                  placeholder="Password"
+                  onChange={(e) =>
+                    onChange({
+                      ...collection,
+                      auth: { ...auth, basicPassword: e.target.value },
+                    })
+                  }
+                  className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100 outline-none focus:border-indigo-500"
+                />
+              </div>
+            )}
+            {auth.type === 'apikey' && (
+              <div className="grid grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  value={auth.apiKeyName ?? ''}
+                  placeholder="Header Name (e.g. X-API-Key)"
+                  onChange={(e) =>
+                    onChange({
+                      ...collection,
+                      auth: { ...auth, apiKeyName: e.target.value },
+                    })
+                  }
+                  className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100 outline-none focus:border-indigo-500"
+                />
+                <input
+                  type="text"
+                  value={auth.apiKeyValue ?? ''}
+                  placeholder="API Key Value"
+                  onChange={(e) =>
+                    onChange({
+                      ...collection,
+                      auth: { ...auth, apiKeyValue: e.target.value },
+                    })
+                  }
+                  className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100 outline-none focus:border-indigo-500"
+                />
+              </div>
+            )}
+          </div>
+        )}
+
+        {tab === 'variables' && (
+          <div className="mx-auto max-w-4xl">
+            <p className="mb-3 text-zinc-400">
+              Collection variables are available via{' '}
+              <code className="rounded bg-zinc-900 px-1 py-0.5 text-zinc-200">
+                {'{{VAR_NAME}}'}
+              </code>{' '}
+              across all requests in this collection.
+            </p>
+            <KeyValueEditor
+              items={collection.variables}
+              onChange={(variables) => onChange({ ...collection, variables })}
+              keyPlaceholder="Collection Variable"
+              valuePlaceholder="Value"
+              showSecretToggle
+            />
+          </div>
+        )}
+
+        {tab === 'scripts' && (
+          <div className="mx-auto flex max-w-4xl flex-col gap-5">
+            <div>
+              <div className="mb-1.5 font-semibold text-zinc-300">
+                Pre-Request Script (runs before every request in this collection)
+              </div>
+              <CodeEditor
+                rows={7}
+                value={collection.preRequestScript ?? ''}
+                onChange={(preRequestScript) =>
+                  onChange({ ...collection, preRequestScript })
+                }
+                tabSize={tabSize}
+                showLineNumbers={showLineNumbers}
+                autoClosePairs={autoClosePairs}
+                className="text-amber-200"
+              />
+            </div>
+            <div>
+              <div className="mb-1.5 font-semibold text-zinc-300">
+                Post-Response Script (runs after every request in this collection)
+              </div>
+              <CodeEditor
+                rows={7}
+                value={collection.postResponseScript ?? ''}
+                onChange={(postResponseScript) =>
+                  onChange({ ...collection, postResponseScript })
+                }
+                tabSize={tabSize}
+                showLineNumbers={showLineNumbers}
+                autoClosePairs={autoClosePairs}
+                className="text-amber-200"
+              />
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
