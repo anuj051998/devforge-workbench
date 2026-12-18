@@ -49,6 +49,7 @@ const DEFAULT_PROJECT_DIR = path.join(GLOBAL_DIR, 'default-workspace');
 
 const DEFAULT_GITIGNORE = `# Local API Client runtime files
 history.json
+cookies.json
 *.local.json
 `;
 
@@ -294,11 +295,13 @@ export async function getHistory(folderPath: string): Promise<HistoryEntry[]> {
 
 export async function appendHistory(
   folderPath: string,
-  entry: HistoryEntry
+  entry: HistoryEntry,
+  limit = 100
 ): Promise<HistoryEntry[]> {
   const filePath = path.join(path.resolve(folderPath), 'history.json');
   const existing = await getHistory(folderPath);
-  const updated = [entry, ...existing].slice(0, 100);
+  const cap = Math.max(10, Math.min(500, limit || 100));
+  const updated = [entry, ...existing].slice(0, cap);
   await writeJsonFile(filePath, updated);
   return updated;
 }

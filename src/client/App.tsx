@@ -1,4 +1,5 @@
 import {
+  BarChart3,
   Cpu,
   FolderOpen,
   Gauge,
@@ -32,6 +33,7 @@ import { RequestEditor } from './components/RequestEditor';
 import { ResponseViewer } from './components/ResponseViewer';
 import { methodColor, Sidebar } from './components/Sidebar';
 import { useToast } from './components/ToastProvider';
+import { DashboardPage } from './pages/DashboardPage';
 import { EnvironmentsPage } from './pages/EnvironmentsPage';
 import { FlowsPage } from './pages/FlowsPage';
 import { LoadTestPage } from './pages/LoadTestPage';
@@ -47,6 +49,7 @@ type AppPage =
   | 'mcp'
   | 'ws'
   | 'runner'
+  | 'dashboard'
   | 'load-test'
   | 'environments'
   | 'projects'
@@ -59,6 +62,7 @@ function getPageFromHash(): AppPage {
     h === 'mcp' ||
     h === 'ws' ||
     h === 'runner' ||
+    h === 'dashboard' ||
     h === 'load-test' ||
     h === 'environments' ||
     h === 'projects' ||
@@ -75,6 +79,7 @@ interface WorkspaceTab {
   collectionId?: string;
   isDirty: boolean;
   response: ExecuteResponsePayload | null;
+  previousResponse?: ExecuteResponsePayload | null;
 }
 
 function makeBlankRequest(name = 'New Request'): HttpRequestItem {
@@ -280,7 +285,10 @@ export function App() {
         collectionId: activeTab.collectionId,
         projectFolderPath: project.folderPath,
       });
-      updateActiveTab({ response: res.response });
+      updateActiveTab({
+        previousResponse: activeTab.response,
+        response: res.response,
+      });
       setHistory(res.history);
       if (res.response.envUpdates && project.activeEnvironmentId) {
         const refreshed = await api.bootstrap();
@@ -374,6 +382,7 @@ export function App() {
               ['mcp', 'MCP', 'MCP Studio', Cpu],
               ['ws', 'WS/SSE', 'WebSocket & SSE Tester', Radio],
               ['runner', 'Runner', 'Collection Runner', ListChecks],
+              ['dashboard', 'Stats', 'API Performance & Statistics Dashboard', BarChart3],
               ['load-test', 'Load', 'HTTP Load Tester', Gauge],
               ['environments', 'Envs', 'Environments & Variables', Globe],
               ['projects', 'Proj', 'Projects & Folders', FolderOpen],
@@ -434,6 +443,8 @@ export function App() {
         <WsPage folderPath={project.folderPath} />
       ) : page === 'runner' ? (
         <RunnerPage project={project} />
+      ) : page === 'dashboard' ? (
+        <DashboardPage project={project} />
       ) : page === 'load-test' ? (
         <LoadTestPage project={project} />
       ) : page === 'environments' ? (
@@ -765,6 +776,9 @@ export function App() {
                     isSending={isSending}
                     canSave={Boolean(activeTab.collectionId)}
                     folderPath={project.folderPath}
+                    tabSize={appSettings.tabSize}
+                    showLineNumbers={appSettings.showLineNumbers}
+                    autoClosePairs={appSettings.autoClosePairs}
                     availableVars={(() => {
                       const map: Record<string, string> = {};
                       const activeEnv = project.environments.find(
@@ -797,6 +811,17 @@ export function App() {
                 </div>
                 <ResponseViewer
                   response={activeTab.response}
+                  previousResponse={activeTab.previousResponse}
+                  examples={activeTab.request.examples ?? []}
+                  onSaveExample={(example) => {
+                    updateActiveTab({
+                      request: {
+                        ...activeTab.request,
+                        examples: [...(activeTab.request.examples ?? []), example],
+                      },
+                      isDirty: true,
+                    });
+                  }}
                   isSending={isSending}
                   previewCapKb={appSettings.previewCapKb}
                   fontSize={appSettings.editorFontSize}

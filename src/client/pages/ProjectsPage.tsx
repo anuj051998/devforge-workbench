@@ -1,6 +1,6 @@
-import { Download, FolderOpen, FolderSearch, Trash2 } from 'lucide-react';
-import { useState } from 'react';
-import type { GlobalConfig, ProjectData, ProjectMeta } from '../../shared/types';
+import { Cookie, Download, FolderOpen, FolderSearch, Play, Server, Shield, Square, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import type { GlobalConfig, ProjectData, ProjectMeta, StoredCookie } from '../../shared/types';
 import { api } from '../api';
 import { useToast } from '../components/ToastProvider';
 
@@ -22,9 +22,30 @@ export function ProjectsPage({
   const [verifySsl, setVerifySsl] = useState(project.settings.verifySsl);
   const [followRedirects, setFollowRedirects] = useState(project.settings.followRedirects);
   const [timeoutMs, setTimeoutMs] = useState(project.settings.timeoutMs);
+  const [certPemPath, setCertPemPath] = useState(project.settings.certPemPath ?? '');
+  const [keyPemPath, setKeyPemPath] = useState(project.settings.keyPemPath ?? '');
+  const [pfxPath, setPfxPath] = useState(project.settings.pfxPath ?? '');
+  const [passphrase, setPassphrase] = useState(project.settings.passphrase ?? '');
   const [stripSecrets, setStripSecrets] = useState(true);
   const [busy, setBusy] = useState(false);
+
+  const [mockColId, setMockColId] = useState(project.collections[0]?.id ?? '');
+  const [mockPort, setMockPort] = useState(4311);
+  const [mockStatus, setMockStatus] = useState<{
+    running: boolean;
+    port: number;
+    url: string;
+    collectionName: string;
+    routeCount: number;
+  } | null>(null);
+  const [cookies, setCookies] = useState<StoredCookie[]>([]);
+
   const { notify } = useToast();
+
+  useEffect(() => {
+    api.getMockStatus().then(setMockStatus).catch(() => {});
+    api.getCookies(project.folderPath).then((r) => setCookies(r.cookies)).catch(() => {});
+  }, [project.folderPath]);
 
   const handleBrowse = async () => {
     const res = await api.pickFolder();
@@ -196,14 +217,60 @@ export function ProjectsPage({
                   id: project.id,
                   name: project.name,
                   activeEnvironmentId: project.activeEnvironmentId,
-                  settings: { verifySsl, followRedirects, timeoutMs },
+                  settings: {
+                    verifySsl,
+                    followRedirects,
+                    timeoutMs,
+                    certPemPath: certPemPath.trim() || undefined,
+                    keyPemPath: keyPemPath.trim() || undefined,
+                    pfxPath: pfxPath.trim() || undefined,
+                    passphrase: passphrase || undefined,
+                  },
                 });
-                notify('Project settings saved', 'success');
+                notify('Project settings & mTLS saved', 'success');
               }}
               className="ml-auto rounded bg-zinc-800 px-3 py-1.5 font-medium text-zinc-100 hover:bg-zinc-700"
             >
               Save Project Settings
             </button>
+          </div>
+
+          {/* mTLS Client Certificates */}
+          <div className="mt-4 border-t border-zinc-800 pt-4">
+            <div className="mb-2 flex items-center gap-1.5 font-semibold text-zinc-300">
+              <Shield className="h-3.5 w-3.5 text-emerald-400" />
+              <span>mTLS Client Certificates (optional)</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="text"
+                value={certPemPath}
+                onChange={(e) => setCertPemPath(e.target.value)}
+                placeholder="Client Cert PEM path (e.g. C:\certs\client.pem)"
+                className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+              />
+              <input
+                type="text"
+                value={keyPemPath}
+                onChange={(e) => setKeyPemPath(e.target.value)}
+                placeholder="Client Key PEM path (e.g. C:\certs\client.key)"
+                className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+              />
+              <input
+                type="text"
+                value={pfxPath}
+                onChange={(e) => setPfxPath(e.target.value)}
+                placeholder="Or PFX/P12 path (e.g. C:\certs\client.pfx)"
+                className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+              />
+              <input
+                type="password"
+                value={passphrase}
+                onChange={(e) => setPassphrase(e.target.value)}
+                placeholder="PFX Passphrase (optional)"
+                className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+              />
+            </div>
           </div>
 
           <div className="mt-4 flex items-center justify-between border-t border-zinc-800 pt-4">
@@ -225,6 +292,109 @@ export function ProjectsPage({
               Export Workspace JSON
             </button>
           </div>
+        </section>
+
+        {/* Local Mock Server */}
+        <section className="rounded-lg border border-zinc-800 bg-zinc-900/30 p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <div className="flex items-center gap-2 font-semibold text-zinc-200">
+              <Server className="h-4 w-4 text-sky-400" />
+              <span>Local Mock Server (serves Saved Examples)</span>
+            </div>
+            {mockStatus?.running && (
+              <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[11px] text-emerald-400">
+                Running at {mockStatus.url} ({mockStatus.routeCount} routes)
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <select
+              value={mockColId}
+              onChange={(e) => setMockColId(e.target.value)}
+              className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-zinc-100"
+            >
+              {project.collections.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <input
+              type="number"
+              value={mockPort}
+              onChange={(e) => setMockPort(Number(e.target.value) || 4311)}
+              className="w-24 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+            />
+            {!mockStatus?.running ? (
+              <button
+                type="button"
+                disabled={!mockColId}
+                onClick={async () => {
+                  const st = await api.startMock(project.folderPath, mockColId, mockPort);
+                  setMockStatus(st);
+                  notify(`Mock server started at ${st.url}`, 'success');
+                }}
+                className="inline-flex items-center gap-1 rounded bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+              >
+                <Play className="h-3 w-3 fill-current" />
+                Start Mock
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={async () => {
+                  const st = await api.stopMock();
+                  setMockStatus(st);
+                  notify('Mock server stopped', 'info');
+                }}
+                className="inline-flex items-center gap-1 rounded bg-rose-600 px-3 py-1.5 font-semibold text-white hover:bg-rose-500"
+              >
+                <Square className="h-3 w-3 fill-current" />
+                Stop Mock
+              </button>
+            )}
+          </div>
+        </section>
+
+        {/* Persistent Cookie Jar */}
+        <section className="rounded-lg border border-zinc-800 bg-zinc-900/30 p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <div className="flex items-center gap-2 font-semibold text-zinc-200">
+              <Cookie className="h-4 w-4 text-amber-400" />
+              <span>Persistent Cookie Jar ({cookies.length})</span>
+            </div>
+            {cookies.length > 0 && (
+              <button
+                type="button"
+                onClick={async () => {
+                  await api.clearCookies(project.folderPath);
+                  setCookies([]);
+                  notify('Cleared project cookies', 'info');
+                }}
+                className="text-rose-400 hover:underline"
+              >
+                Clear All Cookies
+              </button>
+            )}
+          </div>
+          {cookies.length === 0 ? (
+            <p className="text-zinc-500">
+              Cookies from Set-Cookie headers are automatically saved per domain and sent on matching requests.
+            </p>
+          ) : (
+            <div className="max-h-36 overflow-y-auto rounded border border-zinc-800 bg-zinc-950/60">
+              {cookies.map((c, i) => (
+                <div
+                  key={`${c.domain}-${c.name}-${i}`}
+                  className="flex items-center gap-3 border-b border-zinc-800/70 px-3 py-1.5 font-mono text-[11px] last:border-b-0"
+                >
+                  <span className="w-36 truncate text-indigo-300">{c.domain}</span>
+                  <span className="w-32 truncate text-zinc-200">{c.name}</span>
+                  <span className="flex-1 truncate text-zinc-400">{c.value}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       </div>
     </div>

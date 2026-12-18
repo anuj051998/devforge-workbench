@@ -69,6 +69,9 @@ interface RequestEditorProps {
   canSave: boolean;
   folderPath?: string;
   availableVars?: Record<string, string>;
+  tabSize?: number;
+  showLineNumbers?: boolean;
+  autoClosePairs?: boolean;
   onChange: (updated: HttpRequestItem) => void;
   onSend: () => void;
   onSave: () => void;
@@ -83,6 +86,9 @@ export function RequestEditor({
   canSave,
   folderPath,
   availableVars = {},
+  tabSize = 2,
+  showLineNumbers = true,
+  autoClosePairs = true,
   onChange,
   onSend,
   onSave,
@@ -858,6 +864,9 @@ export function RequestEditor({
               <CodeEditor
                 rows={7}
                 ariaLabel="Request body"
+                tabSize={tabSize}
+                showLineNumbers={showLineNumbers}
+                autoClosePairs={autoClosePairs}
                 value={request.body.raw ?? ''}
                 onChange={(raw) =>
                   onChange({
@@ -968,6 +977,9 @@ export function RequestEditor({
                 <CodeEditor
                   rows={6}
                   ariaLabel={scriptTab === 'pre' ? 'Pre-request script' : 'Post-response script'}
+                  tabSize={tabSize}
+                  showLineNumbers={showLineNumbers}
+                  autoClosePairs={autoClosePairs}
                   value={
                     scriptTab === 'pre'
                       ? (request.preRequestScript ?? '')

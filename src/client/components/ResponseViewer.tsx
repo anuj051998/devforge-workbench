@@ -1,6 +1,6 @@
-import { Check, CheckCircle2, Copy, Download, Search, XCircle } from 'lucide-react';
+import { BookmarkPlus, Check, CheckCircle2, Copy, Download, Search, XCircle } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import type { ExecuteResponsePayload } from '../../shared/types';
+import type { ExecuteResponsePayload, SavedExample } from '../../shared/types';
 import { JsonHighlight } from './JsonHighlight';
 import { useToast } from './ToastProvider';
 
@@ -16,20 +16,27 @@ function formatBytes(bytes: number): string {
 
 export function ResponseViewer({
   response,
+  previousResponse,
+  examples = [],
+  onSaveExample,
   isSending,
   previewCapKb = 200,
   fontSize = 12,
   wordWrap = true,
 }: {
   response: ExecuteResponsePayload | null;
+  previousResponse?: ExecuteResponsePayload | null;
+  examples?: SavedExample[];
+  onSaveExample?: (example: SavedExample) => void;
   isSending: boolean;
   previewCapKb?: number;
   fontSize?: number;
   wordWrap?: boolean;
 }) {
-  const [tab, setTab] = useState<'pretty' | 'raw' | 'preview' | 'headers' | 'cookies' | 'tests' | 'console'>(
-    'pretty'
-  );
+  const [tab, setTab] = useState<
+    'pretty' | 'raw' | 'preview' | 'headers' | 'cookies' | 'tests' | 'console' | 'examples' | 'diff'
+  >('pretty');
+  const [selectedExampleId, setSelectedExampleId] = useState<string>('');
   const [search, setSearch] = useState('');
   const [copied, setCopied] = useState(false);
   const { notify } = useToast();
@@ -117,6 +124,8 @@ export function ResponseViewer({
               ['cookies', `Cookies (${response.cookies.length})`],
               ['tests', `Tests (${passedTests}/${testResults.length})`],
               ['console', `Console (${scriptLogs.length})`],
+              ['examples', `Examples (${examples.length})`],
+              ['diff', 'Compare'],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -160,6 +169,28 @@ export function ResponseViewer({
             {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
             {copied ? 'Copied' : 'Copy'}
           </button>
+          {onSaveExample && (
+            <button
+              type="button"
+              onClick={() => {
+                onSaveExample({
+                  id: crypto.randomUUID(),
+                  name: `Example ${examples.length + 1} (${response.status})`,
+                  status: response.status,
+                  statusText: response.statusText,
+                  headers: response.headers,
+                  body: response.body,
+                  createdAt: new Date().toISOString(),
+                });
+                notify('Saved response as Example', 'success');
+              }}
+              className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-indigo-300 hover:bg-zinc-800"
+              title="Save this response as a mock example"
+            >
+              <BookmarkPlus className="h-3 w-3" />
+              Save Example
+            </button>
+          )}
         </div>
       </div>
 
@@ -322,6 +353,98 @@ export function ResponseViewer({
                 </div>
               ))
             )}
+          </div>
+        )}
+
+        {tab === 'examples' && (
+          <div className="flex flex-col gap-3 text-xs">
+            {examples.length === 0 ? (
+              <div className="p-4 text-center text-zinc-500">
+                No saved examples yet. Click &ldquo;Save Example&rdquo; above to store a response for mock serving and comparison.
+              </div>
+            ) : (
+              examples.map((ex) => (
+                <div key={ex.id} className="rounded border border-zinc-800 bg-zinc-900/40 p-3">
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <span className="font-semibold text-zinc-200">{ex.name}</span>
+                    <span className="font-mono text-[11px] text-emerald-400">
+                      {ex.status} {ex.statusText}
+                    </span>
+                  </div>
+                  <pre className="max-h-40 overflow-auto rounded bg-zinc-950/60 p-2 font-mono text-[11px] text-zinc-300">
+                    {ex.body.slice(0, 4000)}
+                  </pre>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
+        {tab === 'diff' && (
+          <div className="flex flex-col gap-3 text-xs">
+            <div className="flex items-center gap-2">
+              <span className="text-zinc-400">Compare current response against:</span>
+              <select
+                value={selectedExampleId}
+                onChange={(e) => setSelectedExampleId(e.target.value)}
+                className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200"
+              >
+                <option value="">Previous Run</option>
+                {examples.map((ex) => (
+                  <option key={ex.id} value={ex.id}>
+                    Example: {ex.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {(() => {
+              const baselineText = selectedExampleId
+                ? (examples.find((e) => e.id === selectedExampleId)?.body ?? '')
+                : (previousResponse?.body ?? '');
+              if (!baselineText) {
+                return (
+                  <div className="p-4 text-center text-zinc-500">
+                    Send this request twice (or select a Saved Example) to view a line-by-line diff.
+                  </div>
+                );
+              }
+              const oldLines = baselineText.slice(0, 50_000).split('\n');
+              const newLines = response.body.slice(0, 50_000).split('\n');
+              const maxLen = Math.min(400, Math.max(oldLines.length, newLines.length));
+              const rows: React.ReactNode[] = [];
+              for (let i = 0; i < maxLen; i++) {
+                const a = oldLines[i];
+                const b = newLines[i];
+                if (a === b) {
+                  rows.push(
+                    <div key={i} className="text-zinc-500">
+                      {'  '}
+                      {b ?? ''}
+                    </div>
+                  );
+                } else {
+                  if (a !== undefined) {
+                    rows.push(
+                      <div key={`-${i}`} className="bg-rose-500/15 text-rose-300">
+                        - {a}
+                      </div>
+                    );
+                  }
+                  if (b !== undefined) {
+                    rows.push(
+                      <div key={`+${i}`} className="bg-emerald-500/15 text-emerald-300">
+                        + {b}
+                      </div>
+                    );
+                  }
+                }
+              }
+              return (
+                <pre className="max-h-96 overflow-auto rounded border border-zinc-800 bg-zinc-900/40 p-2.5 font-mono text-[11px]">
+                  {rows}
+                </pre>
+              );
+            })()}
           </div>
         )}
       </div>

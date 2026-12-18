@@ -19,9 +19,12 @@ import type {
   LoadTestPayload,
   McpServerProfile,
   ProjectMeta,
+  StoredCookie,
   WorkspaceExportBundle,
 } from '../shared/types.js';
+import { runCollectionBenchmark } from './benchmarkRunner.js';
 import { runCollection } from './collectionRunner.js';
+import { getCookies, saveCookies } from './cookieJar.js';
 import { runApiFlow } from './flowRunner.js';
 import { pickNativeFolder } from './folderPicker.js';
 import { executeHttpRequest } from './httpRunner.js';
@@ -32,6 +35,11 @@ import {
   parsePostmanEnvironment,
 } from './importers.js';
 import { runLoadTest } from './loadTester.js';
+import {
+  getMockServerStatus,
+  startMockServer,
+  stopMockServer,
+} from './mockServer.js';
 import {
   callMcpTool,
   connectMcpServer,
@@ -267,7 +275,9 @@ app.post<{ Body: ExecuteRequestPayload }>('/api/execute', async (req) => {
     req.body.request,
     vars,
     project.settings,
-    inheritedAuth
+    inheritedAuth,
+    config.settings,
+    project.folderPath
   );
 
   // 2. Post-response script
@@ -299,18 +309,22 @@ app.post<{ Body: ExecuteRequestPayload }>('/api/execute', async (req) => {
     response.envUpdates = allEnvUpdates;
   }
 
-  const history = await appendHistory(project.folderPath, {
-    id: randomUUID(),
-    timestamp: new Date().toISOString(),
-    method: req.body.request.method,
-    url: req.body.request.url,
-    resolvedUrl: response.resolvedUrl,
-    status: response.status,
-    statusText: response.statusText,
-    durationMs: response.durationMs,
-    sizeBytes: response.sizeBytes,
-    requestSnapshot: req.body.request,
-  });
+  const history = await appendHistory(
+    project.folderPath,
+    {
+      id: randomUUID(),
+      timestamp: new Date().toISOString(),
+      method: req.body.request.method,
+      url: req.body.request.url,
+      resolvedUrl: response.resolvedUrl,
+      status: response.status,
+      statusText: response.statusText,
+      durationMs: response.durationMs,
+      sizeBytes: response.sizeBytes,
+      requestSnapshot: req.body.request,
+    },
+    config.settings?.historyLimit
+  );
 
   return { response, history };
 });
@@ -840,6 +854,102 @@ app.post<{ Body: { folderPath: string; flow: ApiFlow } }>(
   }
 );
 
+// ============================================================================
+// Dashboard Benchmark, Mock Server, Cookie Jar & .env Sync
+// ============================================================================
+
+app.post<{
+  Body: {
+    folderPath: string;
+    collectionId: string;
+    iterations?: number;
+    concurrency?: number;
+  };
+}>('/api/dashboard/benchmark', async (req, reply) => {
+  const config = await getGlobalConfig();
+  const project = await ensureProjectFolder(req.body.folderPath);
+  const collection = project.collections.find((c) => c.id === req.body.collectionId);
+  if (!collection) {
+    return reply.code(404).send({ error: 'Collection not found' });
+  }
+  const activeEnv = project.environments.find(
+    (e) => e.id === project.activeEnvironmentId
+  );
+  const vars = buildVariableMap(
+    config.globalVariables,
+    activeEnv?.variables ?? [],
+    collection.variables ?? []
+  );
+  const result = await runCollectionBenchmark({
+    collection,
+    vars,
+    settings: project.settings,
+    iterations: req.body.iterations ?? 1,
+    concurrency: req.body.concurrency ?? 1,
+  });
+  return { result };
+});
+
+app.get('/api/mock/status', async () => getMockServerStatus());
+
+app.post<{ Body: { folderPath: string; collectionId: string; port?: number } }>(
+  '/api/mock/start',
+  async (req, reply) => {
+    const project = await ensureProjectFolder(req.body.folderPath);
+    const col = project.collections.find((c) => c.id === req.body.collectionId);
+    if (!col) return reply.code(404).send({ error: 'Collection not found' });
+    return await startMockServer(col, req.body.port ?? 4311);
+  }
+);
+
+app.post('/api/mock/stop', async () => {
+  await stopMockServer();
+  return getMockServerStatus();
+});
+
+app.get<{ Querystring: { folderPath: string } }>('/api/cookies', async (req) => {
+  return { cookies: await getCookies(req.query.folderPath) };
+});
+
+app.put<{ Body: { folderPath: string; cookies: StoredCookie[] } }>(
+  '/api/cookies',
+  async (req) => {
+    return { cookies: await saveCookies(req.body.folderPath, req.body.cookies) };
+  }
+);
+
+app.delete<{ Querystring: { folderPath: string } }>('/api/cookies', async (req) => {
+  await saveCookies(req.query.folderPath, []);
+  return { ok: true };
+});
+
+app.post<{ Body: { folderPath: string; name: string; content: string } }>(
+  '/api/import/dotenv',
+  async (req) => {
+    const variables: KeyValuePair[] = [];
+    for (const rawLine of req.body.content.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith('#')) continue;
+      const eq = line.indexOf('=');
+      if (eq <= 0) continue;
+      const key = line.slice(0, eq).trim();
+      const value = line
+        .slice(eq + 1)
+        .trim()
+        .replace(/^["']|["']$/g, '');
+      const secret = /secret|token|key|password|pwd|auth/i.test(key);
+      variables.push({ id: randomUUID(), key, value, enabled: true, secret });
+    }
+    const env: Environment = {
+      id: randomUUID(),
+      name: req.body.name.trim() || '.env Environment',
+      variables,
+    };
+    await saveEnvironment(req.body.folderPath, env);
+    return { environment: env };
+  }
+);
+
 function findAvailablePort(startPort: number): Promise<number> {
   return new Promise((resolve) => {
     const srv = net.createServer();
@@ -906,6 +1016,7 @@ async function startServer() {
     }
 
     const shutdown = async () => {
+      await stopMockServer();
       await app.close();
       process.exit(0);
     };

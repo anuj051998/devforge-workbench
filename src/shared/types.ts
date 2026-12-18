@@ -95,6 +95,10 @@ export interface ProjectSettings {
   timeoutMs: number;
   verifySsl: boolean;
   followRedirects: boolean;
+  certPemPath?: string;
+  keyPemPath?: string;
+  pfxPath?: string;
+  passphrase?: string;
 }
 
 export interface ProjectMeta {
@@ -198,6 +202,52 @@ export interface ExecuteResponsePayload {
   testResults?: TestAssertionResult[];
   scriptLogs?: string[];
   envUpdates?: Record<string, string>;
+}
+
+export interface StoredCookie {
+  domain: string;
+  name: string;
+  value: string;
+  raw: string;
+}
+
+export interface EndpointBenchmarkStat {
+  requestId: string;
+  name: string;
+  method: HttpMethod;
+  url: string;
+  count: number;
+  successCount: number;
+  failCount: number;
+  minMs: number;
+  avgMs: number;
+  p95Ms: number;
+  maxMs: number;
+  avgBytes: number;
+  testsPassed: number;
+  testsFailed: number;
+}
+
+export interface CollectionBenchmarkResult {
+  collectionName: string;
+  totalRequests: number;
+  succeeded: number;
+  failed: number;
+  successRate: number;
+  totalTests: number;
+  passedTests: number;
+  failedTests: number;
+  totalDurationMs: number;
+  rps: number;
+  minMs: number;
+  avgMs: number;
+  p50Ms: number;
+  p95Ms: number;
+  p99Ms: number;
+  maxMs: number;
+  totalBytes: number;
+  statusCounts: Record<string, number>;
+  endpoints: EndpointBenchmarkStat[];
 }
 
 export interface WorkspaceExportBundle {

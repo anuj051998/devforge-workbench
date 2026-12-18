@@ -1,6 +1,7 @@
 import type {
   ApiFlow,
   Collection,
+  CollectionBenchmarkResult,
   CollectionRunPayload,
   CollectionRunResult,
   Environment,
@@ -20,6 +21,7 @@ import type {
   ProjectData,
   ProjectMeta,
   SseEventItem,
+  StoredCookie,
   WorkspaceExportBundle,
   WsMessage,
 } from '../shared/types';
@@ -302,4 +304,58 @@ export const api = {
         body: JSON.stringify(payload),
       }
     ),
+  runBenchmark: (payload: {
+    folderPath: string;
+    collectionId: string;
+    iterations?: number;
+    concurrency?: number;
+  }) =>
+    jsonFetch<{ result: CollectionBenchmarkResult }>('/api/dashboard/benchmark', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getMockStatus: () =>
+    jsonFetch<{
+      running: boolean;
+      port: number;
+      url: string;
+      collectionName: string;
+      routeCount: number;
+    }>('/api/mock/status'),
+  startMock: (folderPath: string, collectionId: string, port = 4311) =>
+    jsonFetch<{
+      running: boolean;
+      port: number;
+      url: string;
+      collectionName: string;
+      routeCount: number;
+    }>('/api/mock/start', {
+      method: 'POST',
+      body: JSON.stringify({ folderPath, collectionId, port }),
+    }),
+  stopMock: () =>
+    jsonFetch<{
+      running: boolean;
+      port: number;
+      url: string;
+      collectionName: string;
+      routeCount: number;
+    }>('/api/mock/stop', {
+      method: 'POST',
+      body: '{}',
+    }),
+  getCookies: (folderPath: string) =>
+    jsonFetch<{ cookies: StoredCookie[] }>(
+      `/api/cookies?folderPath=${encodeURIComponent(folderPath)}`
+    ),
+  clearCookies: (folderPath: string) =>
+    jsonFetch<{ ok: boolean }>(
+      `/api/cookies?folderPath=${encodeURIComponent(folderPath)}`,
+      { method: 'DELETE' }
+    ),
+  importDotenv: (folderPath: string, name: string, content: string) =>
+    jsonFetch<{ environment: Environment }>('/api/import/dotenv', {
+      method: 'POST',
+      body: JSON.stringify({ folderPath, name, content }),
+    }),
 };

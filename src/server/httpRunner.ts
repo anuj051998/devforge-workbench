@@ -1,17 +1,22 @@
-import { Agent, fetch as undiciFetch } from 'undici';
+import fs from 'node:fs/promises';
+import { Agent, fetch as undiciFetch, ProxyAgent } from 'undici';
 import type {
+  AppSettings,
   AuthConfig,
   ExecuteResponsePayload,
   HttpRequestItem,
   ProjectSettings,
 } from '../shared/types.js';
+import { buildCookieHeaderForUrl, upsertResponseCookies } from './cookieJar.js';
 import { applyPathParams, interpolateString } from './variables.js';
 
 export async function executeHttpRequest(
   reqItem: HttpRequestItem,
   vars: Record<string, string>,
   settings: ProjectSettings,
-  inheritedAuth?: AuthConfig
+  inheritedAuth?: AuthConfig,
+  appSettings?: AppSettings,
+  cookieFolderPath?: string
 ): Promise<ExecuteResponsePayload> {
   const start = performance.now();
   let resolvedUrl = '';
@@ -62,6 +67,17 @@ export async function executeHttpRequest(
     }
 
     resolvedUrl = urlObj.toString();
+
+    if (appSettings?.defaultUserAgent?.trim() && !hasHeaderCaseInsensitive(headers, 'user-agent')) {
+      headers['User-Agent'] = appSettings.defaultUserAgent.trim();
+    }
+    if (appSettings?.noCacheHeader && !hasHeaderCaseInsensitive(headers, 'cache-control')) {
+      headers['Cache-Control'] = 'no-cache';
+    }
+    if (cookieFolderPath && !hasHeaderCaseInsensitive(headers, 'cookie')) {
+      const cookieHdr = await buildCookieHeaderForUrl(cookieFolderPath, resolvedUrl);
+      if (cookieHdr) headers['Cookie'] = cookieHdr;
+    }
 
     // Prepare body
     let bodyPayload: string | undefined;
@@ -132,11 +148,25 @@ export async function executeHttpRequest(
       }
     }
 
-    const dispatcher = new Agent({
-      connect: {
-        rejectUnauthorized: settings.verifySsl,
-      },
-    });
+    const connectOpts: Record<string, unknown> = {
+      rejectUnauthorized: settings.verifySsl,
+    };
+    if (settings.certPemPath?.trim() && settings.keyPemPath?.trim()) {
+      connectOpts.cert = await fs.readFile(settings.certPemPath.trim());
+      connectOpts.key = await fs.readFile(settings.keyPemPath.trim());
+    } else if (settings.pfxPath?.trim()) {
+      connectOpts.pfx = await fs.readFile(settings.pfxPath.trim());
+      if (settings.passphrase) connectOpts.passphrase = settings.passphrase;
+    }
+
+    const dispatcher = appSettings?.proxyUrl?.trim()
+      ? new ProxyAgent({
+          uri: appSettings.proxyUrl.trim(),
+          requestTls: connectOpts,
+        })
+      : new Agent({
+          connect: connectOpts,
+        });
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), settings.timeoutMs || 30000);
@@ -185,6 +215,10 @@ export async function executeHttpRequest(
           respHeaders[k] = v;
         }
       });
+
+      if (cookieFolderPath && cookies.length > 0) {
+        await upsertResponseCookies(cookieFolderPath, resolvedUrl, cookies);
+      }
 
       return {
         ok: response.status >= 200 && response.status < 400,

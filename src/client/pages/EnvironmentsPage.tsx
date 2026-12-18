@@ -1,6 +1,7 @@
-import { Globe, Plus, Save, Trash2 } from 'lucide-react';
+import { Globe, Plus, Save, Trash2, Upload } from 'lucide-react';
 import { useState } from 'react';
 import type { Environment, GlobalConfig, ProjectData } from '../../shared/types';
+import { api } from '../api';
 import { ConfirmDialog } from '../components/Dialogs';
 import { KeyValueEditor } from '../components/KeyValueEditor';
 import { useToast } from '../components/ToastProvider';
@@ -76,14 +77,41 @@ export function EnvironmentsPage({
 
         <div className="mb-1.5 flex items-center justify-between px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
           <span>Project Environments</span>
-          <button
-            type="button"
-            onClick={createEnv}
-            className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
-            title="New Environment"
-          >
-            <Plus className="h-3.5 w-3.5" />
-          </button>
+          <div className="flex items-center gap-1">
+            <label
+              className="cursor-pointer rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+              title="Import .env file"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              <input
+                type="file"
+                accept=".env,.txt"
+                className="hidden"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  const content = await f.text();
+                  const res = await api.importDotenv(
+                    project.folderPath,
+                    f.name.replace(/^\./, '') || 'dotenv',
+                    content
+                  );
+                  setEnvs((prev) => [...prev, res.environment]);
+                  setSelectedId(res.environment.id);
+                  await onSaveEnvironment(res.environment);
+                  notify(`Imported ${res.environment.variables.length} vars from ${f.name}`, 'success');
+                }}
+              />
+            </label>
+            <button
+              type="button"
+              onClick={createEnv}
+              className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+              title="New Environment"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto">
