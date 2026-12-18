@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { MonitorConfig, MonitorRunRecord } from '../shared/types.js';
 import { runCollection } from './collectionRunner.js';
 import { pushConsoleLog } from './consoleLog.js';
+import { emitRealtime } from './realtimeBus.js';
 import { runApiFlow } from './flowRunner.js';
 import { ensureProjectFolder, getFlows, getGlobalConfig } from './storage.js';
 import { buildVariableMap } from './variables.js';
@@ -90,6 +91,12 @@ export async function executeMonitorOnce(
     ok ? 'info' : 'error',
     `Monitor "${monitor.name}": ${summary} (${durationMs}ms)`
   );
+  emitRealtime({
+    channel: 'monitor',
+    timestamp: record.timestamp,
+    monitorId: monitor.id,
+    record,
+  });
   return record;
 }
 

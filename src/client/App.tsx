@@ -1,5 +1,6 @@
 import {
   Activity,
+  Cookie,
   Cpu,
   FileCode2,
   FolderGit2,
@@ -17,7 +18,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type {
   Collection,
   CollectionFolder,
@@ -32,23 +33,47 @@ import type {
 import { api } from './api';
 import { CollectionEditor } from './components/CollectionEditor';
 import { CommandPalette } from './components/CommandPalette';
+import { CookieJarDrawer } from './components/CookieJarDrawer';
 import { ConfirmDialog, PromptDialog } from './components/Dialogs';
+import { FolderEditor } from './components/FolderEditor';
 import { LoadTestModal } from './components/LoadTestModal';
 import { ImportModal } from './components/Modals';
 import { RequestEditor } from './components/RequestEditor';
 import { ResponseViewer } from './components/ResponseViewer';
 import { methodColor, Sidebar } from './components/Sidebar';
 import { useToast } from './components/ToastProvider';
-import { EnvironmentsPage } from './pages/EnvironmentsPage';
-import { FlowsPage } from './pages/FlowsPage';
-import { GrpcPage } from './pages/GrpcPage';
-import { LoadTestPage } from './pages/LoadTestPage';
-import { McpPage } from './pages/McpPage';
-import { MonitorsPage } from './pages/MonitorsPage';
-import { ProjectsPage } from './pages/ProjectsPage';
-import { RunnerPage } from './pages/RunnerPage';
-import { SettingsPage } from './pages/SettingsPage';
-import { WsPage } from './pages/WsPage';
+import { useRealtimeEvent, useRealtimeStatus } from './realtime';
+
+const EnvironmentsPage = lazy(() =>
+  import('./pages/EnvironmentsPage').then((m) => ({ default: m.EnvironmentsPage }))
+);
+const FlowsPage = lazy(() =>
+  import('./pages/FlowsPage').then((m) => ({ default: m.FlowsPage }))
+);
+const GrpcPage = lazy(() =>
+  import('./pages/GrpcPage').then((m) => ({ default: m.GrpcPage }))
+);
+const LoadTestPage = lazy(() =>
+  import('./pages/LoadTestPage').then((m) => ({ default: m.LoadTestPage }))
+);
+const McpPage = lazy(() =>
+  import('./pages/McpPage').then((m) => ({ default: m.McpPage }))
+);
+const MonitorsPage = lazy(() =>
+  import('./pages/MonitorsPage').then((m) => ({ default: m.MonitorsPage }))
+);
+const ProjectsPage = lazy(() =>
+  import('./pages/ProjectsPage').then((m) => ({ default: m.ProjectsPage }))
+);
+const RunnerPage = lazy(() =>
+  import('./pages/RunnerPage').then((m) => ({ default: m.RunnerPage }))
+);
+const SettingsPage = lazy(() =>
+  import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage }))
+);
+const WsPage = lazy(() =>
+  import('./pages/WsPage').then((m) => ({ default: m.WsPage }))
+);
 
 type AppPage =
   | 'http'
@@ -99,6 +124,14 @@ type WorkspaceTab =
       tabType: 'collection';
       collection: Collection;
       isDirty: boolean;
+    }
+  | {
+      tabId: string;
+      tabType: 'folder';
+      collectionId: string;
+      collectionName: string;
+      folder: CollectionFolder;
+      isDirty: boolean;
     };
 
 function makeBlankRequest(name = 'New Request'): HttpRequestItem {
@@ -128,10 +161,16 @@ export function App() {
   const [showImportModal, setShowImportModal] = useState(false);
   const [showLoadTestModal, setShowLoadTestModal] = useState(false);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
+  const [showCookieJar, setShowCookieJar] = useState(false);
   const [showConsole, setShowConsole] = useState(false);
   const [consoleLogs, setConsoleLogs] = useState<ConsoleLogEntry[]>([]);
   const [consoleSearch, setConsoleSearch] = useState('');
   const [consoleSource, setConsoleSource] = useState<string>('all');
+  const { status: realtimeStatus, eventCount: realtimeEventCount } = useRealtimeStatus();
+
+  useRealtimeEvent('console', (ev) => {
+    setConsoleLogs((prev) => [...prev.slice(-299), ev.entry]);
+  });
   const [promptState, setPromptState] = useState<{
     title: string;
     label: string;
@@ -219,6 +258,40 @@ export function App() {
     [project, tabs]
   );
 
+  const openFolderInTab = useCallback(
+    (collectionId: string, folderId: string) => {
+      if (!project) return;
+      const existing = tabs.find(
+        (t) =>
+          t.tabType === 'folder' &&
+          t.collectionId === collectionId &&
+          t.folder.id === folderId
+      );
+      if (existing) {
+        setActiveTabId(existing.tabId);
+        return;
+      }
+      const col = project.collections.find((c) => c.id === collectionId);
+      if (!col) return;
+      const folder = findFolderById(col.folders, folderId);
+      if (!folder) return;
+      const tabId = crypto.randomUUID();
+      setTabs((prev) => [
+        ...prev,
+        {
+          tabId,
+          tabType: 'folder',
+          collectionId,
+          collectionName: col.name,
+          folder: structuredClone(folder),
+          isDirty: false,
+        },
+      ]);
+      setActiveTabId(tabId);
+    },
+    [project, tabs]
+  );
+
   useEffect(() => {
     let cancelled = false;
     const boot = async (attempt = 0) => {
@@ -291,8 +364,43 @@ export function App() {
     );
   };
 
+  const updateActiveFolderTab = (
+    patch: Partial<Extract<WorkspaceTab, { tabType: 'folder' }>>
+  ) => {
+    if (!activeTabId) return;
+    setTabs((prev) =>
+      prev.map((t) =>
+        t.tabId === activeTabId && t.tabType === 'folder' ? { ...t, ...patch } : t
+      )
+    );
+  };
+
   const handleSaveTab = useCallback(async () => {
     if (!project || !activeTab) return;
+    if (activeTab.tabType === 'folder') {
+      const col = project.collections.find((c) => c.id === activeTab.collectionId);
+      if (!col) return;
+      const updatedCol: Collection = {
+        ...col,
+        folders: replaceFolderInTree(col.folders, activeTab.folder),
+      };
+      await api.saveCollection(project.folderPath, updatedCol);
+      setProject((prev) =>
+        prev
+          ? {
+              ...prev,
+              collections: prev.collections.map((c) =>
+                c.id === updatedCol.id ? updatedCol : c
+              ),
+            }
+          : prev
+      );
+      setTabs((prev) =>
+        prev.map((t) => (t.tabId === activeTab.tabId ? { ...t, isDirty: false } : t))
+      );
+      notify(`Saved folder "${activeTab.folder.name}"`, 'success');
+      return;
+    }
     if (activeTab.tabType === 'collection') {
       const updatedCol = activeTab.collection;
       await api.saveCollection(project.folderPath, updatedCol);
@@ -516,6 +624,21 @@ export function App() {
         </div>
 
         <div className="flex flex-col items-center gap-1.5">
+          <div
+            title={`Backend Socket: ${realtimeStatus} (${realtimeEventCount} live events)`}
+            className="flex h-7 w-12 items-center justify-center gap-1 rounded-md border border-zinc-800/80 bg-zinc-900/60 text-[9px] font-medium text-zinc-400"
+          >
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                realtimeStatus === 'connected'
+                  ? 'bg-emerald-400'
+                  : realtimeStatus === 'connecting'
+                    ? 'bg-amber-400 animate-pulse'
+                    : 'bg-rose-400 animate-pulse'
+              }`}
+            />
+            <span>{realtimeStatus === 'connected' ? 'Live' : 'Sync'}</span>
+          </div>
           <button
             type="button"
             onClick={async () => {
@@ -562,98 +685,108 @@ export function App() {
       </nav>
 
       {/* Route Views */}
-      {page === 'flows' ? (
-        <FlowsPage project={project} />
-      ) : page === 'mcp' ? (
-        <McpPage folderPath={project.folderPath} />
-      ) : page === 'ws' ? (
-        <WsPage folderPath={project.folderPath} />
-      ) : page === 'grpc' ? (
-        <GrpcPage />
-      ) : page === 'runner' || page === 'dashboard' ? (
-        <RunnerPage project={project} />
-      ) : page === 'monitors' ? (
-        <MonitorsPage project={project} />
-      ) : page === 'load-test' ? (
-        <LoadTestPage project={project} />
-      ) : page === 'environments' ? (
-        <EnvironmentsPage
-          config={config}
-          project={project}
-          onSaveGlobalConfig={async (updated) => {
-            const saved = await api.saveConfig(updated);
-            setConfig(saved);
-          }}
-          onSaveEnvironment={async (env) => {
-            const saved = await api.saveEnvironment(project.folderPath, env);
-            setProject((prev) => {
-              if (!prev) return prev;
-              const exists = prev.environments.some((e) => e.id === saved.id);
-              return {
-                ...prev,
-                environments: exists
-                  ? prev.environments.map((e) => (e.id === saved.id ? saved : e))
-                  : [...prev.environments, saved],
-              };
-            });
-          }}
-          onDeleteEnvironment={async (envId) => {
-            await api.deleteEnvironment(project.folderPath, envId);
-            setProject((prev) =>
-              prev
-                ? {
+      {page !== 'http' ? (
+        <Suspense
+          fallback={
+            <div className="flex flex-1 items-center justify-center bg-zinc-950 text-xs text-zinc-500">
+              Loading module...
+            </div>
+          }
+        >
+          {page === 'flows' ? (
+            <FlowsPage project={project} />
+          ) : page === 'mcp' ? (
+            <McpPage folderPath={project.folderPath} />
+          ) : page === 'ws' ? (
+            <WsPage folderPath={project.folderPath} />
+          ) : page === 'grpc' ? (
+            <GrpcPage />
+          ) : page === 'runner' || page === 'dashboard' ? (
+            <RunnerPage project={project} />
+          ) : page === 'monitors' ? (
+            <MonitorsPage project={project} />
+          ) : page === 'load-test' ? (
+            <LoadTestPage project={project} />
+          ) : page === 'environments' ? (
+            <EnvironmentsPage
+              config={config}
+              project={project}
+              onSaveGlobalConfig={async (updated) => {
+                const saved = await api.saveConfig(updated);
+                setConfig(saved);
+              }}
+              onSaveEnvironment={async (env) => {
+                const saved = await api.saveEnvironment(project.folderPath, env);
+                setProject((prev) => {
+                  if (!prev) return prev;
+                  const exists = prev.environments.some((e) => e.id === saved.id);
+                  return {
                     ...prev,
-                    environments: prev.environments.filter((e) => e.id !== envId),
-                    activeEnvironmentId:
-                      prev.activeEnvironmentId === envId
-                        ? null
-                        : prev.activeEnvironmentId,
-                  }
-                : prev
-            );
-          }}
-        />
-      ) : page === 'projects' ? (
-        <ProjectsPage
-          config={config}
-          project={project}
-          onOpenFolder={async (folderPath, name) => {
-            const data = await api.openProject(folderPath, name);
-            setConfig(data.config);
-            setProject(data.project);
-            setHistory(data.history);
-            setTabs([]);
-            setActiveTabId(null);
-            const firstReq = data.project.collections[0]?.requests[0];
-            if (firstReq) {
-              openRequestInTab(firstReq, data.project.collections[0].id);
-            }
-          }}
-          onForgetFolder={async (folderPath) => {
-            const res = await api.forgetProject(folderPath);
-            setConfig(res.config);
-          }}
-          onSaveMeta={async (meta) => {
-            const res = await api.saveProjectMeta(project.folderPath, meta);
-            setConfig(res.config);
-            setProject({
-              ...project,
-              settings: meta.settings,
-              auth: meta.auth,
-              headers: meta.headers,
-              preRequestScript: meta.preRequestScript,
-              postResponseScript: meta.postResponseScript,
-            });
-          }}
-        />
-      ) : page === 'settings' ? (
-        <SettingsPage
-          config={config}
-          onSaveConfig={async (updated) => {
-            const saved = await api.saveConfig(updated);
-            setConfig(saved);
-          }}
-        />
+                    environments: exists
+                      ? prev.environments.map((e) => (e.id === saved.id ? saved : e))
+                      : [...prev.environments, saved],
+                  };
+                });
+              }}
+              onDeleteEnvironment={async (envId) => {
+                await api.deleteEnvironment(project.folderPath, envId);
+                setProject((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        environments: prev.environments.filter((e) => e.id !== envId),
+                        activeEnvironmentId:
+                          prev.activeEnvironmentId === envId
+                            ? null
+                            : prev.activeEnvironmentId,
+                      }
+                    : prev
+                );
+              }}
+            />
+          ) : page === 'projects' ? (
+            <ProjectsPage
+              config={config}
+              project={project}
+              onOpenFolder={async (folderPath, name) => {
+                const data = await api.openProject(folderPath, name);
+                setConfig(data.config);
+                setProject(data.project);
+                setHistory(data.history);
+                setTabs([]);
+                setActiveTabId(null);
+                const firstReq = data.project.collections[0]?.requests[0];
+                if (firstReq) {
+                  openRequestInTab(firstReq, data.project.collections[0].id);
+                }
+              }}
+              onForgetFolder={async (folderPath) => {
+                const res = await api.forgetProject(folderPath);
+                setConfig(res.config);
+              }}
+              onSaveMeta={async (meta) => {
+                const res = await api.saveProjectMeta(project.folderPath, meta);
+                setConfig(res.config);
+                setProject({
+                  ...project,
+                  settings: meta.settings,
+                  auth: meta.auth,
+                  headers: meta.headers,
+                  preRequestScript: meta.preRequestScript,
+                  postResponseScript: meta.postResponseScript,
+                });
+              }}
+            />
+          ) : (
+            <SettingsPage
+              config={config}
+              onSaveConfig={async (updated) => {
+                const saved = await api.saveConfig(updated);
+                setConfig(saved);
+              }}
+            />
+          )}
+        </Suspense>
       ) : (
         <>
           <Sidebar
@@ -664,6 +797,9 @@ export function App() {
             }
             activeCollectionId={
               activeTab?.tabType === 'collection' ? activeTab.collection.id : undefined
+            }
+            activeFolderId={
+              activeTab?.tabType === 'folder' ? activeTab.folder.id : undefined
             }
             onOpenProjectModal={() => navigate('projects')}
             onOpenEnvModal={() => navigate('environments')}
@@ -701,6 +837,48 @@ export function App() {
               })
             }
             onEditCollection={(collectionId) => openCollectionInTab(collectionId)}
+            onEditFolder={(collectionId, folderId) => openFolderInTab(collectionId, folderId)}
+            onMoveRequest={async (requestId, fromCollectionId, toCollectionId, toFolderId) => {
+              const fromCol = project.collections.find((c) => c.id === fromCollectionId);
+              const toCol = project.collections.find((c) => c.id === toCollectionId);
+              if (!fromCol || !toCol) return;
+              const req = findRequestInCollection(fromCol, requestId);
+              if (!req) return;
+              if (fromCollectionId === toCollectionId) {
+                const stripped = removeRequestFromCollection(fromCol, requestId);
+                const moved = addRequestToCollection(stripped, req, toFolderId);
+                await api.saveCollection(project.folderPath, moved);
+                setProject({
+                  ...project,
+                  collections: project.collections.map((c) =>
+                    c.id === fromCollectionId ? moved : c
+                  ),
+                });
+              } else {
+                const updatedFrom = removeRequestFromCollection(fromCol, requestId);
+                const updatedTo = addRequestToCollection(toCol, req, toFolderId);
+                await api.saveCollection(project.folderPath, updatedFrom);
+                await api.saveCollection(project.folderPath, updatedTo);
+                setProject({
+                  ...project,
+                  collections: project.collections.map((c) =>
+                    c.id === fromCollectionId
+                      ? updatedFrom
+                      : c.id === toCollectionId
+                        ? updatedTo
+                        : c
+                  ),
+                });
+                setTabs((prev) =>
+                  prev.map((t) =>
+                    t.tabType === 'request' && t.request.id === requestId
+                      ? { ...t, collectionId: toCollectionId }
+                      : t
+                  )
+                );
+              }
+              notify(`Moved "${req.name}"`, 'success');
+            }}
             onRenameCollection={(collectionId) => {
               const col = project.collections.find((c) => c.id === collectionId);
               if (!col) return;
@@ -963,6 +1141,13 @@ export function App() {
                             {tab.collection.name || 'Untitled Collection'}
                           </span>
                         </>
+                      ) : tab.tabType === 'folder' ? (
+                        <>
+                          <FolderOpen className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+                          <span className="truncate">
+                            {tab.folder.name || 'Untitled Folder'}
+                          </span>
+                        </>
                       ) : (
                         <>
                           <span
@@ -997,18 +1182,40 @@ export function App() {
               >
                 <Plus className="h-3.5 w-3.5" />
               </button>
+              <div className="ml-auto flex items-center pr-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCookieJar(true)}
+                  className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-300 hover:bg-zinc-800"
+                  title="Inspect Persistent Cookie Jar"
+                >
+                  <Cookie className="h-3 w-3 text-amber-400" />
+                  Cookies
+                </button>
+              </div>
             </div>
 
             {activeTab ? (
               activeTab.tabType === 'collection' ? (
                 <CollectionEditor
                   collection={activeTab.collection}
+                  folderPath={project.folderPath}
                   isDirty={activeTab.isDirty}
                   tabSize={appSettings.tabSize}
                   showLineNumbers={appSettings.showLineNumbers}
                   autoClosePairs={appSettings.autoClosePairs}
                   onChange={(updated) =>
                     updateActiveCollectionTab({ collection: updated, isDirty: true })
+                  }
+                  onSave={handleSaveTab}
+                />
+              ) : activeTab.tabType === 'folder' ? (
+                <FolderEditor
+                  folder={activeTab.folder}
+                  collectionName={activeTab.collectionName}
+                  isDirty={activeTab.isDirty}
+                  onChange={(updated) =>
+                    updateActiveFolderTab({ folder: updated, isDirty: true })
                   }
                   onSave={handleSaveTab}
                 />
@@ -1175,6 +1382,13 @@ export function App() {
             await confirmState.onConfirm();
             setConfirmState(null);
           }}
+        />
+      )}
+
+      {showCookieJar && (
+        <CookieJarDrawer
+          folderPath={project.folderPath}
+          onClose={() => setShowCookieJar(false)}
         />
       )}
 
@@ -1347,4 +1561,33 @@ function removeFolderFromTree(
   return folders
     .filter((f) => f.id !== folderId)
     .map((f) => ({ ...f, folders: removeFolderFromTree(f.folders, folderId) }));
+}
+
+function replaceFolderInTree(
+  folders: CollectionFolder[],
+  updated: CollectionFolder
+): CollectionFolder[] {
+  return folders.map((f) =>
+    f.id === updated.id
+      ? updated
+      : { ...f, folders: replaceFolderInTree(f.folders, updated) }
+  );
+}
+
+function findRequestInCollection(
+  col: Collection,
+  requestId: string
+): HttpRequestItem | null {
+  const direct = col.requests.find((r) => r.id === requestId);
+  if (direct) return direct;
+  const searchFolders = (folders: CollectionFolder[]): HttpRequestItem | null => {
+    for (const f of folders) {
+      const found = f.requests.find((r) => r.id === requestId);
+      if (found) return found;
+      const nested = searchFolders(f.folders);
+      if (nested) return nested;
+    }
+    return null;
+  };
+  return searchFolders(col.folders);
 }

@@ -47,12 +47,20 @@ interface SidebarProps {
   history: HistoryEntry[];
   activeRequestId?: string;
   activeCollectionId?: string;
+  activeFolderId?: string;
   onOpenProjectModal: () => void;
   onOpenEnvModal: () => void;
   onOpenImportModal: () => void;
   onSelectEnvironment: (envId: string | null) => void;
   onCreateCollection: () => void;
   onEditCollection: (collectionId: string) => void;
+  onEditFolder: (collectionId: string, folderId: string) => void;
+  onMoveRequest: (
+    requestId: string,
+    fromCollectionId: string,
+    toCollectionId: string,
+    toFolderId?: string
+  ) => void;
   onRenameCollection: (collectionId: string) => void;
   onCreateFolder: (collectionId: string) => void;
   onRenameFolder: (collectionId: string, folderId: string) => void;
@@ -73,12 +81,15 @@ export function Sidebar({
   history,
   activeRequestId,
   activeCollectionId,
+  activeFolderId,
   onOpenProjectModal,
   onOpenEnvModal,
   onOpenImportModal,
   onSelectEnvironment,
   onCreateCollection,
   onEditCollection,
+  onEditFolder,
+  onMoveRequest,
   onRenameCollection,
   onCreateFolder,
   onRenameFolder,
@@ -230,10 +241,13 @@ export function Sidebar({
                   filter={lowerFilter}
                   activeRequestId={activeRequestId}
                   activeCollectionId={activeCollectionId}
+                  activeFolderId={activeFolderId}
                   isOpen={isOpen}
                   toggle={toggle}
                   onCreateRequest={onCreateRequest}
                   onEditCollection={onEditCollection}
+                  onEditFolder={onEditFolder}
+                  onMoveRequest={onMoveRequest}
                   onRenameCollection={onRenameCollection}
                   onCreateFolder={onCreateFolder}
                   onRenameFolder={onRenameFolder}
@@ -329,10 +343,13 @@ function CollectionNode({
   filter,
   activeRequestId,
   activeCollectionId,
+  activeFolderId,
   isOpen,
   toggle,
   onCreateRequest,
   onEditCollection,
+  onEditFolder,
+  onMoveRequest,
   onRenameCollection,
   onCreateFolder,
   onRenameFolder,
@@ -348,10 +365,18 @@ function CollectionNode({
   filter: string;
   activeRequestId?: string;
   activeCollectionId?: string;
+  activeFolderId?: string;
   isOpen: (id: string) => boolean;
   toggle: (id: string) => void;
   onCreateRequest: (collectionId: string, folderId?: string) => void;
   onEditCollection: (collectionId: string) => void;
+  onEditFolder: (collectionId: string, folderId: string) => void;
+  onMoveRequest: (
+    requestId: string,
+    fromCollectionId: string,
+    toCollectionId: string,
+    toFolderId?: string
+  ) => void;
   onRenameCollection: (collectionId: string) => void;
   onCreateFolder: (collectionId: string) => void;
   onRenameFolder: (collectionId: string, folderId: string) => void;
@@ -365,14 +390,37 @@ function CollectionNode({
 }) {
   const open = isOpen(collection.id);
   const isCollectionActive = activeCollectionId === collection.id;
+  const [dragOver, setDragOver] = useState(false);
 
   return (
     <div className="mb-1">
       <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragOver(true);
+        }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragOver(false);
+          try {
+            const raw = e.dataTransfer.getData('application/localpost-req');
+            if (!raw) return;
+            const { requestId, fromCollectionId } = JSON.parse(raw) as {
+              requestId: string;
+              fromCollectionId: string;
+            };
+            onMoveRequest(requestId, fromCollectionId, collection.id);
+          } catch {
+            // ignore
+          }
+        }}
         className={`group flex items-center justify-between rounded px-1.5 py-1 ${
-          isCollectionActive
-            ? 'bg-indigo-500/15 text-indigo-200 ring-1 ring-inset ring-indigo-500/40'
-            : 'hover:bg-zinc-900'
+          dragOver
+            ? 'bg-emerald-500/15 ring-1 ring-emerald-500/50'
+            : isCollectionActive
+              ? 'bg-indigo-500/15 text-indigo-200 ring-1 ring-inset ring-indigo-500/40'
+              : 'hover:bg-zinc-900'
         }`}
       >
         <div className="flex min-w-0 flex-1 items-center gap-1">
@@ -460,9 +508,12 @@ function CollectionNode({
               folder={folder}
               filter={filter}
               activeRequestId={activeRequestId}
+              activeFolderId={activeFolderId}
               isOpen={isOpen}
               toggle={toggle}
               onCreateRequest={onCreateRequest}
+              onEditFolder={onEditFolder}
+              onMoveRequest={onMoveRequest}
               onRenameFolder={onRenameFolder}
               onDeleteFolder={onDeleteFolder}
               onRenameRequest={onRenameRequest}
@@ -501,10 +552,12 @@ function FolderNode({
   folder,
   filter,
   activeRequestId,
-  activeCollectionId,
+  activeFolderId,
   isOpen,
   toggle,
   onCreateRequest,
+  onEditFolder,
+  onMoveRequest,
   onRenameFolder,
   onDeleteFolder,
   onRenameRequest,
@@ -516,10 +569,17 @@ function FolderNode({
   folder: CollectionFolder;
   filter: string;
   activeRequestId?: string;
-  activeCollectionId?: string;
+  activeFolderId?: string;
   isOpen: (id: string) => boolean;
   toggle: (id: string) => void;
   onCreateRequest: (collectionId: string, folderId?: string) => void;
+  onEditFolder: (collectionId: string, folderId: string) => void;
+  onMoveRequest: (
+    requestId: string,
+    fromCollectionId: string,
+    toCollectionId: string,
+    toFolderId?: string
+  ) => void;
   onRenameFolder: (collectionId: string, folderId: string) => void;
   onDeleteFolder: (collectionId: string, folderId: string) => void;
   onRenameRequest: (collectionId: string, req: HttpRequestItem) => void;
@@ -528,22 +588,63 @@ function FolderNode({
   onSelectRequest: (req: HttpRequestItem, collectionId: string) => void;
 }) {
   const open = isOpen(folder.id);
+  const isFolderActive = activeFolderId === folder.id;
+  const [dragOver, setDragOver] = useState(false);
+
   return (
     <div className="my-0.5">
-      <div className="group flex items-center justify-between rounded px-1.5 py-1 hover:bg-zinc-900">
-        <button
-          type="button"
-          onClick={() => toggle(folder.id)}
-          className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-xs text-zinc-300"
-        >
-          {open ? (
-            <ChevronDown className="h-3 w-3 shrink-0 text-zinc-500" />
-          ) : (
-            <ChevronRight className="h-3 w-3 shrink-0 text-zinc-500" />
-          )}
-          <Folder className="h-3.5 w-3.5 shrink-0 text-amber-400/80" />
-          <span className="truncate">{folder.name}</span>
-        </button>
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragOver(true);
+        }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragOver(false);
+          try {
+            const raw = e.dataTransfer.getData('application/localpost-req');
+            if (!raw) return;
+            const { requestId, fromCollectionId } = JSON.parse(raw) as {
+              requestId: string;
+              fromCollectionId: string;
+            };
+            onMoveRequest(requestId, fromCollectionId, collectionId, folder.id);
+          } catch {
+            // ignore
+          }
+        }}
+        className={`group flex items-center justify-between rounded px-1.5 py-1 ${
+          dragOver
+            ? 'bg-emerald-500/15 ring-1 ring-emerald-500/50'
+            : isFolderActive
+              ? 'bg-sky-500/15 text-sky-200 ring-1 ring-inset ring-sky-500/40'
+              : 'hover:bg-zinc-900'
+        }`}
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-1">
+          <button
+            type="button"
+            onClick={() => toggle(folder.id)}
+            className="rounded p-0.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+            title={open ? 'Collapse folder' : 'Expand folder'}
+          >
+            {open ? (
+              <ChevronDown className="h-3 w-3 shrink-0" />
+            ) : (
+              <ChevronRight className="h-3 w-3 shrink-0" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => onEditFolder(collectionId, folder.id)}
+            className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-xs text-zinc-300 hover:text-white"
+            title="Edit folder (Title & Authorization)"
+          >
+            <Folder className="h-3.5 w-3.5 shrink-0 text-amber-400/80" />
+            <span className="truncate">{folder.name}</span>
+          </button>
+        </div>
         <div className="hidden items-center gap-0.5 group-hover:flex">
           <button
             type="button"
@@ -580,9 +681,12 @@ function FolderNode({
               folder={sub}
               filter={filter}
               activeRequestId={activeRequestId}
+              activeFolderId={activeFolderId}
               isOpen={isOpen}
               toggle={toggle}
               onCreateRequest={onCreateRequest}
+              onEditFolder={onEditFolder}
+              onMoveRequest={onMoveRequest}
               onRenameFolder={onRenameFolder}
               onDeleteFolder={onDeleteFolder}
               onRenameRequest={onRenameRequest}
@@ -618,6 +722,7 @@ function FolderNode({
 
 function RequestRow({
   req,
+  collectionId,
   active,
   onSelect,
   onRename,
@@ -634,6 +739,14 @@ function RequestRow({
 }) {
   return (
     <div
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.setData(
+          'application/localpost-req',
+          JSON.stringify({ requestId: req.id, fromCollectionId: collectionId })
+        );
+        e.dataTransfer.effectAllowed = 'move';
+      }}
       className={`group flex items-center justify-between rounded px-1.5 py-1 text-xs ${
         active
           ? 'bg-indigo-500/15 text-zinc-100 ring-1 ring-indigo-500/40'

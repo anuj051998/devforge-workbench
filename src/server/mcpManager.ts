@@ -12,6 +12,7 @@ import type {
   McpSessionInfo,
   McpToolInfo,
 } from '../shared/types.js';
+import { emitRealtime } from './realtimeBus.js';
 import { interpolateString } from './variables.js';
 
 interface ActiveMcpSession {
@@ -28,14 +29,23 @@ function pushLog(
   level: McpLogEntry['level'],
   message: string
 ) {
-  session.logs.push({
+  const entry: McpLogEntry = {
     timestamp: new Date().toISOString(),
     level,
     message,
-  });
+  };
+  session.logs.push(entry);
   if (session.logs.length > 300) {
     session.logs.splice(0, session.logs.length - 300);
   }
+  emitRealtime({
+    channel: 'mcp',
+    timestamp: entry.timestamp,
+    sessionId: session.sessionId,
+    phase: 'log',
+    serverName: session.profile.name,
+    log: entry,
+  });
 }
 
 function splitArgs(raw?: string): string[] {
@@ -198,6 +208,14 @@ export async function connectMcpServer(
     `Handshake complete: ${tools.length} tools, ${resources.length} resources, ${prompts.length} prompts`
   );
 
+  emitRealtime({
+    channel: 'mcp',
+    timestamp: new Date().toISOString(),
+    sessionId,
+    phase: 'connected',
+    serverName: serverVersionInfo?.name ?? profile.name,
+  });
+
   return {
     sessionId,
     profileId: profile.id,
@@ -218,6 +236,13 @@ export async function disconnectMcpServer(sessionId: string): Promise<void> {
   } catch {
     // Ignore close errors
   }
+  emitRealtime({
+    channel: 'mcp',
+    timestamp: new Date().toISOString(),
+    sessionId,
+    phase: 'disconnected',
+    serverName: session.profile.name,
+  });
   sessions.delete(sessionId);
 }
 
@@ -234,10 +259,28 @@ export async function callMcpTool(
   const parsedArgs = JSON.parse(interpolated) as Record<string, unknown>;
 
   pushLog(session, 'rpc', `-> tools/call ${name}(${JSON.stringify(parsedArgs)})`);
+  emitRealtime({
+    channel: 'mcp',
+    timestamp: new Date().toISOString(),
+    sessionId,
+    phase: 'call-start',
+    serverName: session.profile.name,
+    toolName: name,
+  });
   const start = performance.now();
   const result = await session.client.callTool({ name, arguments: parsedArgs });
   const durationMs = Math.round(performance.now() - start);
   pushLog(session, 'rpc', `<- tools/call ${name} (${durationMs}ms)`);
+  emitRealtime({
+    channel: 'mcp',
+    timestamp: new Date().toISOString(),
+    sessionId,
+    phase: 'call-done',
+    serverName: session.profile.name,
+    toolName: name,
+    durationMs,
+    ok: true,
+  });
   return { durationMs, result };
 }
 

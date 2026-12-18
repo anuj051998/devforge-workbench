@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { fetch as undiciFetch } from 'undici';
 import type { KeyValuePair, SseEventItem } from '../shared/types.js';
+import { emitRealtime } from './realtimeBus.js';
 import { interpolateString } from './variables.js';
 
 interface ActiveSseSession {
@@ -17,18 +18,27 @@ function pushEvent(
   session: ActiveSseSession,
   event: string,
   data: string,
-  eventId?: string
+  eventId?: string,
+  phase: 'open' | 'event' | 'close' | 'error' = 'event'
 ) {
-  session.events.push({
+  const item: SseEventItem = {
     id: randomUUID(),
     timestamp: new Date().toISOString(),
     event,
     eventId,
     data,
-  });
+  };
+  session.events.push(item);
   if (session.events.length > 500) {
     session.events.splice(0, session.events.length - 500);
   }
+  emitRealtime({
+    channel: 'sse',
+    timestamp: item.timestamp,
+    sessionId: session.sessionId,
+    phase,
+    event: item,
+  });
 }
 
 export async function connectSse(
@@ -65,12 +75,12 @@ export async function connectSse(
     });
     if (!res.ok || !res.body) {
       session.status = 'error';
-      pushEvent(session, 'system', `HTTP ${res.status} ${res.statusText}`);
+      pushEvent(session, 'system', `HTTP ${res.status} ${res.statusText}`, undefined, 'error');
       return { sessionId, status: session.status, events: session.events };
     }
 
     session.status = 'open';
-    pushEvent(session, 'system', `Connected to SSE stream (${url})`);
+    pushEvent(session, 'system', `Connected to SSE stream (${url})`, undefined, 'open');
 
     // Read stream in background
     void (async () => {

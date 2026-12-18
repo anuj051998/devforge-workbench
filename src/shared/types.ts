@@ -514,3 +514,100 @@ export type FlowProgressEvent =
   | { type: 'step-done'; result: FlowStepResult }
   | { type: 'flow-done'; result: FlowRunResult }
   | { type: 'error'; error: string };
+
+export type RealtimeChannel =
+  | 'http'
+  | 'runner'
+  | 'loadtest'
+  | 'flow'
+  | 'mcp'
+  | 'ws'
+  | 'sse'
+  | 'grpc'
+  | 'monitor'
+  | 'console';
+
+export type RealtimeEvent =
+  | {
+      channel: 'console';
+      timestamp: string;
+      entry: ConsoleLogEntry;
+    }
+  | {
+      channel: 'http';
+      timestamp: string;
+      phase: 'start' | 'done' | 'error';
+      method: HttpMethod;
+      url: string;
+      status?: number;
+      durationMs?: number;
+      error?: string;
+    }
+  | {
+      channel: 'loadtest';
+      timestamp: string;
+      runId: string;
+      phase: 'start' | 'tick' | 'done';
+      completed: number;
+      total: number;
+      succeeded: number;
+      failed: number;
+      elapsedMs: number;
+      rps: number;
+      avgMs: number;
+      p95Ms: number;
+      statusCounts: Record<string, number>;
+      result?: LoadTestResult;
+    }
+  | {
+      channel: 'runner';
+      timestamp: string;
+      runId: string;
+      event: RunnerStreamEvent;
+    }
+  | {
+      channel: 'flow';
+      timestamp: string;
+      flowId: string;
+      event: FlowProgressEvent;
+    }
+  | {
+      channel: 'mcp';
+      timestamp: string;
+      sessionId: string;
+      phase: 'connecting' | 'connected' | 'disconnected' | 'log' | 'call-start' | 'call-done';
+      serverName?: string;
+      toolName?: string;
+      durationMs?: number;
+      ok?: boolean;
+      log?: McpLogEntry;
+    }
+  | {
+      channel: 'ws';
+      timestamp: string;
+      sessionId: string;
+      phase: 'open' | 'message' | 'close' | 'error';
+      message?: WsMessage;
+    }
+  | {
+      channel: 'sse';
+      timestamp: string;
+      sessionId: string;
+      phase: 'open' | 'event' | 'close' | 'error';
+      event?: SseEventItem;
+    }
+  | {
+      channel: 'grpc';
+      timestamp: string;
+      phase: 'start' | 'done' | 'error';
+      service: string;
+      method: string;
+      durationMs?: number;
+      error?: string;
+    }
+  | {
+      channel: 'monitor';
+      timestamp: string;
+      monitorId: string;
+      record: MonitorRunRecord;
+    };

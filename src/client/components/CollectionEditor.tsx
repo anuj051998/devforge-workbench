@@ -1,8 +1,10 @@
-import { FolderGit2, Save } from 'lucide-react';
-import { useState } from 'react';
+import { FolderGit2, Play, Radio, Save, Square } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import type { AuthConfig, Collection, CollectionFolder } from '../../shared/types';
+import { api } from '../api';
 import { CodeEditor } from './CodeEditor';
 import { KeyValueEditor } from './KeyValueEditor';
+import { useToast } from './ToastProvider';
 
 type CollectionTab = 'overview' | 'headers' | 'auth' | 'variables' | 'scripts';
 
@@ -15,6 +17,7 @@ function countRequestsInFolders(folders: CollectionFolder[]): number {
 
 export function CollectionEditor({
   collection,
+  folderPath,
   isDirty,
   tabSize = 2,
   showLineNumbers = true,
@@ -23,6 +26,7 @@ export function CollectionEditor({
   onSave,
 }: {
   collection: Collection;
+  folderPath: string;
   isDirty: boolean;
   tabSize?: number;
   showLineNumbers?: boolean;
@@ -32,6 +36,19 @@ export function CollectionEditor({
 }) {
   const [tab, setTab] = useState<CollectionTab>('overview');
   const [saving, setSaving] = useState(false);
+  const [mockPort, setMockPort] = useState(4311);
+  const [mockStatus, setMockStatus] = useState<{
+    running: boolean;
+    port: number;
+    url: string;
+    collectionName: string;
+    routeCount: number;
+  } | null>(null);
+  const { notify } = useToast();
+
+  useEffect(() => {
+    void api.getMockStatus().then(setMockStatus).catch(() => {});
+  }, []);
 
   const auth: AuthConfig = collection.auth ?? { type: 'none' };
   const totalRequests =
@@ -169,6 +186,70 @@ export function CollectionEditor({
                     .filter(Boolean)
                     .join(' + ') || 'None'}
                 </div>
+              </div>
+            </div>
+
+            {/* One-Click Local Mock Server */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-900/30 p-4">
+              <div className="flex items-center gap-3">
+                <Radio
+                  className={`h-4 w-4 ${
+                    mockStatus?.running && mockStatus.collectionName === collection.name
+                      ? 'text-emerald-400'
+                      : 'text-zinc-500'
+                  }`}
+                />
+                <div>
+                  <div className="font-semibold text-zinc-200">
+                    Local Mock Server (Saved Examples)
+                  </div>
+                  <div className="text-[11px] text-zinc-400">
+                    {mockStatus?.running && mockStatus.collectionName === collection.name ? (
+                      <>
+                        Serving {mockStatus.routeCount} routes on{' '}
+                        <span className="font-mono text-emerald-300">
+                          {mockStatus.url}
+                        </span>
+                      </>
+                    ) : (
+                      'Serve saved request examples locally for frontend development.'
+                    )}
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  value={mockPort}
+                  onChange={(e) => setMockPort(Number(e.target.value) || 4311)}
+                  disabled={Boolean(mockStatus?.running)}
+                  className="w-20 rounded border border-zinc-700 bg-zinc-950 px-2 py-1 font-mono text-zinc-200 disabled:opacity-50"
+                />
+                {mockStatus?.running && mockStatus.collectionName === collection.name ? (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const s = await api.stopMock();
+                      setMockStatus(s);
+                      notify('Mock server stopped', 'info');
+                    }}
+                    className="inline-flex items-center gap-1 rounded bg-rose-600 px-3 py-1.5 font-medium text-white hover:bg-rose-500"
+                  >
+                    <Square className="h-3 w-3 fill-current" /> Stop Mock
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const s = await api.startMock(folderPath, collection.id, mockPort);
+                      setMockStatus(s);
+                      notify(`Mock server started on ${s.url ?? `port ${mockPort}`}`, 'success');
+                    }}
+                    className="inline-flex items-center gap-1 rounded bg-emerald-600 px-3 py-1.5 font-medium text-white hover:bg-emerald-500"
+                  >
+                    <Play className="h-3 w-3 fill-current" /> Start Mock
+                  </button>
+                )}
               </div>
             </div>
           </div>

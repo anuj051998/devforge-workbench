@@ -1,5 +1,5 @@
-import { Download, Gauge, Play } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Download, Gauge, Play, Square } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
 import type {
   CollectionFolder,
   HttpMethod,
@@ -9,6 +9,7 @@ import type {
 } from '../../shared/types';
 import { api } from '../api';
 import { useToast } from '../components/ToastProvider';
+import { useRealtimeEvent } from '../realtime';
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -51,7 +52,39 @@ export function LoadTestPage({ project }: { project: ProjectData }) {
   const [durationSeconds, setDurationSeconds] = useState(10);
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<LoadTestResult | null>(null);
+  const [liveTick, setLiveTick] = useState<{
+    completed: number;
+    total: number;
+    succeeded: number;
+    failed: number;
+    elapsedMs: number;
+    rps: number;
+    avgMs: number;
+    p95Ms: number;
+    statusCounts: Record<string, number>;
+  } | null>(null);
+  const activeRunIdRef = useRef<string | null>(null);
   const { notify } = useToast();
+
+  useRealtimeEvent('loadtest', (ev) => {
+    if (ev.runId !== activeRunIdRef.current) return;
+    if (ev.phase === 'start' || ev.phase === 'tick') {
+      setLiveTick({
+        completed: ev.completed,
+        total: ev.total,
+        succeeded: ev.succeeded,
+        failed: ev.failed,
+        elapsedMs: ev.elapsedMs,
+        rps: ev.rps,
+        avgMs: ev.avgMs,
+        p95Ms: ev.p95Ms,
+        statusCounts: ev.statusCounts,
+      });
+    } else if (ev.phase === 'done' && ev.result) {
+      setResult(ev.result);
+      setLiveTick(null);
+    }
+  });
 
   const chosen =
     selectedIdx !== 'custom' ? savedRequests[Number(selectedIdx)] : undefined;
@@ -73,7 +106,11 @@ export function LoadTestPage({ project }: { project: ProjectData }) {
         };
 
     if (!req.url.trim()) return;
+    const runId = crypto.randomUUID();
+    activeRunIdRef.current = runId;
     setRunning(true);
+    setLiveTick(null);
+    setResult(null);
     try {
       const res = await api.loadTest({
         request: req,
@@ -82,14 +119,23 @@ export function LoadTestPage({ project }: { project: ProjectData }) {
         concurrency,
         totalRequests: mode === 'count' ? totalRequests : undefined,
         durationSeconds: mode === 'duration' ? durationSeconds : undefined,
+        runId,
       });
       setResult(res.result);
       notify(`Load test finished: ${res.result.rps} req/s`, 'success');
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Load test failed', 'error');
     } finally {
+      activeRunIdRef.current = null;
+      setLiveTick(null);
       setRunning(false);
     }
+  };
+
+  const handleStop = async () => {
+    if (!activeRunIdRef.current) return;
+    await api.stopLoadTest(activeRunIdRef.current);
+    notify('Stopping load test...', 'info');
   };
 
   const downloadFile = (filename: string, content: string, mime: string) => {
@@ -256,18 +302,65 @@ export function LoadTestPage({ project }: { project: ProjectData }) {
             )}
           </div>
 
-          <div className="flex justify-end">
-            <button
-              type="button"
-              disabled={running}
-              onClick={handleRun}
-              className="inline-flex items-center gap-1.5 rounded bg-amber-600 px-4 py-2 font-semibold text-white hover:bg-amber-500 disabled:opacity-50"
-            >
-              <Play className="h-3.5 w-3.5 fill-current" />
-              {running ? 'Running Load Test...' : 'Run Load Test'}
-            </button>
+          <div className="flex justify-end gap-2">
+            {running ? (
+              <button
+                type="button"
+                onClick={handleStop}
+                className="inline-flex items-center gap-1.5 rounded bg-rose-600 px-4 py-2 font-semibold text-white hover:bg-rose-500"
+              >
+                <Square className="h-3.5 w-3.5 fill-current" />
+                Stop Load Test
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleRun}
+                className="inline-flex items-center gap-1.5 rounded bg-amber-600 px-4 py-2 font-semibold text-white hover:bg-amber-500"
+              >
+                <Play className="h-3.5 w-3.5 fill-current" />
+                Run Load Test
+              </button>
+            )}
           </div>
         </div>
+
+        {running && liveTick && (
+          <div className="flex flex-col gap-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 font-semibold text-amber-300">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-amber-400" />
+                Live Load Test Stream
+              </div>
+              <span className="font-mono text-[11px] text-zinc-400">
+                {liveTick.completed}
+                {liveTick.total > 0 ? ` / ${liveTick.total}` : ''} requests ·{' '}
+                {(liveTick.elapsedMs / 1000).toFixed(1)}s
+              </span>
+            </div>
+            {liveTick.total > 0 && (
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-900">
+                <div
+                  className="h-full bg-amber-500 transition-all duration-150"
+                  style={{
+                    width: `${Math.min(100, Math.round((liveTick.completed / liveTick.total) * 100))}%`,
+                  }}
+                />
+              </div>
+            )}
+            <div className="grid grid-cols-5 gap-3">
+              <Metric label="Completed" value={String(liveTick.completed)} />
+              <Metric label="Live RPS" value={`${liveTick.rps}/s`} accent="text-sky-400" />
+              <Metric label="Avg Latency" value={`${liveTick.avgMs} ms`} />
+              <Metric label="p95 Latency" value={`${liveTick.p95Ms} ms`} accent="text-amber-400" />
+              <Metric
+                label="Errors"
+                value={String(liveTick.failed)}
+                accent={liveTick.failed > 0 ? 'text-rose-400' : 'text-emerald-400'}
+              />
+            </div>
+          </div>
+        )}
 
         {result && (
           <div className="flex flex-col gap-4">

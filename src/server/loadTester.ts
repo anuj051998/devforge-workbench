@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type {
   AuthConfig,
   HttpRequestItem,
@@ -5,6 +6,7 @@ import type {
   ProjectSettings,
 } from '../shared/types.js';
 import { executeHttpRequest } from './httpRunner.js';
+import { emitRealtime } from './realtimeBus.js';
 
 export async function runLoadTest(options: {
   request: HttpRequestItem;
@@ -14,7 +16,10 @@ export async function runLoadTest(options: {
   concurrency: number;
   totalRequests?: number;
   durationSeconds?: number;
+  runId?: string;
+  signal?: AbortSignal;
 }): Promise<LoadTestResult> {
+  const runId = options.runId ?? randomUUID();
   const concurrency = Math.max(1, Math.min(100, Math.floor(options.concurrency || 5)));
   const useDuration = Boolean(options.durationSeconds && options.durationSeconds > 0);
   const maxRequests = useDuration
@@ -34,8 +39,55 @@ export async function runLoadTest(options: {
 
   const startAll = performance.now();
 
+  emitRealtime({
+    channel: 'loadtest',
+    timestamp: new Date().toISOString(),
+    runId,
+    phase: 'start',
+    completed: 0,
+    total: useDuration ? 0 : maxRequests,
+    succeeded: 0,
+    failed: 0,
+    elapsedMs: 0,
+    rps: 0,
+    avgMs: 0,
+    p95Ms: 0,
+    statusCounts: {},
+  });
+
+  const emitSnapshot = () => {
+    const elapsedMs = Math.max(1, Math.round(performance.now() - startAll));
+    const count = latencies.length;
+    const sorted = [...latencies].sort((a, b) => a - b);
+    const p95Ms =
+      count > 0 ? sorted[Math.min(count - 1, Math.floor(0.95 * count))] : 0;
+    const avgMs =
+      count > 0
+        ? Math.round(latencies.reduce((acc, v) => acc + v, 0) / count)
+        : 0;
+    emitRealtime({
+      channel: 'loadtest',
+      timestamp: new Date().toISOString(),
+      runId,
+      phase: 'tick',
+      completed: count,
+      total: useDuration ? 0 : maxRequests,
+      succeeded,
+      failed,
+      elapsedMs,
+      rps: Number(((count / elapsedMs) * 1000).toFixed(2)),
+      avgMs,
+      p95Ms,
+      statusCounts: { ...statusCounts },
+    });
+  };
+
+  const ticker = setInterval(emitSnapshot, 250);
+  ticker.unref?.();
+
   const worker = async () => {
     while (true) {
+      if (options.signal?.aborted) break;
       if (useDuration && performance.now() >= deadline) break;
       if (!useDuration && issued >= maxRequests) break;
       issued++;
@@ -63,7 +115,11 @@ export async function runLoadTest(options: {
     }
   };
 
-  await Promise.all(Array.from({ length: concurrency }, () => worker()));
+  try {
+    await Promise.all(Array.from({ length: concurrency }, () => worker()));
+  } finally {
+    clearInterval(ticker);
+  }
 
   const totalDurationMs = Math.max(1, Math.round(performance.now() - startAll));
   const count = latencies.length;
@@ -103,7 +159,7 @@ export async function runLoadTest(options: {
 
   const sum = latencies.reduce((acc, v) => acc + v, 0);
 
-  return {
+  const result: LoadTestResult = {
     totalRequests: count,
     succeeded,
     failed,
@@ -121,4 +177,23 @@ export async function runLoadTest(options: {
     latencyBuckets: buckets,
     latencyTimeline,
   };
+
+  emitRealtime({
+    channel: 'loadtest',
+    timestamp: new Date().toISOString(),
+    runId,
+    phase: 'done',
+    completed: count,
+    total: useDuration ? count : maxRequests,
+    succeeded,
+    failed,
+    elapsedMs: totalDurationMs,
+    rps: result.rps,
+    avgMs: result.avgMs,
+    p95Ms: result.p95Ms,
+    statusCounts: { ...statusCounts },
+    result,
+  });
+
+  return result;
 }

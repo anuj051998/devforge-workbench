@@ -201,7 +201,7 @@ export function FlowsPage({ project }: { project: ProjectData }) {
   const [flows, setFlows] = useState<ApiFlow[]>([]);
   const [selectedFlowId, setSelectedFlowId] = useState<string | null>(null);
   const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
-  const [inspectorTab, setInspectorTab] = useState<'request' | 'extract' | 'output'>('request');
+  const [inspectorTab, setInspectorTab] = useState<'request' | 'extract' | 'output' | 'vars'>('request');
   const [reqTab, setReqTab] = useState<'params' | 'headers' | 'auth' | 'body' | 'tests'>('body');
   const [flowFilter, setFlowFilter] = useState('');
   const [running, setRunning] = useState(false);
@@ -234,6 +234,14 @@ export function FlowsPage({ project }: { project: ProjectData }) {
   const stepResults =
     runResult?.stepResults.filter((r) => r.stepId === activeStep?.id) ?? [];
   const stepResult = stepResults[stepResults.length - 1];
+
+  const liveExtractedVars = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const sr of runResult?.stepResults ?? []) {
+      Object.assign(map, sr.extractedVars);
+    }
+    return map;
+  }, [runResult?.stepResults]);
 
   const updateFlow = (patch: Partial<ApiFlow>) => {
     if (!activeFlow) return;
@@ -484,6 +492,43 @@ export function FlowsPage({ project }: { project: ProjectData }) {
                 >
                   <Trash2 className="h-3 w-3" />
                 </button>
+              )}
+
+              {inspectorTab === 'vars' && (
+                <div className="flex flex-col gap-3">
+                  <p className="text-[11px] text-zinc-400">
+                    Variables extracted in real time as flow steps complete. Reference them in later steps with{' '}
+                    <code className="rounded bg-zinc-900 px-1 py-0.5 text-zinc-200">{'{{varName}}'}</code>.
+                  </p>
+                  {Object.keys(liveExtractedVars).length === 0 ? (
+                    <div className="rounded border border-zinc-800 bg-zinc-900/40 p-4 text-center text-zinc-500">
+                      No variables extracted yet. Run the flow to see live values.
+                    </div>
+                  ) : (
+                    <div className="overflow-hidden rounded border border-zinc-800">
+                      <table className="w-full text-left text-[11px]">
+                        <thead className="border-b border-zinc-800 bg-zinc-900/70 text-zinc-400">
+                          <tr>
+                            <th className="px-2.5 py-1.5">Variable</th>
+                            <th className="px-2.5 py-1.5">Value</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-zinc-800/70">
+                          {Object.entries(liveExtractedVars).map(([k, v]) => (
+                            <tr key={k} className="hover:bg-zinc-900/40">
+                              <td className="px-2.5 py-1.5 font-mono text-indigo-300">
+                                {`{{${k}}}`}
+                              </td>
+                              <td className="break-all px-2.5 py-1.5 font-mono text-zinc-200">
+                                {v}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           ))}
@@ -1109,9 +1154,10 @@ export function FlowsPage({ project }: { project: ProjectData }) {
             <div className="flex items-center gap-1 border-b border-zinc-800 px-3">
               {(
                 [
-                  ['request', 'Request Config'],
-                  ['extract', `Extract Vars (${activeStep.extractions.length})`],
-                  ['output', `Step Output${stepResult ? ' •' : ''}`],
+                  ['request', 'Request'],
+                  ['extract', `Extract (${activeStep.extractions.length})`],
+                  ['output', `Output${stepResult ? ' •' : ''}`],
+                  ['vars', `Live Vars (${Object.keys(liveExtractedVars).length})`],
                 ] as const
               ).map(([k, label]) => (
                 <button
@@ -1429,6 +1475,43 @@ export function FlowsPage({ project }: { project: ProjectData }) {
                         })()}
                       </div>
                     </>
+                  )}
+                </div>
+              )}
+
+              {inspectorTab === 'vars' && (
+                <div className="flex flex-col gap-3">
+                  <p className="text-[11px] text-zinc-400">
+                    Variables extracted in real time as flow steps complete. Reference them in later steps with{' '}
+                    <code className="rounded bg-zinc-900 px-1 py-0.5 text-zinc-200">{'{{varName}}'}</code>.
+                  </p>
+                  {Object.keys(liveExtractedVars).length === 0 ? (
+                    <div className="rounded border border-zinc-800 bg-zinc-900/40 p-4 text-center text-zinc-500">
+                      No variables extracted yet. Run the flow to see live values.
+                    </div>
+                  ) : (
+                    <div className="overflow-hidden rounded border border-zinc-800">
+                      <table className="w-full text-left text-[11px]">
+                        <thead className="border-b border-zinc-800 bg-zinc-900/70 text-zinc-400">
+                          <tr>
+                            <th className="px-2.5 py-1.5">Variable</th>
+                            <th className="px-2.5 py-1.5">Value</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-zinc-800/70">
+                          {Object.entries(liveExtractedVars).map(([k, v]) => (
+                            <tr key={k} className="hover:bg-zinc-900/40">
+                              <td className="px-2.5 py-1.5 font-mono text-indigo-300">
+                                {`{{${k}}}`}
+                              </td>
+                              <td className="break-all px-2.5 py-1.5 font-mono text-zinc-200">
+                                {v}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   )}
                 </div>
               )}

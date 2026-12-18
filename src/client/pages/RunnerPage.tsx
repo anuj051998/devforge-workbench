@@ -4,14 +4,17 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Copy,
   Download,
+  History,
   ListChecks,
   Play,
   Square,
   Trash2,
+  X,
   XCircle,
 } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   CollectionBenchmarkResult,
   CollectionRunItemResult,
@@ -151,6 +154,17 @@ function buildLiveStats(
   };
 }
 
+interface RunSnapshot {
+  id: string;
+  timestamp: string;
+  collectionName: string;
+  totalRequests: number;
+  successRate: number;
+  rps: number;
+  avgMs: number;
+  p95Ms: number;
+}
+
 export function RunnerPage({ project }: { project: ProjectData }) {
   const [collectionId, setCollectionId] = useState(project.collections[0]?.id ?? '');
   const [folderId, setFolderId] = useState('');
@@ -168,8 +182,44 @@ export function RunnerPage({ project }: { project: ProjectData }) {
   const [epFilter, setEpFilter] = useState('');
   const [logFilter, setLogFilter] = useState<'all' | 'failed' | 'tests-failed'>('all');
   const [logSearch, setLogSearch] = useState('');
+  const [inspectedItem, setInspectedItem] = useState<CollectionRunItemResult | null>(null);
+  const [runHistory, setRunHistory] = useState<RunSnapshot[]>([]);
+  const [compareRunId, setCompareRunId] = useState<string>('');
   const abortRef = useRef<AbortController | null>(null);
   const { notify } = useToast();
+
+  const historyKey = `localpost:runner-history:${project.folderPath}`;
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(historyKey);
+      if (raw) setRunHistory(JSON.parse(raw) as RunSnapshot[]);
+    } catch {
+      // ignore
+    }
+  }, [historyKey]);
+
+  const recordRunSnapshot = (s: CollectionBenchmarkResult) => {
+    const snap: RunSnapshot = {
+      id: crypto.randomUUID(),
+      timestamp: new Date().toISOString(),
+      collectionName: s.collectionName,
+      totalRequests: s.totalRequests,
+      successRate: s.successRate,
+      rps: s.rps,
+      avgMs: s.avgMs,
+      p95Ms: s.p95Ms,
+    };
+    setRunHistory((prev) => {
+      const next = [snap, ...prev].slice(0, 20);
+      try {
+        localStorage.setItem(historyKey, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   const selectedCol = project.collections.find((c) => c.id === collectionId);
 
@@ -288,6 +338,7 @@ export function RunnerPage({ project }: { project: ProjectData }) {
           } else if (ev.type === 'done') {
             if (ev.stats) {
               setFinalStats(ev.stats);
+              recordRunSnapshot(ev.stats);
               notify(
                 `Run complete: ${ev.stats.successRate}% success (${ev.stats.rps} req/s)`,
                 ev.stats.failed > 0 ? 'error' : 'success'
@@ -299,6 +350,7 @@ export function RunnerPage({ project }: { project: ProjectData }) {
                 ev.result.durationMs
               );
               setFinalStats(computed);
+              recordRunSnapshot(computed);
               notify(
                 `Run complete: ${ev.result.totalRequests} calls (${ev.result.passedTests}/${ev.result.totalTests} tests passed)`,
                 ev.result.failedTests > 0 ? 'error' : 'success'
@@ -620,6 +672,50 @@ export function RunnerPage({ project }: { project: ProjectData }) {
         ) : (
           <div className="flex flex-col gap-4">
             {/* 8-Card Full-Width KPI Strip */}
+            {runHistory.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-800/80 bg-zinc-900/30 px-4 py-2">
+                <div className="flex items-center gap-2 text-[11px] text-zinc-400">
+                  <History className="h-3.5 w-3.5 text-indigo-400" />
+                  <span>Compare against previous run:</span>
+                  <select
+                    value={compareRunId}
+                    onChange={(e) => setCompareRunId(e.target.value)}
+                    className="rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-[11px] text-zinc-200 outline-none focus:border-indigo-500"
+                  >
+                    <option value="">None</option>
+                    {runHistory.map((h) => (
+                      <option key={h.id} value={h.id}>
+                        {new Date(h.timestamp).toLocaleTimeString()} · {h.collectionName} ({h.avgMs}ms avg, {h.rps} req/s)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {(() => {
+                  const base = runHistory.find((h) => h.id === compareRunId);
+                  if (!base) return null;
+                  const dAvg = stats.avgMs - base.avgMs;
+                  const dP95 = stats.p95Ms - base.p95Ms;
+                  const dRps = Number((stats.rps - base.rps).toFixed(2));
+                  const dSucc = Number((stats.successRate - base.successRate).toFixed(1));
+                  return (
+                    <div className="flex flex-wrap items-center gap-3 font-mono text-[11px]">
+                      <span className={dAvg <= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                        Δ Avg: {dAvg > 0 ? `+${dAvg}` : dAvg}ms
+                      </span>
+                      <span className={dP95 <= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                        Δ p95: {dP95 > 0 ? `+${dP95}` : dP95}ms
+                      </span>
+                      <span className={dRps >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                        Δ RPS: {dRps > 0 ? `+${dRps}` : dRps}
+                      </span>
+                      <span className={dSucc >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                        Δ Success: {dSucc > 0 ? `+${dSucc}` : dSucc}%
+                      </span>
+                    </div>
+                  );
+                })()}
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">
               <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-3">
                 <div className="text-[10px] uppercase tracking-wider text-zinc-500">
@@ -1000,9 +1096,11 @@ export function RunnerPage({ project }: { project: ProjectData }) {
                       filteredLogs.map((item, idx) => {
                         const ok = item.status >= 200 && item.status < 400;
                         return (
-                          <div
+                          <button
+                            type="button"
                             key={`${item.requestId}-${item.iteration}-${idx}`}
-                            className="flex flex-col gap-1 px-4 py-2.5 hover:bg-zinc-900/40"
+                            onClick={() => setInspectedItem(item)}
+                            className="flex w-full flex-col gap-1 px-4 py-2.5 text-left hover:bg-zinc-900/60"
                           >
                             <div className="flex items-center justify-between gap-2">
                               <div className="flex min-w-0 items-center gap-2">
@@ -1067,7 +1165,7 @@ export function RunnerPage({ project }: { project: ProjectData }) {
                                 ))}
                               </div>
                             )}
-                          </div>
+                          </button>
                         );
                       })
                     )}
@@ -1078,6 +1176,139 @@ export function RunnerPage({ project }: { project: ProjectData }) {
           </div>
         )}
       </div>
+
+      {inspectedItem && (
+        <div
+          className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-xs"
+          onClick={() => setInspectedItem(null)}
+        >
+          <div
+            className="flex h-full w-full max-w-lg flex-col border-l border-zinc-800 bg-zinc-950 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-zinc-800 px-5 py-3.5">
+              <div className="flex min-w-0 items-center gap-2">
+                <span
+                  className={`font-mono text-xs font-bold ${methodColor(
+                    inspectedItem.method
+                  )}`}
+                >
+                  {inspectedItem.method}
+                </span>
+                <span className="truncate text-sm font-semibold text-zinc-100">
+                  {inspectedItem.name}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInspectedItem(null)}
+                className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-5 text-xs">
+              <div className="grid grid-cols-4 gap-2 rounded-lg border border-zinc-800 bg-zinc-900/40 p-3 font-mono">
+                <div>
+                  <div className="text-[10px] text-zinc-500">Iteration</div>
+                  <div className="mt-0.5 text-zinc-200">#{inspectedItem.iteration}</div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-zinc-500">Status</div>
+                  <div
+                    className={`mt-0.5 font-semibold ${
+                      inspectedItem.status >= 200 && inspectedItem.status < 400
+                        ? 'text-emerald-400'
+                        : 'text-rose-400'
+                    }`}
+                  >
+                    {inspectedItem.status || 'ERR'}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-zinc-500">Duration</div>
+                  <div className="mt-0.5 text-zinc-200">{inspectedItem.durationMs} ms</div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-zinc-500">Size</div>
+                  <div className="mt-0.5 text-zinc-200">
+                    {inspectedItem.sizeBytes !== undefined
+                      ? formatBytes(inspectedItem.sizeBytes)
+                      : '—'}
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-1 flex items-center justify-between text-[11px] font-medium text-zinc-400">
+                  <span>Resolved URL</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(inspectedItem.url);
+                      notify('Copied URL', 'success');
+                    }}
+                    className="inline-flex items-center gap-1 rounded bg-zinc-900 px-2 py-0.5 text-zinc-300 hover:bg-zinc-800"
+                  >
+                    <Copy className="h-3 w-3" /> Copy
+                  </button>
+                </div>
+                <div className="break-all rounded border border-zinc-800 bg-zinc-900/50 p-2.5 font-mono text-[11px] text-zinc-200">
+                  {inspectedItem.url}
+                </div>
+              </div>
+
+              {inspectedItem.error && (
+                <div>
+                  <div className="mb-1 text-[11px] font-medium text-rose-400">Error</div>
+                  <div className="rounded border border-rose-500/30 bg-rose-500/10 p-2.5 font-mono text-[11px] text-rose-300">
+                    {inspectedItem.error}
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <div className="mb-1.5 text-[11px] font-medium text-zinc-400">
+                  pm.test Assertions ({inspectedItem.tests.length})
+                </div>
+                {inspectedItem.tests.length === 0 ? (
+                  <div className="rounded border border-zinc-800 bg-zinc-900/30 p-3 text-zinc-500">
+                    No assertions recorded for this execution.
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-1.5">
+                    {inspectedItem.tests.map((t, ti) => (
+                      <div
+                        key={ti}
+                        className={`flex items-start justify-between gap-2 rounded border p-2.5 ${
+                          t.passed
+                            ? 'border-emerald-500/20 bg-emerald-500/5 text-emerald-300'
+                            : 'border-rose-500/20 bg-rose-500/5 text-rose-300'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          {t.passed ? (
+                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                          ) : (
+                            <XCircle className="h-3.5 w-3.5 shrink-0" />
+                          )}
+                          <span>{t.name}</span>
+                        </div>
+                        {t.error && (
+                          <span className="font-mono text-[10px] text-rose-400">
+                            {t.error}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

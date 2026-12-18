@@ -142,10 +142,15 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ folderPath, content }),
     }),
-  loadTest: (payload: LoadTestPayload) =>
+  loadTest: (payload: LoadTestPayload & { runId?: string }) =>
     jsonFetch<{ result: LoadTestResult }>('/api/load-test', {
       method: 'POST',
       body: JSON.stringify(payload),
+    }),
+  stopLoadTest: (runId: string) =>
+    jsonFetch<{ stopped: boolean }>('/api/load-test/stop', {
+      method: 'POST',
+      body: JSON.stringify({ runId }),
     }),
   dynamicVariables: () =>
     jsonFetch<{ variables: Array<{ name: string; description: string }> }>(

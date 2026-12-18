@@ -8,6 +8,7 @@ import type {
   ProjectSettings,
 } from '../shared/types.js';
 import { buildCookieHeaderForUrl, upsertResponseCookies } from './cookieJar.js';
+import { emitRealtime } from './realtimeBus.js';
 import { applyPathParams, interpolateString } from './variables.js';
 
 export async function executeHttpRequest(
@@ -235,6 +236,16 @@ export async function executeHttpRequest(
         await upsertResponseCookies(cookieFolderPath, resolvedUrl, cookies);
       }
 
+      emitRealtime({
+        channel: 'http',
+        timestamp: new Date().toISOString(),
+        phase: 'done',
+        method: reqItem.method,
+        url: response.url || resolvedUrl,
+        status: response.status,
+        durationMs,
+      });
+
       return {
         ok: response.status >= 200 && response.status < 400,
         status: response.status,
@@ -255,6 +266,15 @@ export async function executeHttpRequest(
   } catch (err) {
     const durationMs = Math.round(performance.now() - start);
     const message = err instanceof Error ? err.message : String(err);
+    emitRealtime({
+      channel: 'http',
+      timestamp: new Date().toISOString(),
+      phase: 'error',
+      method: reqItem.method,
+      url: resolvedUrl || reqItem.url,
+      durationMs,
+      error: message,
+    });
     return {
       ok: false,
       status: 0,

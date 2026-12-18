@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import WebSocket from 'ws';
 import type { KeyValuePair, WsMessage } from '../shared/types.js';
+import { emitRealtime } from './realtimeBus.js';
 import { interpolateString } from './variables.js';
 
 interface ActiveWsSession {
@@ -15,17 +16,26 @@ const wsSessions = new Map<string, ActiveWsSession>();
 function addMsg(
   session: ActiveWsSession,
   direction: WsMessage['direction'],
-  data: string
+  data: string,
+  phase: 'open' | 'message' | 'close' | 'error' = 'message'
 ) {
-  session.messages.push({
+  const message: WsMessage = {
     id: randomUUID(),
     timestamp: new Date().toISOString(),
     direction,
     data,
-  });
+  };
+  session.messages.push(message);
   if (session.messages.length > 500) {
     session.messages.splice(0, session.messages.length - 500);
   }
+  emitRealtime({
+    channel: 'ws',
+    timestamp: message.timestamp,
+    sessionId: session.sessionId,
+    phase,
+    message,
+  });
 }
 
 export async function connectWs(
@@ -62,25 +72,30 @@ export async function connectWs(
     ws.on('open', () => {
       clearTimeout(timeout);
       session.status = 'open';
-      addMsg(session, 'system', `Connected to ${url}`);
+      addMsg(session, 'system', `Connected to ${url}`, 'open');
       resolve({ sessionId, status: session.status, messages: session.messages });
     });
 
     ws.on('message', (data) => {
-      addMsg(session, 'received', data.toString('utf8'));
+      addMsg(session, 'received', data.toString('utf8'), 'message');
     });
 
     ws.on('close', (code, reason) => {
       clearTimeout(timeout);
       session.status = 'closed';
-      addMsg(session, 'system', `Closed (${code}${reason ? `: ${reason.toString()}` : ''})`);
+      addMsg(
+        session,
+        'system',
+        `Closed (${code}${reason ? `: ${reason.toString()}` : ''})`,
+        'close'
+      );
       resolve({ sessionId, status: session.status, messages: session.messages });
     });
 
     ws.on('error', (err) => {
       clearTimeout(timeout);
       session.status = 'error';
-      addMsg(session, 'system', `Error: ${err.message}`);
+      addMsg(session, 'system', `Error: ${err.message}`, 'error');
       resolve({ sessionId, status: session.status, messages: session.messages });
     });
   });

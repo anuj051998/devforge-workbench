@@ -5,6 +5,7 @@ import { api } from '../api';
 import { JsonHighlight } from '../components/JsonHighlight';
 import { KeyValueEditor } from '../components/KeyValueEditor';
 import { useToast } from '../components/ToastProvider';
+import { useRealtimeEvent } from '../realtime';
 
 export function WsPage({ folderPath }: { folderPath: string }) {
   const [protocol, setProtocol] = useState<'ws' | 'sse'>('ws');
@@ -29,6 +30,30 @@ export function WsPage({ folderPath }: { folderPath: string }) {
   const [wsDir, setWsDir] = useState<'all' | 'sent' | 'received'>('all');
   const [sseFilter, setSseFilter] = useState('');
 
+  useRealtimeEvent('ws', (ev) => {
+    if (ev.sessionId !== sessionId) return;
+    if (ev.phase === 'open') setStatus('open');
+    else if (ev.phase === 'close') setStatus('closed');
+    else if (ev.phase === 'error') setStatus('error');
+    if (ev.message) {
+      setMessages((prev) =>
+        prev.some((m) => m.id === ev.message!.id) ? prev : [...prev, ev.message!]
+      );
+    }
+  });
+
+  useRealtimeEvent('sse', (ev) => {
+    if (ev.sessionId !== sseSessionId) return;
+    if (ev.phase === 'open') setSseStatus('open');
+    else if (ev.phase === 'close') setSseStatus('closed');
+    else if (ev.phase === 'error') setSseStatus('error');
+    if (ev.event) {
+      setSseEvents((prev) =>
+        prev.some((item) => item.id === ev.event!.id) ? prev : [...prev, ev.event!]
+      );
+    }
+  });
+
   useEffect(() => {
     if (!sessionId) return;
     const timer = setInterval(async () => {
@@ -39,7 +64,7 @@ export function WsPage({ folderPath }: { folderPath: string }) {
       } catch {
         // ignore polling error
       }
-    }, 500);
+    }, 3000);
     return () => clearInterval(timer);
   }, [sessionId]);
 

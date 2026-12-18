@@ -23,6 +23,7 @@ import { JsonHighlight } from '../components/JsonHighlight';
 import { KeyValueEditor } from '../components/KeyValueEditor';
 import { SchemaForm } from '../components/SchemaForm';
 import { useToast } from '../components/ToastProvider';
+import { useRealtimeEvent } from '../realtime';
 
 function makeBlankProfile(index: number): McpServerProfile {
   return {
@@ -85,6 +86,16 @@ export function McpPage({ folderPath }: { folderPath: string }) {
   const [ltResult, setLtResult] = useState<LoadTestResult | null>(null);
   const [ltRunning, setLtRunning] = useState(false);
   const { notify } = useToast();
+
+  useRealtimeEvent('mcp', (ev) => {
+    if (!session || ev.sessionId !== session.sessionId) return;
+    if (ev.phase === 'log' && ev.log) {
+      setLogs((prev) => [...prev.slice(-299), ev.log!]);
+    } else if (ev.phase === 'disconnected') {
+      setSession(null);
+      notify(`MCP server "${ev.serverName ?? ''}" disconnected`, 'info');
+    }
+  });
 
   useEffect(() => {
     api.getMcpProfiles(folderPath).then((res) => {

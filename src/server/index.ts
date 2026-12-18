@@ -60,6 +60,7 @@ import {
   loadTestMcpTool,
   readMcpResource,
 } from './mcpManager.js';
+import { closeRealtimeBus, emitRealtime, initRealtimeBus } from './realtimeBus.js';
 import { runScript } from './scriptRunner.js';
 import { connectSse, disconnectSse, getSseState } from './sseManager.js';
 import {
@@ -520,7 +521,9 @@ app.post<{ Body: { folderPath: string; content: string } }>(
   }
 );
 
-app.post<{ Body: LoadTestPayload }>('/api/load-test', async (req) => {
+const activeLoadTests = new Map<string, AbortController>();
+
+app.post<{ Body: LoadTestPayload & { runId?: string } }>('/api/load-test', async (req) => {
   const config = await getGlobalConfig();
   const project = req.body.projectFolderPath
     ? await ensureProjectFolder(req.body.projectFolderPath)
@@ -537,18 +540,38 @@ app.post<{ Body: LoadTestPayload }>('/api/load-test', async (req) => {
     collection?.variables ?? []
   );
 
-  const inheritedAuth = req.body.folderAuth ?? collection?.auth;
-  const result = await runLoadTest({
-    request: req.body.request,
-    vars,
-    settings: project.settings,
-    inheritedAuth,
-    concurrency: req.body.concurrency,
-    totalRequests: req.body.totalRequests,
-    durationSeconds: req.body.durationSeconds,
-  });
+  const runId = req.body.runId ?? randomUUID();
+  const controller = new AbortController();
+  activeLoadTests.set(runId, controller);
+  req.raw.on('close', () => controller.abort());
 
-  return { result };
+  const inheritedAuth = req.body.folderAuth ?? collection?.auth;
+  try {
+    const result = await runLoadTest({
+      request: req.body.request,
+      vars,
+      settings: project.settings,
+      inheritedAuth,
+      concurrency: req.body.concurrency,
+      totalRequests: req.body.totalRequests,
+      durationSeconds: req.body.durationSeconds,
+      runId,
+      signal: controller.signal,
+    });
+    return { result };
+  } finally {
+    activeLoadTests.delete(runId);
+  }
+});
+
+app.post<{ Body: { runId: string } }>('/api/load-test/stop', async (req) => {
+  const controller = activeLoadTests.get(req.body.runId);
+  if (controller) {
+    controller.abort();
+    activeLoadTests.delete(req.body.runId);
+    return { stopped: true };
+  }
+  return { stopped: false };
 });
 
 // ============================================================================
@@ -801,7 +824,14 @@ app.post<{
   const controller = new AbortController();
   req.raw.on('close', () => controller.abort());
 
+  const runId = randomUUID();
   const writeEvent = (ev: RunnerStreamEvent) => {
+    emitRealtime({
+      channel: 'runner',
+      timestamp: new Date().toISOString(),
+      runId,
+      event: ev,
+    });
     if (!reply.raw.writableEnded) {
       reply.raw.write(`${JSON.stringify(ev)}\n`);
     }
@@ -974,6 +1004,12 @@ app.post<{ Body: { folderPath: string; flow: ApiFlow } }>(
         vars,
         settings: project.settings,
         onEvent: (ev) => {
+          emitRealtime({
+            channel: 'flow',
+            timestamp: new Date().toISOString(),
+            flowId: req.body.flow.id,
+            event: ev,
+          });
           reply.raw.write(JSON.stringify(ev) + '\n');
         },
       });
@@ -1177,6 +1213,13 @@ app.post<{
     protoPath?: string;
   };
 }>('/api/grpc/invoke', async (req, reply) => {
+  emitRealtime({
+    channel: 'grpc',
+    timestamp: new Date().toISOString(),
+    phase: 'start',
+    service: req.body.serviceFullName,
+    method: req.body.methodName,
+  });
   try {
     const out = await invokeGrpcUnary(req.body);
     pushConsoleLog(
@@ -1184,10 +1227,26 @@ app.post<{
       'info',
       `gRPC ${req.body.serviceFullName}/${req.body.methodName} (${out.durationMs}ms)`
     );
+    emitRealtime({
+      channel: 'grpc',
+      timestamp: new Date().toISOString(),
+      phase: 'done',
+      service: req.body.serviceFullName,
+      method: req.body.methodName,
+      durationMs: out.durationMs,
+    });
     return out;
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'gRPC invocation failed';
     pushConsoleLog('grpc', 'error', msg);
+    emitRealtime({
+      channel: 'grpc',
+      timestamp: new Date().toISOString(),
+      phase: 'error',
+      service: req.body.serviceFullName,
+      method: req.body.methodName,
+      error: msg,
+    });
     return reply.code(400).send({ error: msg });
   }
 });
@@ -1277,6 +1336,7 @@ async function startServer() {
     const chosenPort =
       process.env.PORT || !isBundled ? PORT : await findAvailablePort(PORT);
     await app.listen({ port: chosenPort, host: '127.0.0.1' });
+    initRealtimeBus(app.server);
     const appUrl = `http://127.0.0.1:${chosenPort}`;
     console.log(`LocalPost server listening on ${appUrl}`);
     if (isBundled) {
@@ -1286,6 +1346,7 @@ async function startServer() {
     const shutdown = async () => {
       stopAllMonitors();
       await stopMockServer();
+      closeRealtimeBus();
       await app.close();
       process.exit(0);
     };
