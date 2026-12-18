@@ -18,15 +18,18 @@ import type {
   KeyValuePair,
   LoadTestPayload,
   McpServerProfile,
+  MonitorConfig,
   ProjectMeta,
   StoredCookie,
   WorkspaceExportBundle,
 } from '../shared/types.js';
 import { runCollectionBenchmark } from './benchmarkRunner.js';
 import { runCollection } from './collectionRunner.js';
+import { clearConsoleLogs, getConsoleLogs, pushConsoleLog } from './consoleLog.js';
 import { getCookies, saveCookies } from './cookieJar.js';
 import { runApiFlow } from './flowRunner.js';
 import { pickNativeFolder } from './folderPicker.js';
+import { inspectProto, invokeGrpcUnary } from './grpcManager.js';
 import { executeHttpRequest } from './httpRunner.js';
 import {
   parseCurlCommand,
@@ -40,6 +43,13 @@ import {
   startMockServer,
   stopMockServer,
 } from './mockServer.js';
+import {
+  executeMonitorOnce,
+  getMonitorRuns,
+  getMonitors,
+  saveMonitors,
+  stopAllMonitors,
+} from './monitorManager.js';
 import {
   callMcpTool,
   connectMcpServer,
@@ -307,6 +317,16 @@ app.post<{ Body: ExecuteRequestPayload }>('/api/execute', async (req) => {
   response.scriptLogs = [...pre.logs, ...post.logs];
   if (Object.keys(allEnvUpdates).length > 0) {
     response.envUpdates = allEnvUpdates;
+  }
+
+  pushConsoleLog(
+    'http',
+    response.ok ? 'info' : 'error',
+    `${req.body.request.method} ${response.resolvedUrl} → ${response.status || 'ERR'} (${response.durationMs}ms)`,
+    response.error
+  );
+  for (const line of response.scriptLogs) {
+    pushConsoleLog('script', 'info', line);
   }
 
   const history = await appendHistory(
@@ -950,6 +970,137 @@ app.post<{ Body: { folderPath: string; name: string; content: string } }>(
   }
 );
 
+// ============================================================================
+// Global Console, GraphQL Introspection, gRPC & Scheduled Monitors
+// ============================================================================
+
+app.get('/api/console', async () => ({ logs: getConsoleLogs() }));
+
+app.delete('/api/console', async () => {
+  clearConsoleLogs();
+  return { ok: true };
+});
+
+app.post<{ Body: { folderPath?: string; url: string; headers?: KeyValuePair[] } }>(
+  '/api/graphql/introspect',
+  async (req, reply) => {
+    try {
+      const vars = await resolveProjectVars(req.body.folderPath);
+      const { interpolateString } = await import('./variables.js');
+      const targetUrl = interpolateString(req.body.url.trim(), vars);
+      const hdrs: Record<string, string> = { 'Content-Type': 'application/json' };
+      for (const h of req.body.headers ?? []) {
+        if (h.enabled && h.key.trim()) {
+          hdrs[interpolateString(h.key.trim(), vars)] = interpolateString(h.value, vars);
+        }
+      }
+      const query = `{ __schema { queryType { name } mutationType { name } types { name kind fields { name args { name } } } } }`;
+      const res = await undiciFetch(targetUrl, {
+        method: 'POST',
+        headers: hdrs,
+        body: JSON.stringify({ query }),
+      });
+      const json = (await res.json()) as {
+        data?: {
+          __schema?: {
+            queryType?: { name: string };
+            mutationType?: { name: string };
+            types?: Array<{
+              name: string;
+              kind: string;
+              fields?: Array<{ name: string; args?: Array<{ name: string }> }>;
+            }>;
+          };
+        };
+        errors?: Array<{ message: string }>;
+      };
+      if (json.errors?.length) {
+        return reply.code(400).send({ error: json.errors[0].message });
+      }
+      const schema = json.data?.__schema;
+      const types = (schema?.types ?? []).filter((t) => !t.name.startsWith('__'));
+      const queryType = types.find((t) => t.name === schema?.queryType?.name);
+      const mutationType = types.find((t) => t.name === schema?.mutationType?.name);
+      return {
+        queries: queryType?.fields ?? [],
+        mutations: mutationType?.fields ?? [],
+        types: types.map((t) => ({ name: t.name, kind: t.kind, fieldCount: t.fields?.length ?? 0 })),
+      };
+    } catch (err) {
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : 'GraphQL introspection failed',
+      });
+    }
+  }
+);
+
+app.post<{ Body: { protoContent?: string; protoPath?: string } }>(
+  '/api/grpc/inspect',
+  async (req, reply) => {
+    try {
+      const services = await inspectProto(req.body);
+      return { services };
+    } catch (err) {
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : 'Failed to parse .proto',
+      });
+    }
+  }
+);
+
+app.post<{
+  Body: {
+    target: string;
+    serviceFullName: string;
+    methodName: string;
+    payloadJson: string;
+    metadata?: KeyValuePair[];
+    useTls?: boolean;
+    protoContent?: string;
+    protoPath?: string;
+  };
+}>('/api/grpc/invoke', async (req, reply) => {
+  try {
+    const out = await invokeGrpcUnary(req.body);
+    pushConsoleLog(
+      'grpc',
+      'info',
+      `gRPC ${req.body.serviceFullName}/${req.body.methodName} (${out.durationMs}ms)`
+    );
+    return out;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'gRPC invocation failed';
+    pushConsoleLog('grpc', 'error', msg);
+    return reply.code(400).send({ error: msg });
+  }
+});
+
+app.get<{ Querystring: { folderPath: string } }>('/api/monitors', async (req) => {
+  return {
+    monitors: await getMonitors(req.query.folderPath),
+    runs: getMonitorRuns(),
+  };
+});
+
+app.put<{ Body: { folderPath: string; monitors: MonitorConfig[] } }>(
+  '/api/monitors',
+  async (req) => {
+    return {
+      monitors: await saveMonitors(req.body.folderPath, req.body.monitors),
+    };
+  }
+);
+
+app.post<{ Body: { folderPath: string; monitor: MonitorConfig } }>(
+  '/api/monitors/run',
+  async (req) => {
+    const record = await executeMonitorOnce(req.body.folderPath, req.body.monitor);
+    return { record, runs: getMonitorRuns() };
+  }
+);
+
+app.get('/api/monitors/runs', async () => ({ runs: getMonitorRuns() }));
+
 function findAvailablePort(startPort: number): Promise<number> {
   return new Promise((resolve) => {
     const srv = net.createServer();
@@ -1016,6 +1167,7 @@ async function startServer() {
     }
 
     const shutdown = async () => {
+      stopAllMonitors();
       await stopMockServer();
       await app.close();
       process.exit(0);

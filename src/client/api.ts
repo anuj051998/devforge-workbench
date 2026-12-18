@@ -4,12 +4,14 @@ import type {
   CollectionBenchmarkResult,
   CollectionRunPayload,
   CollectionRunResult,
+  ConsoleLogEntry,
   Environment,
   ExecuteRequestPayload,
   ExecuteResponsePayload,
   FlowProgressEvent,
   FlowRunResult,
   GlobalConfig,
+  GrpcServiceInfo,
   HistoryEntry,
   HttpRequestItem,
   KeyValuePair,
@@ -18,6 +20,8 @@ import type {
   McpLogEntry,
   McpServerProfile,
   McpSessionInfo,
+  MonitorConfig,
+  MonitorRunRecord,
   ProjectData,
   ProjectMeta,
   SseEventItem,
@@ -358,4 +362,54 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ folderPath, name, content }),
     }),
+  getConsoleLogs: () => jsonFetch<{ logs: ConsoleLogEntry[] }>('/api/console'),
+  clearConsoleLogs: () =>
+    jsonFetch<{ ok: boolean }>('/api/console', { method: 'DELETE' }),
+  introspectGraphql: (folderPath: string, url: string, headers: KeyValuePair[]) =>
+    jsonFetch<{
+      queries: Array<{ name: string; args?: Array<{ name: string }> }>;
+      mutations: Array<{ name: string; args?: Array<{ name: string }> }>;
+      types: Array<{ name: string; kind: string; fieldCount: number }>;
+    }>('/api/graphql/introspect', {
+      method: 'POST',
+      body: JSON.stringify({ folderPath, url, headers }),
+    }),
+  inspectProto: (protoContent?: string, protoPath?: string) =>
+    jsonFetch<{ services: GrpcServiceInfo[] }>('/api/grpc/inspect', {
+      method: 'POST',
+      body: JSON.stringify({ protoContent, protoPath }),
+    }),
+  invokeGrpc: (payload: {
+    target: string;
+    serviceFullName: string;
+    methodName: string;
+    payloadJson: string;
+    metadata?: KeyValuePair[];
+    useTls?: boolean;
+    protoContent?: string;
+    protoPath?: string;
+  }) =>
+    jsonFetch<{ durationMs: number; response: unknown }>('/api/grpc/invoke', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getMonitors: (folderPath: string) =>
+    jsonFetch<{ monitors: MonitorConfig[]; runs: MonitorRunRecord[] }>(
+      `/api/monitors?folderPath=${encodeURIComponent(folderPath)}`
+    ),
+  saveMonitors: (folderPath: string, monitors: MonitorConfig[]) =>
+    jsonFetch<{ monitors: MonitorConfig[] }>('/api/monitors', {
+      method: 'PUT',
+      body: JSON.stringify({ folderPath, monitors }),
+    }),
+  runMonitorOnce: (folderPath: string, monitor: MonitorConfig) =>
+    jsonFetch<{ record: MonitorRunRecord; runs: MonitorRunRecord[] }>(
+      '/api/monitors/run',
+      {
+        method: 'POST',
+        body: JSON.stringify({ folderPath, monitor }),
+      }
+    ),
+  getMonitorRuns: () =>
+    jsonFetch<{ runs: MonitorRunRecord[] }>('/api/monitors/runs'),
 };

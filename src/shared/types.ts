@@ -250,6 +250,45 @@ export interface CollectionBenchmarkResult {
   endpoints: EndpointBenchmarkStat[];
 }
 
+export interface ConsoleLogEntry {
+  id: string;
+  timestamp: string;
+  source: 'http' | 'script' | 'mcp' | 'ws' | 'flow' | 'monitor' | 'grpc';
+  level: 'info' | 'warn' | 'error';
+  summary: string;
+  detail?: string;
+}
+
+export interface MonitorConfig {
+  id: string;
+  name: string;
+  targetType: 'collection' | 'flow';
+  targetId: string;
+  intervalSec: number;
+  enabled: boolean;
+  lastRunAt?: string;
+}
+
+export interface MonitorRunRecord {
+  id: string;
+  monitorId: string;
+  timestamp: string;
+  ok: boolean;
+  durationMs: number;
+  summary: string;
+}
+
+export interface GrpcServiceInfo {
+  fullName: string;
+  methods: Array<{
+    name: string;
+    requestType: string;
+    responseType: string;
+    requestStream: boolean;
+    responseStream: boolean;
+  }>;
+}
+
 export interface WorkspaceExportBundle {
   format: 'localpost-workspace-v1';
   exportedAt: string;
