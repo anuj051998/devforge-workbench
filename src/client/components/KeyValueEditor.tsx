@@ -79,6 +79,8 @@ export function KeyValueEditor({
                     <td className="px-2 py-1 text-center">
                       <input
                         type="checkbox"
+                        name={`enabled-${item.id}`}
+                        aria-label={`Enable ${item.key || 'row'}`}
                         checked={item.enabled}
                         onChange={(e) => updateRow(item.id, { enabled: e.target.checked })}
                         className="h-3.5 w-3.5 rounded border-zinc-700 bg-zinc-900 accent-indigo-500"
@@ -87,6 +89,8 @@ export function KeyValueEditor({
                     <td className="px-1.5 py-1">
                       <input
                         type="text"
+                        name={`key-${item.id}`}
+                        aria-label={keyPlaceholder}
                         value={item.key}
                         placeholder={keyPlaceholder}
                         onChange={(e) => updateRow(item.id, { key: e.target.value })}
@@ -97,6 +101,8 @@ export function KeyValueEditor({
                       <div className="flex items-center gap-1">
                         <input
                           type={isSecret && !isRevealed ? 'password' : 'text'}
+                          name={`value-${item.id}`}
+                          aria-label={valuePlaceholder}
                           value={item.value}
                           placeholder={valuePlaceholder}
                           onChange={(e) => updateRow(item.id, { value: e.target.value })}
@@ -123,6 +129,8 @@ export function KeyValueEditor({
                       <td className="px-1.5 py-1">
                         <input
                           type="text"
+                          name={`desc-${item.id}`}
+                          aria-label="Description"
                           value={item.description ?? ''}
                           placeholder="Description"
                           onChange={(e) => updateRow(item.id, { description: e.target.value })}
@@ -134,6 +142,8 @@ export function KeyValueEditor({
                       <td className="px-2 py-1 text-center">
                         <input
                           type="checkbox"
+                          name={`secret-${item.id}`}
+                          aria-label="Secret"
                           checked={isSecret}
                           onChange={(e) => updateRow(item.id, { secret: e.target.checked })}
                           className="h-3.5 w-3.5 rounded border-zinc-700 bg-zinc-900 accent-amber-500"

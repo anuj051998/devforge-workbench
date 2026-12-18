@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fastifyStatic from '@fastify/static';
 import Fastify from 'fastify';
-import { request as undiciRequest } from 'undici';
+import { fetch as undiciFetch, request as undiciRequest } from 'undici';
 import type {
   ApiFlow,
   Collection,
@@ -721,6 +721,53 @@ app.get<{ Querystring: { folderPath: string } }>('/api/projects/watch', async (r
   return { stamp };
 });
 
+app.post<{
+  Body: {
+    folderPath?: string;
+    tokenUrl: string;
+    clientId: string;
+    clientSecret: string;
+    scope?: string;
+  };
+}>('/api/auth/oauth2-token', async (req, reply) => {
+  try {
+    const vars = await resolveProjectVars(req.body.folderPath);
+    const { interpolateString } = await import('./variables.js');
+    const tokenUrl = interpolateString(req.body.tokenUrl, vars);
+    const clientId = interpolateString(req.body.clientId, vars);
+    const clientSecret = interpolateString(req.body.clientSecret, vars);
+    const scope = interpolateString(req.body.scope ?? '', vars);
+
+    const params = new URLSearchParams({
+      grant_type: 'client_credentials',
+      client_id: clientId,
+      client_secret: clientSecret,
+    });
+    if (scope.trim()) params.set('scope', scope.trim());
+
+    const res = await undiciFetch(tokenUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: params.toString(),
+    });
+    const data = (await res.json()) as Record<string, unknown>;
+    if (!res.ok || !data.access_token) {
+      return reply.code(400).send({
+        error: String(data.error_description ?? data.error ?? `HTTP ${res.status}`),
+      });
+    }
+    return {
+      accessToken: String(data.access_token),
+      tokenType: String(data.token_type ?? 'Bearer'),
+      expiresIn: data.expires_in,
+    };
+  } catch (err) {
+    return reply.code(400).send({
+      error: err instanceof Error ? err.message : 'OAuth 2.0 token fetch failed',
+    });
+  }
+});
+
 // ============================================================================
 // API Flows (Sequential / Visual Workflow Runner)
 // ============================================================================
@@ -857,6 +904,13 @@ async function startServer() {
     if (isBundled) {
       openBrowserUrl(appUrl);
     }
+
+    const shutdown = async () => {
+      await app.close();
+      process.exit(0);
+    };
+    process.once('SIGINT', () => void shutdown());
+    process.once('SIGTERM', () => void shutdown());
   } catch (err) {
     console.error(err);
     process.exit(1);

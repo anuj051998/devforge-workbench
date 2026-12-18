@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "description": "Fast, local-first, zero-signin API, WebSocket & MCP tester",
   "type": "module",
+  "bin": {
+    "localpost": "dist/localpost.cjs"
+  },
   "scripts": {
     "dev": "concurrently -n server,client -c cyan,magenta \"node --import tsx --watch-path=src/server src/server/index.ts\" \"vite\"",
     "build": "vite build && tsc -p tsconfig.server.json",

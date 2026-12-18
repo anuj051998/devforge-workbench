@@ -13,6 +13,9 @@ await esbuild.build({
   format: 'cjs',
   outfile: 'dist/localpost.cjs',
   minify: true,
+  banner: {
+    js: '#!/usr/bin/env node',
+  },
   define: {
     __LOCALPOST_EMBEDDED_HTML__: JSON.stringify(html),
   },

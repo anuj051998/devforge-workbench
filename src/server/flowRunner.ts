@@ -8,6 +8,50 @@ import type {
 } from '../shared/types.js';
 import { executeHttpRequest } from './httpRunner.js';
 import { runScript } from './scriptRunner.js';
+import { interpolateString } from './variables.js';
+
+export function evaluateCondition(
+  expr: string | undefined,
+  vars: Record<string, string>
+): boolean {
+  if (!expr?.trim()) return false;
+  const resolved = interpolateString(expr.trim(), vars).trim();
+
+  const operators = ['===', '!==', '==', '!=', '>=', '<=', '>', '<'] as const;
+  for (const op of operators) {
+    const idx = resolved.indexOf(op);
+    if (idx > 0) {
+      const leftRaw = resolved.slice(0, idx).trim().replace(/^["']|["']$/g, '');
+      const rightRaw = resolved.slice(idx + op.length).trim().replace(/^["']|["']$/g, '');
+      const leftNum = Number(leftRaw);
+      const rightNum = Number(rightRaw);
+      const bothNum =
+        leftRaw !== '' &&
+        rightRaw !== '' &&
+        !Number.isNaN(leftNum) &&
+        !Number.isNaN(rightNum);
+
+      switch (op) {
+        case '===':
+        case '==':
+          return bothNum ? leftNum === rightNum : leftRaw === rightRaw;
+        case '!==':
+        case '!=':
+          return bothNum ? leftNum !== rightNum : leftRaw !== rightRaw;
+        case '>':
+          return bothNum ? leftNum > rightNum : leftRaw > rightRaw;
+        case '<':
+          return bothNum ? leftNum < rightNum : leftRaw < rightRaw;
+        case '>=':
+          return bothNum ? leftNum >= rightNum : leftRaw >= rightRaw;
+        case '<=':
+          return bothNum ? leftNum <= rightNum : leftRaw <= rightRaw;
+      }
+    }
+  }
+
+  return resolved !== '' && resolved !== 'false' && resolved !== '0' && resolved !== 'null' && resolved !== 'undefined';
+}
 
 export function extractByPath(obj: unknown, rawPath: string): string | undefined {
   if (!rawPath.trim()) return undefined;
@@ -235,6 +279,39 @@ async function executeSteps(
         },
       });
       if (!loopOk) {
+        allOk = false;
+        if (step.stopOnError !== false) break;
+      }
+      continue;
+    }
+
+    if (kind === 'condition') {
+      onEvent?.({ type: 'step-start', stepId: step.id, name: step.name });
+      const matched = evaluateCondition(step.conditionExpr, workingVars);
+      const branchSteps = matched ? (step.thenSteps ?? []) : (step.elseSteps ?? []);
+      onEvent?.({
+        type: 'step-done',
+        result: {
+          stepId: step.id,
+          name: step.name,
+          method: 'GET',
+          resolvedUrl: `condition://${matched ? 'true' : 'false'}`,
+          status: 200,
+          ok: true,
+          durationMs: 0,
+          extractedVars: {},
+          tests: [],
+          responseBody: `Condition "${step.conditionExpr ?? ''}" evaluated to ${matched}`,
+        },
+      });
+      const branchOk = await executeSteps(
+        branchSteps,
+        workingVars,
+        settings,
+        stepResults,
+        onEvent
+      );
+      if (!branchOk) {
         allOk = false;
         if (step.stopOnError !== false) break;
       }

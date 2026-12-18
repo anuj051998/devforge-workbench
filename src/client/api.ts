@@ -288,4 +288,18 @@ export const api = {
       onEvent(JSON.parse(buffer) as FlowProgressEvent);
     }
   },
+  fetchOAuth2Token: (payload: {
+    folderPath?: string;
+    tokenUrl: string;
+    clientId: string;
+    clientSecret: string;
+    scope?: string;
+  }) =>
+    jsonFetch<{ accessToken: string; tokenType: string; expiresIn?: number }>(
+      '/api/auth/oauth2-token',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
 };

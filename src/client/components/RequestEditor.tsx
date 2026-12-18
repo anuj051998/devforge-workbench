@@ -1,7 +1,8 @@
-import { Braces, Code2, Copy, Gauge, Play, Save, Sparkles } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Braces, Code2, Copy, Gauge, KeyRound, Play, Save, Sparkles } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import type { HttpMethod, HttpRequestItem } from '../../shared/types';
 import { api } from '../api';
+import { CodeEditor } from './CodeEditor';
 import { KeyValueEditor } from './KeyValueEditor';
 import { useToast } from './ToastProvider';
 
@@ -20,6 +21,8 @@ interface RequestEditorProps {
   isDirty: boolean;
   isSending: boolean;
   canSave: boolean;
+  folderPath?: string;
+  availableVars?: Record<string, string>;
   onChange: (updated: HttpRequestItem) => void;
   onSend: () => void;
   onSave: () => void;
@@ -32,6 +35,8 @@ export function RequestEditor({
   isDirty,
   isSending,
   canSave,
+  folderPath,
+  availableVars = {},
   onChange,
   onSend,
   onSave,
@@ -47,7 +52,59 @@ export function RequestEditor({
   const [showCodeGen, setShowCodeGen] = useState(false);
   const [codeLang, setCodeLang] = useState<'curl' | 'fetch' | 'axios' | 'python' | 'go'>('fetch');
   const [mockVars, setMockVars] = useState<Array<{ name: string; description: string }>>([]);
+  const [fetchingOAuth, setFetchingOAuth] = useState(false);
+  const [urlFocused, setUrlFocused] = useState(false);
   const { notify } = useToast();
+
+  useEffect(() => {
+    if (mockVars.length === 0) {
+      api.dynamicVariables().then((res) => setMockVars(res.variables)).catch(() => {});
+    }
+  }, [mockVars.length]);
+
+  const urlVarQuery = useMemo(() => {
+    const match = request.url.match(/\{\{([^}]*)$/);
+    return match ? match[1].trim().toLowerCase() : null;
+  }, [request.url]);
+
+  const autocompleteItems = useMemo(() => {
+    if (urlVarQuery === null) return [];
+    const entries: Array<{ name: string; preview: string }> = [
+      ...Object.entries(availableVars).map(([k, v]) => ({ name: k, preview: v || '(empty)' })),
+      ...mockVars.map((m) => ({ name: m.name, preview: m.description })),
+    ];
+    return entries
+      .filter((e) => e.name.toLowerCase().includes(urlVarQuery))
+      .slice(0, 10);
+  }, [urlVarQuery, availableVars, mockVars]);
+
+  const insertUrlVar = (varName: string) => {
+    const replaced = request.url.replace(/\{\{[^}]*$/, `{{${varName}}}`);
+    onChange({ ...request, url: replaced });
+  };
+
+  const handleFetchOAuth2 = async () => {
+    if (!request.auth.oauth2TokenUrl?.trim()) return;
+    setFetchingOAuth(true);
+    try {
+      const res = await api.fetchOAuth2Token({
+        folderPath,
+        tokenUrl: request.auth.oauth2TokenUrl,
+        clientId: request.auth.oauth2ClientId ?? '',
+        clientSecret: request.auth.oauth2ClientSecret ?? '',
+        scope: request.auth.oauth2Scope,
+      });
+      onChange({
+        ...request,
+        auth: { ...request.auth, bearerToken: res.accessToken },
+      });
+      notify('Fetched OAuth 2.0 access token', 'success');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'OAuth 2.0 failed', 'error');
+    } finally {
+      setFetchingOAuth(false);
+    }
+  };
 
   const generateCodeSnippet = (lang: typeof codeLang): string => {
     const hdrObj: Record<string, string> = {};
@@ -298,26 +355,55 @@ export function RequestEditor({
           ))}
         </select>
 
-        <input
-          type="text"
-          value={request.url}
-          onChange={(e) => {
-            const val = e.target.value;
-            if (val.trim().toLowerCase().startsWith('curl ')) {
-              onPasteCurl(val);
-            } else {
-              onChange({ ...request, url: val });
-            }
-          }}
-          onKeyDown={(e) => {
-            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-              e.preventDefault();
-              onSend();
-            }
-          }}
-          placeholder="https://api.example.com/v1/users or paste a cURL command..."
-          className="flex-1 rounded-md border border-zinc-700 bg-zinc-900/70 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-indigo-500 focus:outline-none"
-        />
+        <div className="relative flex-1">
+          <input
+            type="text"
+            aria-label="Request URL"
+            value={request.url}
+            onFocus={() => setUrlFocused(true)}
+            onBlur={() => setTimeout(() => setUrlFocused(false), 150)}
+            onChange={(e) => {
+              const val = e.target.value;
+              if (val.trim().toLowerCase().startsWith('curl ')) {
+                onPasteCurl(val);
+              } else {
+                onChange({ ...request, url: val });
+              }
+            }}
+            onKeyDown={(e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                e.preventDefault();
+                onSend();
+              }
+            }}
+            placeholder="https://api.example.com/v1/users or type {{ for variables..."
+            className="w-full rounded-md border border-zinc-700 bg-zinc-900/70 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-indigo-500 focus:outline-none"
+          />
+
+          {urlFocused && autocompleteItems.length > 0 && (
+            <div className="absolute left-0 top-10 z-40 w-96 rounded-lg border border-zinc-800 bg-zinc-950 p-1.5 shadow-xl">
+              <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                Insert Variable
+              </div>
+              {autocompleteItems.map((item) => (
+                <button
+                  key={item.name}
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    insertUrlVar(item.name);
+                  }}
+                  className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs hover:bg-zinc-900"
+                >
+                  <code className="text-indigo-400">{`{{${item.name}}}`}</code>
+                  <span className="max-w-48 truncate font-mono text-[10px] text-zinc-500">
+                    {item.preview}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
 
         <button
           type="button"
@@ -383,6 +469,79 @@ export function RequestEditor({
               valuePlaceholder="Value"
               showDescription
             />
+            {request.auth.type === 'oauth2' && (
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center gap-3">
+                  <label className="w-28 text-zinc-400">Token URL</label>
+                  <input
+                    type="text"
+                    value={request.auth.oauth2TokenUrl ?? ''}
+                    placeholder="https://auth.example.com/oauth/token"
+                    onChange={(e) =>
+                      onChange({
+                        ...request,
+                        auth: { ...request.auth, oauth2TokenUrl: e.target.value },
+                      })
+                    }
+                    className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-2 pl-31">
+                  <input
+                    type="text"
+                    value={request.auth.oauth2ClientId ?? ''}
+                    placeholder="Client ID"
+                    onChange={(e) =>
+                      onChange({
+                        ...request,
+                        auth: { ...request.auth, oauth2ClientId: e.target.value },
+                      })
+                    }
+                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+                  />
+                  <input
+                    type="password"
+                    value={request.auth.oauth2ClientSecret ?? ''}
+                    placeholder="Client Secret"
+                    onChange={(e) =>
+                      onChange({
+                        ...request,
+                        auth: { ...request.auth, oauth2ClientSecret: e.target.value },
+                      })
+                    }
+                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+                  />
+                  <input
+                    type="text"
+                    value={request.auth.oauth2Scope ?? ''}
+                    placeholder="Scope (optional)"
+                    onChange={(e) =>
+                      onChange({
+                        ...request,
+                        auth: { ...request.auth, oauth2Scope: e.target.value },
+                      })
+                    }
+                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+                  />
+                </div>
+                <div className="flex items-center gap-2 pl-31">
+                  <button
+                    type="button"
+                    disabled={fetchingOAuth || !request.auth.oauth2TokenUrl?.trim()}
+                    onClick={handleFetchOAuth2}
+                    className="inline-flex items-center gap-1 rounded bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+                  >
+                    <KeyRound className="h-3 w-3" />
+                    {fetchingOAuth ? 'Fetching...' : 'Fetch Access Token'}
+                  </button>
+                  {request.auth.bearerToken && (
+                    <span className="truncate font-mono text-[11px] text-emerald-400">
+                      Token ready ({request.auth.bearerToken.slice(0, 18)}...)
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -418,6 +577,7 @@ export function RequestEditor({
                 <option value="bearer">Bearer Token</option>
                 <option value="basic">Basic Auth</option>
                 <option value="apikey">API Key</option>
+                <option value="oauth2">OAuth 2.0 (Client Credentials)</option>
               </select>
             </div>
 
@@ -524,6 +684,79 @@ export function RequestEditor({
                 </div>
               </div>
             )}
+            {request.auth.type === 'oauth2' && (
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center gap-3">
+                  <label className="w-28 text-zinc-400">Token URL</label>
+                  <input
+                    type="text"
+                    value={request.auth.oauth2TokenUrl ?? ''}
+                    placeholder="https://auth.example.com/oauth/token"
+                    onChange={(e) =>
+                      onChange({
+                        ...request,
+                        auth: { ...request.auth, oauth2TokenUrl: e.target.value },
+                      })
+                    }
+                    className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-2 pl-31">
+                  <input
+                    type="text"
+                    value={request.auth.oauth2ClientId ?? ''}
+                    placeholder="Client ID"
+                    onChange={(e) =>
+                      onChange({
+                        ...request,
+                        auth: { ...request.auth, oauth2ClientId: e.target.value },
+                      })
+                    }
+                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+                  />
+                  <input
+                    type="password"
+                    value={request.auth.oauth2ClientSecret ?? ''}
+                    placeholder="Client Secret"
+                    onChange={(e) =>
+                      onChange({
+                        ...request,
+                        auth: { ...request.auth, oauth2ClientSecret: e.target.value },
+                      })
+                    }
+                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+                  />
+                  <input
+                    type="text"
+                    value={request.auth.oauth2Scope ?? ''}
+                    placeholder="Scope (optional)"
+                    onChange={(e) =>
+                      onChange({
+                        ...request,
+                        auth: { ...request.auth, oauth2Scope: e.target.value },
+                      })
+                    }
+                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+                  />
+                </div>
+                <div className="flex items-center gap-2 pl-31">
+                  <button
+                    type="button"
+                    disabled={fetchingOAuth || !request.auth.oauth2TokenUrl?.trim()}
+                    onClick={handleFetchOAuth2}
+                    className="inline-flex items-center gap-1 rounded bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+                  >
+                    <KeyRound className="h-3 w-3" />
+                    {fetchingOAuth ? 'Fetching...' : 'Fetch Access Token'}
+                  </button>
+                  {request.auth.bearerToken && (
+                    <span className="truncate font-mono text-[11px] text-emerald-400">
+                      Token ready ({request.auth.bearerToken.slice(0, 18)}...)
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -575,21 +808,22 @@ export function RequestEditor({
             </div>
 
             {(request.body.mode === 'json' || request.body.mode === 'raw') && (
-              <textarea
+              <CodeEditor
                 rows={7}
+                ariaLabel="Request body"
                 value={request.body.raw ?? ''}
-                onChange={(e) =>
+                onChange={(raw) =>
                   onChange({
                     ...request,
-                    body: { ...request.body, raw: e.target.value },
+                    body: { ...request.body, raw },
                   })
                 }
+                onSendShortcut={onSend}
                 placeholder={
                   request.body.mode === 'json'
                     ? '{\n  "key": "value"\n}'
                     : 'Raw request body...'
                 }
-                className="w-full rounded-md border border-zinc-800 bg-zinc-900/70 p-2.5 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-indigo-500 focus:outline-none"
               />
             )}
 
@@ -613,30 +847,107 @@ export function RequestEditor({
 
             {request.body.mode === 'graphql' && (
               <div className="grid grid-cols-2 gap-2">
-                <textarea
+                <CodeEditor
                   rows={7}
+                  ariaLabel="GraphQL Query"
                   value={request.body.graphqlQuery ?? ''}
-                  onChange={(e) =>
+                  onChange={(graphqlQuery) =>
                     onChange({
                       ...request,
-                      body: { ...request.body, graphqlQuery: e.target.value },
+                      body: { ...request.body, graphqlQuery },
                     })
                   }
+                  onSendShortcut={onSend}
                   placeholder={'query {\n  users {\n    id\n    name\n  }\n}'}
-                  className="w-full rounded-md border border-zinc-800 bg-zinc-900/70 p-2.5 font-mono text-xs text-sky-300 placeholder:text-zinc-600 focus:border-indigo-500 focus:outline-none"
+                  className="text-sky-300"
                 />
-                <textarea
+                <CodeEditor
                   rows={7}
+                  ariaLabel="GraphQL Variables"
                   value={request.body.graphqlVariables ?? ''}
-                  onChange={(e) =>
+                  onChange={(graphqlVariables) =>
                     onChange({
                       ...request,
-                      body: { ...request.body, graphqlVariables: e.target.value },
+                      body: { ...request.body, graphqlVariables },
                     })
                   }
+                  onSendShortcut={onSend}
                   placeholder={'{\n  "limit": 10\n}'}
-                  className="w-full rounded-md border border-zinc-800 bg-zinc-900/70 p-2.5 font-mono text-xs text-emerald-300 placeholder:text-zinc-600 focus:border-indigo-500 focus:outline-none"
+                  className="text-emerald-300"
                 />
+              </div>
+            )}
+            {request.auth.type === 'oauth2' && (
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center gap-3">
+                  <label className="w-28 text-zinc-400">Token URL</label>
+                  <input
+                    type="text"
+                    value={request.auth.oauth2TokenUrl ?? ''}
+                    placeholder="https://auth.example.com/oauth/token"
+                    onChange={(e) =>
+                      onChange({
+                        ...request,
+                        auth: { ...request.auth, oauth2TokenUrl: e.target.value },
+                      })
+                    }
+                    className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-2 pl-31">
+                  <input
+                    type="text"
+                    value={request.auth.oauth2ClientId ?? ''}
+                    placeholder="Client ID"
+                    onChange={(e) =>
+                      onChange({
+                        ...request,
+                        auth: { ...request.auth, oauth2ClientId: e.target.value },
+                      })
+                    }
+                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+                  />
+                  <input
+                    type="password"
+                    value={request.auth.oauth2ClientSecret ?? ''}
+                    placeholder="Client Secret"
+                    onChange={(e) =>
+                      onChange({
+                        ...request,
+                        auth: { ...request.auth, oauth2ClientSecret: e.target.value },
+                      })
+                    }
+                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+                  />
+                  <input
+                    type="text"
+                    value={request.auth.oauth2Scope ?? ''}
+                    placeholder="Scope (optional)"
+                    onChange={(e) =>
+                      onChange({
+                        ...request,
+                        auth: { ...request.auth, oauth2Scope: e.target.value },
+                      })
+                    }
+                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+                  />
+                </div>
+                <div className="flex items-center gap-2 pl-31">
+                  <button
+                    type="button"
+                    disabled={fetchingOAuth || !request.auth.oauth2TokenUrl?.trim()}
+                    onClick={handleFetchOAuth2}
+                    className="inline-flex items-center gap-1 rounded bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+                  >
+                    <KeyRound className="h-3 w-3" />
+                    {fetchingOAuth ? 'Fetching...' : 'Fetch Access Token'}
+                  </button>
+                  {request.auth.bearerToken && (
+                    <span className="truncate font-mono text-[11px] text-emerald-400">
+                      Token ready ({request.auth.bearerToken.slice(0, 18)}...)
+                    </span>
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -721,27 +1032,102 @@ export function RequestEditor({
               </div>
             </div>
 
-            <textarea
+            <CodeEditor
               rows={6}
+              ariaLabel={scriptTab === 'pre' ? 'Pre-request script' : 'Post-response script'}
               value={
                 scriptTab === 'pre'
                   ? (request.preRequestScript ?? '')
                   : (request.postResponseScript ?? '')
               }
-              onChange={(e) =>
+              onChange={(val) =>
                 onChange(
                   scriptTab === 'pre'
-                    ? { ...request, preRequestScript: e.target.value }
-                    : { ...request, postResponseScript: e.target.value }
+                    ? { ...request, preRequestScript: val }
+                    : { ...request, postResponseScript: val }
                 )
               }
+              onSendShortcut={onSend}
               placeholder={
                 scriptTab === 'pre'
                   ? '// Runs before request is sent\n// pm.environment.set("token", "abc");'
                   : '// Runs after response arrives\n// pm.test("Status is 200", () => pm.expect(pm.response.code).to.equal(200));'
               }
-              className="w-full rounded-md border border-zinc-800 bg-zinc-900/70 p-2.5 font-mono text-xs text-amber-200 placeholder:text-zinc-600 focus:border-indigo-500 focus:outline-none"
+              className="text-amber-200"
             />
+            {request.auth.type === 'oauth2' && (
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center gap-3">
+                  <label className="w-28 text-zinc-400">Token URL</label>
+                  <input
+                    type="text"
+                    value={request.auth.oauth2TokenUrl ?? ''}
+                    placeholder="https://auth.example.com/oauth/token"
+                    onChange={(e) =>
+                      onChange({
+                        ...request,
+                        auth: { ...request.auth, oauth2TokenUrl: e.target.value },
+                      })
+                    }
+                    className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-2 pl-31">
+                  <input
+                    type="text"
+                    value={request.auth.oauth2ClientId ?? ''}
+                    placeholder="Client ID"
+                    onChange={(e) =>
+                      onChange({
+                        ...request,
+                        auth: { ...request.auth, oauth2ClientId: e.target.value },
+                      })
+                    }
+                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+                  />
+                  <input
+                    type="password"
+                    value={request.auth.oauth2ClientSecret ?? ''}
+                    placeholder="Client Secret"
+                    onChange={(e) =>
+                      onChange({
+                        ...request,
+                        auth: { ...request.auth, oauth2ClientSecret: e.target.value },
+                      })
+                    }
+                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+                  />
+                  <input
+                    type="text"
+                    value={request.auth.oauth2Scope ?? ''}
+                    placeholder="Scope (optional)"
+                    onChange={(e) =>
+                      onChange({
+                        ...request,
+                        auth: { ...request.auth, oauth2Scope: e.target.value },
+                      })
+                    }
+                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+                  />
+                </div>
+                <div className="flex items-center gap-2 pl-31">
+                  <button
+                    type="button"
+                    disabled={fetchingOAuth || !request.auth.oauth2TokenUrl?.trim()}
+                    onClick={handleFetchOAuth2}
+                    className="inline-flex items-center gap-1 rounded bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+                  >
+                    <KeyRound className="h-3 w-3" />
+                    {fetchingOAuth ? 'Fetching...' : 'Fetch Access Token'}
+                  </button>
+                  {request.auth.bearerToken && (
+                    <span className="truncate font-mono text-[11px] text-emerald-400">
+                      Token ready ({request.auth.bearerToken.slice(0, 18)}...)
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

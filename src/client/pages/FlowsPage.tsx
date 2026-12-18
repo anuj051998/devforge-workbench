@@ -3,6 +3,7 @@ import {
   ArrowUp,
   CheckCircle2,
   Clock,
+  Download,
   GitBranch,
   GitFork,
   Loader2,
@@ -10,7 +11,9 @@ import {
   Plus,
   Repeat,
   Save,
+  Split,
   Trash2,
+  Upload,
   XCircle,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -25,6 +28,7 @@ import type {
   ProjectData,
 } from '../../shared/types';
 import { api } from '../api';
+import { CodeEditor } from '../components/CodeEditor';
 import { ConfirmDialog } from '../components/Dialogs';
 import { JsonHighlight } from '../components/JsonHighlight';
 import { KeyValueEditor } from '../components/KeyValueEditor';
@@ -92,6 +96,21 @@ function makeDelayStep(): FlowStep {
   };
 }
 
+function makeConditionStep(): FlowStep {
+  const t1 = makeDefaultStep(1, 'GET', 'https://httpbin.org/get?branch=then');
+  t1.name = 'Then Step';
+  const e1 = makeDefaultStep(2, 'GET', 'https://httpbin.org/get?branch=else');
+  e1.name = 'Else Step';
+  return {
+    ...makeDefaultStep(1),
+    kind: 'condition',
+    name: 'If / Else',
+    conditionExpr: '{{createdEmail}} != ""',
+    thenSteps: [t1],
+    elseSteps: [e1],
+  };
+}
+
 function makeStarterFlow(): ApiFlow {
   const s1 = makeDefaultStep(1, 'POST', 'https://httpbin.org/post');
   s1.name = '1. Create Resource';
@@ -141,6 +160,10 @@ function findStepById(steps: FlowStep[], id: string | null): FlowStep | null {
     if (inBranches) return inBranches;
     const inChildren = findStepById(s.children ?? [], id);
     if (inChildren) return inChildren;
+    const inThen = findStepById(s.thenSteps ?? [], id);
+    if (inThen) return inThen;
+    const inElse = findStepById(s.elseSteps ?? [], id);
+    if (inElse) return inElse;
   }
   return null;
 }
@@ -156,6 +179,8 @@ function updateStepRecursive(
       ...s,
       branches: s.branches ? updateStepRecursive(s.branches, stepId, patch) : undefined,
       children: s.children ? updateStepRecursive(s.children, stepId, patch) : undefined,
+      thenSteps: s.thenSteps ? updateStepRecursive(s.thenSteps, stepId, patch) : undefined,
+      elseSteps: s.elseSteps ? updateStepRecursive(s.elseSteps, stepId, patch) : undefined,
     };
   });
 }
@@ -167,6 +192,8 @@ function removeStepRecursive(steps: FlowStep[], stepId: string): FlowStep[] {
       ...s,
       branches: s.branches ? removeStepRecursive(s.branches, stepId) : undefined,
       children: s.children ? removeStepRecursive(s.children, stepId) : undefined,
+      thenSteps: s.thenSteps ? removeStepRecursive(s.thenSteps, stepId) : undefined,
+      elseSteps: s.elseSteps ? removeStepRecursive(s.elseSteps, stepId) : undefined,
     }));
 }
 
@@ -475,6 +502,58 @@ export function FlowsPage({ project }: { project: ProjectData }) {
             </button>
             <button
               type="button"
+              onClick={() => {
+                const blob = new Blob([JSON.stringify(activeFlow, null, 2)], {
+                  type: 'application/json',
+                });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `${activeFlow.name.toLowerCase().replace(/[^a-z0-9-_]+/g, '-')}.flow.json`;
+                a.click();
+                URL.revokeObjectURL(url);
+                notify('Exported Flow JSON', 'success');
+              }}
+              className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-zinc-300 hover:bg-zinc-800"
+              title="Export Flow JSON"
+            >
+              <Download className="h-3.5 w-3.5" />
+            </button>
+            <label
+              className="inline-flex cursor-pointer items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-zinc-300 hover:bg-zinc-800"
+              title="Import Flow JSON"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              <input
+                type="file"
+                accept=".json"
+                className="hidden"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  try {
+                    const imported = JSON.parse(await f.text()) as ApiFlow;
+                    if (!imported?.steps || !Array.isArray(imported.steps)) {
+                      throw new Error('Invalid flow JSON');
+                    }
+                    const nextFlow: ApiFlow = {
+                      ...imported,
+                      id: crypto.randomUUID(),
+                    };
+                    const nextList = [...flows, nextFlow];
+                    setFlows(nextList);
+                    setSelectedFlowId(nextFlow.id);
+                    setSelectedStepId(nextFlow.steps[0]?.id ?? null);
+                    await api.saveFlows(project.folderPath, nextList);
+                    notify(`Imported flow "${nextFlow.name}"`, 'success');
+                  } catch (err) {
+                    notify(err instanceof Error ? err.message : 'Invalid flow JSON', 'error');
+                  }
+                }}
+              />
+            </label>
+            <button
+              type="button"
               disabled={running || activeFlow.steps.length === 0}
               onClick={handleRunFlow}
               className="inline-flex items-center gap-1.5 rounded bg-emerald-600 px-4 py-1.5 font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
@@ -647,6 +726,102 @@ export function FlowsPage({ project }: { project: ProjectData }) {
                           ))}
                         </div>
                       </div>
+                    ) : kind === 'condition' ? (
+                      <div
+                        onClick={() => setSelectedStepId(step.id)}
+                        className={`w-full cursor-pointer rounded-xl border-2 border-dashed p-3 transition ${
+                          selected
+                            ? 'border-emerald-400 bg-emerald-950/20'
+                            : 'border-emerald-500/40 bg-zinc-950/90 hover:border-emerald-400/70'
+                        }`}
+                      >
+                        <div className="mb-2 flex items-center justify-between">
+                          <div className="flex items-center gap-2 font-semibold text-emerald-400">
+                            <Split className="h-3.5 w-3.5" />
+                            <span>
+                              #{idx + 1} IF ({step.conditionExpr || 'false'})
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                moveStep(idx, -1);
+                              }}
+                              className="rounded p-1 text-zinc-500 hover:text-zinc-200"
+                            >
+                              <ArrowUp className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                moveStep(idx, 1);
+                              }}
+                              className="rounded p-1 text-zinc-500 hover:text-zinc-200"
+                            >
+                              <ArrowDown className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                updateFlow({
+                                  steps: removeStepRecursive(activeFlow.steps, step.id),
+                                });
+                              }}
+                              className="rounded p-1 text-zinc-500 hover:text-rose-400"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <div className="flex flex-col gap-1.5">
+                            <div className="flex items-center justify-between text-[10px] font-bold text-emerald-400">
+                              <span>THEN (TRUE)</span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  const ts = makeDefaultStep(1, 'GET', 'https://httpbin.org/get');
+                                  updateStep(step.id, {
+                                    thenSteps: [...(step.thenSteps ?? []), ts],
+                                  });
+                                }}
+                                className="rounded bg-emerald-500/20 px-1.5 py-0.5 hover:bg-emerald-500/30"
+                              >
+                                + Step
+                              </button>
+                            </div>
+                            {(step.thenSteps ?? []).map((ts, ti) => (
+                              <div key={ts.id}>{renderRequestCard(ts, `T${ti + 1}`)}</div>
+                            ))}
+                          </div>
+                          <div className="flex flex-col gap-1.5">
+                            <div className="flex items-center justify-between text-[10px] font-bold text-rose-400">
+                              <span>ELSE (FALSE)</span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  const es = makeDefaultStep(1, 'GET', 'https://httpbin.org/get');
+                                  updateStep(step.id, {
+                                    elseSteps: [...(step.elseSteps ?? []), es],
+                                  });
+                                }}
+                                className="rounded bg-rose-500/20 px-1.5 py-0.5 hover:bg-rose-500/30"
+                              >
+                                + Step
+                              </button>
+                            </div>
+                            {(step.elseSteps ?? []).map((es, ei) => (
+                              <div key={es.id}>{renderRequestCard(es, `E${ei + 1}`)}</div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
                     ) : kind === 'delay' ? (
                       <div
                         onClick={() => setSelectedStepId(step.id)}
@@ -758,6 +933,18 @@ export function FlowsPage({ project }: { project: ProjectData }) {
                   <Clock className="h-3.5 w-3.5" />
                   Delay
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = makeConditionStep();
+                    updateFlow({ steps: [...activeFlow.steps, next] });
+                    setSelectedStepId(next.id);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-dashed border-emerald-500/40 bg-emerald-950/20 px-3 py-2 font-medium text-emerald-300 hover:border-emerald-400"
+                >
+                  <Split className="h-3.5 w-3.5" />
+                  If / Else
+                </button>
 
                 {savedRequests.length > 0 && (
                   <select
@@ -859,6 +1046,34 @@ export function FlowsPage({ project }: { project: ProjectData }) {
                 className="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100"
               />
             </label>
+          </div>
+        ) : activeStep.kind === 'condition' ? (
+          <div className="flex flex-col gap-4 p-4">
+            <div className="flex items-center gap-2 text-sm font-bold text-emerald-400">
+              <Split className="h-4 w-4" />
+              <span>If / Else Condition</span>
+            </div>
+            <label className="flex flex-col gap-1">
+              <span className="text-zinc-400">Condition Expression</span>
+              <input
+                type="text"
+                value={activeStep.conditionExpr ?? ''}
+                onChange={(e) =>
+                  updateStep(activeStep.id, { conditionExpr: e.target.value })
+                }
+                placeholder='{{createdEmail}} != "" or {{status}} == 200'
+                className="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100"
+              />
+            </label>
+            <p className="text-[11px] text-zinc-500">
+              Supports <code className="text-zinc-300">==</code>,{' '}
+              <code className="text-zinc-300">!=</code>,{' '}
+              <code className="text-zinc-300">&gt;</code>,{' '}
+              <code className="text-zinc-300">&lt;</code>,{' '}
+              <code className="text-zinc-300">&gt;=</code>,{' '}
+              <code className="text-zinc-300">&lt;=</code>, or truthy variable checks like{' '}
+              <code className="text-zinc-300">{'{{userId}}'}</code>.
+            </p>
           </div>
         ) : activeStep.kind === 'parallel' ? (
           <div className="flex flex-col gap-3 p-4">
@@ -978,35 +1193,36 @@ export function FlowsPage({ project }: { project: ProjectData }) {
                     />
                   )}
                   {reqTab === 'body' && (
-                    <textarea
-                      rows={9}
+                    <CodeEditor
+                      rows={8}
+                      ariaLabel="Flow step JSON body"
                       value={activeStep.request.body.raw ?? ''}
-                      onChange={(e) =>
+                      onChange={(raw) =>
                         updateStep(activeStep.id, {
                           request: {
                             ...activeStep.request,
-                            body: { mode: 'json', raw: e.target.value },
+                            body: { mode: 'json', raw },
                           },
                         })
                       }
                       placeholder='{\n  "id": "{{userId}}"\n}'
-                      className="w-full rounded border border-zinc-800 bg-zinc-900/70 p-2.5 font-mono text-zinc-100"
                     />
                   )}
                   {reqTab === 'tests' && (
-                    <textarea
+                    <CodeEditor
                       rows={7}
+                      ariaLabel="Flow step tests"
                       value={activeStep.request.postResponseScript ?? ''}
-                      onChange={(e) =>
+                      onChange={(postResponseScript) =>
                         updateStep(activeStep.id, {
                           request: {
                             ...activeStep.request,
-                            postResponseScript: e.target.value,
+                            postResponseScript,
                           },
                         })
                       }
                       placeholder='pm.test("OK", () => pm.expect(pm.response.code).to.equal(200));'
-                      className="w-full rounded border border-zinc-800 bg-zinc-900/70 p-2.5 font-mono text-amber-200"
+                      className="text-amber-200"
                     />
                   )}
 

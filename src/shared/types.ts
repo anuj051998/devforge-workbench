@@ -17,13 +17,17 @@ export interface KeyValuePair {
 }
 
 export interface AuthConfig {
-  type: 'inherit' | 'none' | 'bearer' | 'basic' | 'apikey';
+  type: 'inherit' | 'none' | 'bearer' | 'basic' | 'apikey' | 'oauth2';
   bearerToken?: string;
   basicUsername?: string;
   basicPassword?: string;
   apiKeyName?: string;
   apiKeyValue?: string;
   apiKeyIn?: 'header' | 'query';
+  oauth2TokenUrl?: string;
+  oauth2ClientId?: string;
+  oauth2ClientSecret?: string;
+  oauth2Scope?: string;
 }
 
 export interface BodyConfig {
@@ -137,7 +141,13 @@ export interface AppSettings {
   editorFontSize: number;
   tabSize: number;
   wordWrap: boolean;
+  showLineNumbers?: boolean;
+  autoFormatJson?: boolean;
   defaultTimeoutMs: number;
+  defaultVerifySsl?: boolean;
+  defaultFollowRedirects?: boolean;
+  historyLimit?: number;
+  proxyUrl?: string;
   previewCapKb: number;
 }
 
@@ -317,7 +327,7 @@ export interface FlowExtraction {
   path: string; // e.g. "data.id" or "items.0.token"
 }
 
-export type FlowStepKind = 'request' | 'parallel' | 'loop' | 'delay';
+export type FlowStepKind = 'request' | 'parallel' | 'loop' | 'delay' | 'condition';
 
 export interface FlowStep {
   id: string;
@@ -331,6 +341,9 @@ export interface FlowStep {
   children?: FlowStep[];
   loopCount?: number;
   loopOverVar?: string;
+  conditionExpr?: string;
+  thenSteps?: FlowStep[];
+  elseSteps?: FlowStep[];
 }
 
 export interface ApiFlow {

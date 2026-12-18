@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { extractByPath, runApiFlow } from '../src/server/flowRunner.js';
+import { evaluateCondition, extractByPath, runApiFlow } from '../src/server/flowRunner.js';
 import {
   parseCurlCommand,
   parseOpenApiSpec,
@@ -141,4 +141,43 @@ test('flowRunner executes delay and loop steps', async () => {
   });
   assert.equal(res.ok, true);
   assert.equal(res.stepResults.length, 3);
+});
+
+test('flowRunner evaluateCondition handles comparisons and truthy checks', async () => {
+  assert.equal(evaluateCondition('{{status}} == 200', { status: '200' }), true);
+  assert.equal(evaluateCondition('{{name}} != ""', { name: 'alice' }), true);
+  assert.equal(evaluateCondition('{{count}} > 5', { count: '3' }), false);
+
+  const res = await runApiFlow({
+    flow: {
+      id: 'f-cond',
+      name: 'CondFlow',
+      steps: [
+        {
+          id: 'c1',
+          kind: 'condition',
+          name: 'Check Role',
+          conditionExpr: '{{role}} == "admin"',
+          extractions: [],
+          request: parseCurlCommand('curl https://example.com'),
+          thenSteps: [
+            {
+              id: 't1',
+              kind: 'delay',
+              name: 'Admin Delay',
+              delayMs: 5,
+              extractions: [],
+              request: parseCurlCommand('curl https://example.com'),
+            },
+          ],
+          elseSteps: [],
+        },
+      ],
+    },
+    vars: { role: 'admin' },
+    settings: { timeoutMs: 5000, verifySsl: true, followRedirects: true },
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.stepResults.length, 1);
+  assert.equal(res.stepResults[0]?.name, 'Admin Delay');
 });

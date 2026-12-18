@@ -23,7 +23,13 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   editorFontSize: 12,
   tabSize: 2,
   wordWrap: true,
+  showLineNumbers: true,
+  autoFormatJson: true,
   defaultTimeoutMs: 30000,
+  defaultVerifySsl: true,
+  defaultFollowRedirects: true,
+  historyLimit: 100,
+  proxyUrl: '',
   previewCapKb: 200,
 };
 

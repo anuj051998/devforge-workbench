@@ -53,6 +53,10 @@ html.light .bg-violet-950\/30 {
   background-color: #f5f3ff !important;
 }
 
+html.light .bg-emerald-950\/20 {
+  background-color: #ecfdf5 !important;
+}
+
 html.light .ring-zinc-800 {
   --tw-ring-color: #cbd5e1 !important;
 }

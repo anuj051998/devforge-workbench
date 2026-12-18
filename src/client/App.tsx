@@ -764,6 +764,28 @@ export function App() {
                     isDirty={activeTab.isDirty}
                     isSending={isSending}
                     canSave={Boolean(activeTab.collectionId)}
+                    folderPath={project.folderPath}
+                    availableVars={(() => {
+                      const map: Record<string, string> = {};
+                      const activeEnv = project.environments.find(
+                        (e) => e.id === project.activeEnvironmentId
+                      );
+                      const col = project.collections.find(
+                        (c) => c.id === activeTab.collectionId
+                      );
+                      for (const list of [
+                        config.globalVariables,
+                        activeEnv?.variables ?? [],
+                        col?.variables ?? [],
+                      ]) {
+                        for (const item of list) {
+                          if (item.enabled && item.key.trim()) {
+                            map[item.key.trim()] = item.secret ? '••••••' : item.value;
+                          }
+                        }
+                      }
+                      return map;
+                    })()}
                     onChange={(updated) =>
                       updateActiveTab({ request: updated, isDirty: true })
                     }

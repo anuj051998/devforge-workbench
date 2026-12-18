@@ -44,7 +44,7 @@ export async function executeHttpRequest(
       }
     }
 
-    if (auth.type === 'bearer' && auth.bearerToken) {
+    if ((auth.type === 'bearer' || auth.type === 'oauth2') && auth.bearerToken) {
       headers['Authorization'] = `Bearer ${interpolateString(auth.bearerToken, vars)}`;
     } else if (auth.type === 'basic') {
       const user = interpolateString(auth.basicUsername ?? '', vars);
