@@ -677,6 +677,75 @@ export function RequestEditor({
                 </div>
               </div>
             )}
+
+            {request.auth.type === 'awsv4' && (
+              <div className="flex flex-col gap-2">
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    value={request.auth.awsAccessKeyId ?? ''}
+                    placeholder="Access Key ID"
+                    onChange={(e) =>
+                      onChange({
+                        ...request,
+                        auth: { ...request.auth, awsAccessKeyId: e.target.value },
+                      })
+                    }
+                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+                  />
+                  <input
+                    type="password"
+                    value={request.auth.awsSecretAccessKey ?? ''}
+                    placeholder="Secret Access Key"
+                    onChange={(e) =>
+                      onChange({
+                        ...request,
+                        auth: { ...request.auth, awsSecretAccessKey: e.target.value },
+                      })
+                    }
+                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    value={request.auth.awsRegion ?? 'us-east-1'}
+                    placeholder="Region (us-east-1)"
+                    onChange={(e) =>
+                      onChange({
+                        ...request,
+                        auth: { ...request.auth, awsRegion: e.target.value },
+                      })
+                    }
+                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+                  />
+                  <input
+                    type="text"
+                    value={request.auth.awsService ?? 'execute-api'}
+                    placeholder="Service (execute-api)"
+                    onChange={(e) =>
+                      onChange({
+                        ...request,
+                        auth: { ...request.auth, awsService: e.target.value },
+                      })
+                    }
+                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+                  />
+                  <input
+                    type="text"
+                    value={request.auth.awsSessionToken ?? ''}
+                    placeholder="Session Token (optional)"
+                    onChange={(e) =>
+                      onChange({
+                        ...request,
+                        auth: { ...request.auth, awsSessionToken: e.target.value },
+                      })
+                    }
+                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+                  />
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -726,6 +795,7 @@ export function RequestEditor({
                 <option value="basic">Basic Auth</option>
                 <option value="apikey">API Key</option>
                 <option value="oauth2">OAuth 2.0 (Client Credentials)</option>
+                <option value="awsv4">AWS Signature v4</option>
               </select>
             </div>
 
@@ -902,6 +972,75 @@ export function RequestEditor({
                       Token ready ({request.auth.bearerToken.slice(0, 18)}...)
                     </span>
                   )}
+                </div>
+              </div>
+            )}
+
+            {request.auth.type === 'awsv4' && (
+              <div className="flex flex-col gap-2">
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    value={request.auth.awsAccessKeyId ?? ''}
+                    placeholder="Access Key ID"
+                    onChange={(e) =>
+                      onChange({
+                        ...request,
+                        auth: { ...request.auth, awsAccessKeyId: e.target.value },
+                      })
+                    }
+                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+                  />
+                  <input
+                    type="password"
+                    value={request.auth.awsSecretAccessKey ?? ''}
+                    placeholder="Secret Access Key"
+                    onChange={(e) =>
+                      onChange({
+                        ...request,
+                        auth: { ...request.auth, awsSecretAccessKey: e.target.value },
+                      })
+                    }
+                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    value={request.auth.awsRegion ?? 'us-east-1'}
+                    placeholder="Region (us-east-1)"
+                    onChange={(e) =>
+                      onChange({
+                        ...request,
+                        auth: { ...request.auth, awsRegion: e.target.value },
+                      })
+                    }
+                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+                  />
+                  <input
+                    type="text"
+                    value={request.auth.awsService ?? 'execute-api'}
+                    placeholder="Service (execute-api)"
+                    onChange={(e) =>
+                      onChange({
+                        ...request,
+                        auth: { ...request.auth, awsService: e.target.value },
+                      })
+                    }
+                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+                  />
+                  <input
+                    type="text"
+                    value={request.auth.awsSessionToken ?? ''}
+                    placeholder="Session Token (optional)"
+                    onChange={(e) =>
+                      onChange({
+                        ...request,
+                        auth: { ...request.auth, awsSessionToken: e.target.value },
+                      })
+                    }
+                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+                  />
                 </div>
               </div>
             )}

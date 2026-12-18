@@ -1,19 +1,77 @@
-import { FolderGit2, Play, Plus, Radio, Save, Square, Trash2 } from 'lucide-react';
+import {
+  Download,
+  FileText,
+  FolderGit2,
+  Play,
+  Plus,
+  Radio,
+  Save,
+  Square,
+  Trash2,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type {
   AuthConfig,
   Collection,
   CollectionFolder,
+  HttpRequestItem,
   MockRouteConfig,
 } from '../../shared/types';
 import { api } from '../api';
 import { CodeEditor } from './CodeEditor';
 import { KeyValueEditor } from './KeyValueEditor';
-import { HttpMethodSelect } from './shared/HttpMethod';
+import { HttpMethodBadge, HttpMethodSelect } from './shared/HttpMethod';
 import { ScriptEditorPanel } from './shared/ScriptEditorPanel';
 import { useToast } from './ToastProvider';
 
-type CollectionTab = 'overview' | 'headers' | 'auth' | 'variables' | 'scripts' | 'mock';
+type CollectionTab = 'overview' | 'headers' | 'auth' | 'variables' | 'scripts' | 'mock' | 'docs';
+
+function collectAllRequests(
+  col: Collection
+): Array<{ group: string; req: HttpRequestItem }> {
+  const out: Array<{ group: string; req: HttpRequestItem }> = [];
+  for (const r of col.requests) out.push({ group: col.name, req: r });
+  const walk = (f: CollectionFolder, prefix: string) => {
+    const label = `${prefix} / ${f.name}`;
+    for (const r of f.requests) out.push({ group: label, req: r });
+    for (const sub of f.folders) walk(sub, label);
+  };
+  for (const f of col.folders) walk(f, col.name);
+  return out;
+}
+
+function buildCollectionDocsMarkdown(col: Collection): string {
+  const lines: string[] = [`# ${col.name}`, ''];
+  if (col.description?.trim()) {
+    lines.push(col.description.trim(), '');
+  }
+  const items = collectAllRequests(col);
+  lines.push(`**Total Endpoints:** ${items.length}`, '');
+  for (const { group, req } of items) {
+    lines.push(`## \`${req.method}\` ${req.name}`);
+    lines.push(`- **Group:** ${group}`);
+    lines.push(`- **URL:** \`${req.url || '(none)'}\``);
+    const params = (req.params ?? []).filter((p) => p.enabled && p.key.trim());
+    if (params.length > 0) {
+      lines.push('- **Query Params:**');
+      for (const p of params) lines.push(`  - \`${p.key}\`: \`${p.value}\``);
+    }
+    const headers = (req.headers ?? []).filter((h) => h.enabled && h.key.trim());
+    if (headers.length > 0) {
+      lines.push('- **Headers:**');
+      for (const h of headers) lines.push(`  - \`${h.key}\`: \`${h.value}\``);
+    }
+    if (req.body.mode !== 'none' && req.body.raw) {
+      lines.push('', '**Body:**', '```json', req.body.raw, '```');
+    }
+    if (req.examples && req.examples.length > 0) {
+      const ex = req.examples[0];
+      lines.push('', `**Example Response (${ex.status} ${ex.statusText}):**`, '```json', ex.body, '```');
+    }
+    lines.push('');
+  }
+  return lines.join('\n');
+}
 
 function countRequestsInFolders(folders: CollectionFolder[]): number {
   return folders.reduce(
@@ -122,6 +180,7 @@ export function CollectionEditor({
             ['variables', `Variables (${collection.variables.length})`],
             ['scripts', 'Scripts'],
             ['mock', `Mock Server (${collection.mockRoutes?.length ?? 0})`],
+            ['docs', 'API Docs'],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -627,6 +686,75 @@ export function CollectionEditor({
                 );
               })
             )}
+          </div>
+        )}
+
+        {tab === 'docs' && (
+          <div className="mx-auto flex max-w-4xl flex-col gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-900/40 p-3">
+              <div className="flex items-center gap-2">
+                <FileText className="h-4 w-4 text-sky-400" />
+                <div>
+                  <div className="font-semibold text-zinc-200">
+                    Generated API Documentation
+                  </div>
+                  <div className="text-[11px] text-zinc-400">
+                    Auto-generated from {collection.name} endpoints, parameters, headers, and saved examples.
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const md = buildCollectionDocsMarkdown(collection);
+                    const blob = new Blob([md], { type: 'text/markdown' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `${collection.name.toLowerCase().replace(/[^a-z0-9-_]+/g, '-')}-docs.md`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                    notify('Exported Markdown API docs', 'success');
+                  }}
+                  className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-zinc-200 hover:bg-zinc-800"
+                >
+                  <Download className="h-3.5 w-3.5" /> Export Markdown
+                </button>
+              </div>
+            </div>
+
+            {collectAllRequests(collection).map(({ group, req }) => (
+              <div
+                key={req.id}
+                className="flex flex-col gap-2 rounded-lg border border-zinc-800 bg-zinc-900/30 p-4"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <HttpMethodBadge method={req.method} />
+                    <span className="text-sm font-semibold text-zinc-100">{req.name}</span>
+                  </div>
+                  <span className="text-[11px] text-zinc-500">{group}</span>
+                </div>
+                <div className="rounded bg-zinc-950 px-2.5 py-1.5 font-mono text-[11px] text-zinc-300">
+                  {req.url || '(no URL)'}
+                </div>
+                {(req.params ?? []).filter((p) => p.enabled && p.key).length > 0 && (
+                  <div className="text-[11px] text-zinc-400">
+                    <span className="font-medium text-zinc-300">Query Params: </span>
+                    {(req.params ?? [])
+                      .filter((p) => p.enabled && p.key)
+                      .map((p) => `${p.key}=${p.value}`)
+                      .join(', ')}
+                  </div>
+                )}
+                {req.body.mode !== 'none' && req.body.raw && (
+                  <pre className="max-h-40 overflow-auto rounded bg-zinc-950 p-2 font-mono text-[11px] text-emerald-200">
+                    {req.body.raw}
+                  </pre>
+                )}
+              </div>
+            ))}
           </div>
         )}
       </div>

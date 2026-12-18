@@ -94,8 +94,14 @@ export async function connectMcpServer(
   const session: ActiveMcpSession = { sessionId, profile, client, logs };
 
   if (profile.transport === 'stdio') {
-    const cmd = interpolateString(profile.command ?? '', vars).trim();
+    let cmd = interpolateString(profile.command ?? '', vars).trim();
     if (!cmd) throw new Error('Stdio command is required');
+    if (
+      process.platform === 'win32' &&
+      ['npx', 'npm', 'pnpm', 'yarn'].includes(cmd.toLowerCase())
+    ) {
+      cmd = `${cmd}.cmd`;
+    }
 
     const args = splitArgs(interpolateString(profile.args ?? '', vars));
     const cwd = profile.cwd?.trim()

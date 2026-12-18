@@ -1179,7 +1179,7 @@ export function RunnerPage({ project }: { project: ProjectData }) {
 
       {inspectedItem && (
         <div
-          className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-xs"
+          className="fixed inset-y-0 left-16 right-0 z-50 flex justify-end bg-black/60 backdrop-blur-xs"
           onClick={() => setInspectedItem(null)}
         >
           <div

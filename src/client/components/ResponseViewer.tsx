@@ -34,7 +34,7 @@ export function ResponseViewer({
   wordWrap?: boolean;
 }) {
   const [tab, setTab] = useState<
-    'pretty' | 'raw' | 'preview' | 'headers' | 'sent' | 'cookies' | 'tests' | 'console' | 'examples' | 'diff'
+    'pretty' | 'raw' | 'preview' | 'visualize' | 'headers' | 'sent' | 'cookies' | 'tests' | 'console' | 'examples' | 'diff'
   >('pretty');
   const [selectedExampleId, setSelectedExampleId] = useState<string>('');
   const [search, setSearch] = useState('');
@@ -122,6 +122,7 @@ export function ResponseViewer({
               ['pretty', 'Pretty'],
               ['raw', 'Raw'],
               ['preview', 'Preview'],
+              ...(response.visualizerHtml ? ([['visualize', 'Visualize']] as const) : []),
               ['headers', `Headers (${headerEntries.length})`],
               ['sent', `Sent (${sentHeaderEntries.length})`],
               ['cookies', `Cookies (${response.cookies.length})`],
@@ -280,6 +281,15 @@ export function ResponseViewer({
               className="h-full w-full rounded border border-zinc-800 bg-white"
             />
           ))}
+
+        {tab === 'visualize' && response.visualizerHtml && (
+          <iframe
+            title="Postman Visualizer"
+            sandbox="allow-scripts"
+            srcDoc={response.visualizerHtml}
+            className="h-full min-h-80 w-full rounded border border-zinc-800 bg-white"
+          />
+        )}
 
         {tab === 'raw' && (
           <pre className="whitespace-pre-wrap break-all font-mono text-xs leading-relaxed text-zinc-300">

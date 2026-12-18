@@ -27,6 +27,11 @@ import type {
 import { runCollectionBenchmark } from './benchmarkRunner.js';
 import { runCollection } from './collectionRunner.js';
 import { clearConsoleLogs, getConsoleLogs, pushConsoleLog } from './consoleLog.js';
+import {
+  getDummyMcpStatus,
+  startDummyMcpServer,
+  stopDummyMcpServer,
+} from './dummyMcpServer.js';
 import { getCookies, saveCookies } from './cookieJar.js';
 import { runApiFlow } from './flowRunner.js';
 import { pickNativeFolder } from './folderPicker.js';
@@ -336,6 +341,9 @@ app.post<{ Body: ExecuteRequestPayload }>('/api/execute', async (req) => {
     Object.assign(postUpdates, resPost.envUpdates);
     postLogs.push(...resPost.logs);
     postTests.push(...resPost.tests);
+    if (resPost.visualizerHtml) {
+      response.visualizerHtml = resPost.visualizerHtml;
+    }
   }
 
   const allEnvUpdates = { ...preUpdates, ...postUpdates };
@@ -668,6 +676,16 @@ app.post<{ Body: { sessionId: string; name: string; argsJson: string } }>(
 
 app.get<{ Params: { sessionId: string } }>('/api/mcp/logs/:sessionId', async (req) => {
   return { logs: getMcpLogs(req.params.sessionId) };
+});
+
+app.get('/api/mcp/dummy/status', async () => getDummyMcpStatus());
+
+app.post<{ Body: { port?: number } }>('/api/mcp/dummy/start', async (req) => {
+  return await startDummyMcpServer(req.body?.port ?? 4312);
+});
+
+app.post('/api/mcp/dummy/stop', async () => {
+  return await stopDummyMcpServer();
 });
 
 app.post<{
@@ -1346,6 +1364,7 @@ async function startServer() {
     const shutdown = async () => {
       stopAllMonitors();
       await stopMockServer();
+      await stopDummyMcpServer();
       closeRealtimeBus();
       await app.close();
       process.exit(0);

@@ -206,6 +206,17 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  getDummyMcpStatus: () =>
+    jsonFetch<{ running: boolean; port: number; url: string }>('/api/mcp/dummy/status'),
+  startDummyMcp: (port = 4312) =>
+    jsonFetch<{ running: boolean; port: number; url: string }>('/api/mcp/dummy/start', {
+      method: 'POST',
+      body: JSON.stringify({ port }),
+    }),
+  stopDummyMcp: () =>
+    jsonFetch<{ running: boolean; port: number; url: string }>('/api/mcp/dummy/stop', {
+      method: 'POST',
+    }),
   connectWs: (folderPath: string, url: string, headers: KeyValuePair[]) =>
     jsonFetch<{ sessionId: string; status: string; messages: WsMessage[] }>(
       '/api/ws/connect',

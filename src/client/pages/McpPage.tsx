@@ -85,7 +85,16 @@ export function McpPage({ folderPath }: { folderPath: string }) {
   const [ltCount, setLtCount] = useState(25);
   const [ltResult, setLtResult] = useState<LoadTestResult | null>(null);
   const [ltRunning, setLtRunning] = useState(false);
+  const [dummyStatus, setDummyStatus] = useState<{
+    running: boolean;
+    port: number;
+    url: string;
+  } | null>(null);
   const { notify } = useToast();
+
+  useEffect(() => {
+    void api.getDummyMcpStatus().then(setDummyStatus).catch(() => {});
+  }, []);
 
   useRealtimeEvent('mcp', (ev) => {
     if (!session || ev.sessionId !== session.sessionId) return;
@@ -228,6 +237,83 @@ export function McpPage({ folderPath }: { folderPath: string }) {
         </div>
 
         <div className="border-b border-zinc-800 p-2">
+          <div className="flex flex-col gap-1.5 rounded-md border border-indigo-500/30 bg-indigo-500/5 p-2">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-medium text-indigo-300">Built-in Dummy MCP</span>
+              <span
+                className={`font-mono text-[10px] ${
+                  dummyStatus?.running ? 'text-emerald-400' : 'text-zinc-500'
+                }`}
+              >
+                {dummyStatus?.running ? `:4312 ON` : 'OFF'}
+              </span>
+            </div>
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                onClick={async () => {
+                  setConnecting(true);
+                  setError('');
+                  try {
+                    const st = await api.startDummyMcp(4312);
+                    setDummyStatus(st);
+                    let demoProfile = profiles.find((p) => p.url === st.url);
+                    if (!demoProfile) {
+                      demoProfile = {
+                        id: crypto.randomUUID(),
+                        name: 'LocalPost Dummy MCP',
+                        transport: 'http',
+                        url: st.url,
+                        headers: [],
+                      };
+                      const next = [...profiles, demoProfile];
+                      setProfiles(next);
+                      await api.saveMcpProfiles(folderPath, next);
+                    }
+                    setSelectedId(demoProfile.id);
+                    if (session) {
+                      await api.disconnectMcp(session.sessionId);
+                    }
+                    const res = await api.connectMcp(folderPath, demoProfile);
+                    setSession(res.session);
+                    setToolResult(null);
+                    if (res.session.tools.length > 0) {
+                      setSelectedTool(res.session.tools[0]);
+                      setToolArgsJson(seedArgsFromSchema(res.session.tools[0].inputSchema));
+                    }
+                    const logRes = await api.getMcpLogs(res.session.sessionId);
+                    setLogs(logRes.logs);
+                    notify('Started & connected to Built-in Dummy MCP!', 'success');
+                  } catch (err) {
+                    const msg = err instanceof Error ? err.message : 'Dummy MCP failed';
+                    setError(msg);
+                    notify(msg, 'error');
+                  } finally {
+                    setConnecting(false);
+                  }
+                }}
+                className="flex-1 rounded bg-indigo-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-indigo-500"
+              >
+                Start &amp; Connect Demo
+              </button>
+              {dummyStatus?.running && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const st = await api.stopDummyMcp();
+                    setDummyStatus(st);
+                    notify('Stopped Dummy MCP server', 'info');
+                  }}
+                  className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-300 hover:bg-zinc-800"
+                >
+                  Stop
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="border-b border-zinc-800 p-2">
           <div className="relative">
             <Search className="pointer-events-none absolute left-2 top-2 h-3.5 w-3.5 text-zinc-500" />
             <input
@@ -261,7 +347,10 @@ export function McpPage({ folderPath }: { folderPath: string }) {
               >
                 <button
                   type="button"
-                  onClick={() => setSelectedId(p.id)}
+                  onClick={() => {
+                    setSelectedId(p.id);
+                    setError('');
+                  }}
                   className="flex min-w-0 flex-1 items-center gap-2 text-left"
                 >
                   <span
@@ -695,8 +784,15 @@ export function McpPage({ folderPath }: { folderPath: string }) {
                             key={r.uri}
                             type="button"
                             onClick={async () => {
-                              const res = await api.readMcpResource(session.sessionId, r.uri);
-                              setResourceResult(res.result);
+                              setError('');
+                              try {
+                                const res = await api.readMcpResource(session.sessionId, r.uri);
+                                setResourceResult(res.result);
+                              } catch (err) {
+                                const msg = err instanceof Error ? err.message : 'Failed to read resource';
+                                setError(msg);
+                                notify(msg, 'error');
+                              }
                             }}
                             className="mb-1 w-full rounded px-2.5 py-2 text-left text-zinc-300 hover:bg-zinc-900"
                           >
@@ -744,12 +840,19 @@ export function McpPage({ folderPath }: { folderPath: string }) {
                             key={p.name}
                             type="button"
                             onClick={async () => {
-                              const res = await api.getMcpPrompt(
-                                session.sessionId,
-                                p.name,
-                                promptArgsJson
-                              );
-                              setPromptResult(res.result);
+                              setError('');
+                              try {
+                                const res = await api.getMcpPrompt(
+                                  session.sessionId,
+                                  p.name,
+                                  promptArgsJson
+                                );
+                                setPromptResult(res.result);
+                              } catch (err) {
+                                const msg = err instanceof Error ? err.message : 'Failed to get prompt';
+                                setError(msg);
+                                notify(msg, 'error');
+                              }
                             }}
                             className="mb-1 w-full rounded px-2.5 py-2 text-left text-zinc-300 hover:bg-zinc-900"
                           >

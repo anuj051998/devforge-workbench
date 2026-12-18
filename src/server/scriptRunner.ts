@@ -72,10 +72,12 @@ export function runScript(options: {
   logs: string[];
   tests: TestAssertionResult[];
   envUpdates: Record<string, string>;
+  visualizerHtml?: string;
 } {
   const logs: string[] = [];
   const tests: TestAssertionResult[] = [];
   const envUpdates: Record<string, string> = {};
+  let visualizerHtml: string | undefined;
 
   if (!options.code?.trim()) {
     return { logs, tests, envUpdates };
@@ -132,6 +134,30 @@ export function runScript(options: {
       }
     },
     expect: createExpect,
+    visualizer: {
+      set: (template: string, data?: Record<string, unknown>) => {
+        const rendered = String(template ?? '').replace(
+          /\{\{([a-zA-Z0-9_.-]+)\}\}/g,
+          (_m, pathStr: string) => {
+            if (!data || typeof data !== 'object') return '';
+            const parts = pathStr.split('.');
+            let cur: unknown = data;
+            for (const p of parts) {
+              if (cur && typeof cur === 'object' && p in cur) {
+                cur = (cur as Record<string, unknown>)[p];
+              } else {
+                return '';
+              }
+            }
+            return cur === undefined || cur === null ? '' : String(cur);
+          }
+        );
+        const dataScript = data
+          ? `<script>window.__PM_DATA__ = ${JSON.stringify(data)};</script>`
+          : '';
+        visualizerHtml = `${dataScript}${rendered}`;
+      },
+    },
   };
 
   const sandboxConsole = {
@@ -163,5 +189,5 @@ export function runScript(options: {
     );
   }
 
-  return { logs, tests, envUpdates };
+  return { logs, tests, envUpdates, visualizerHtml };
 }

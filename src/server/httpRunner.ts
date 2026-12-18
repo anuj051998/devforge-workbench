@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import { Agent, fetch as undiciFetch, ProxyAgent } from 'undici';
 import type {
@@ -174,6 +175,27 @@ export async function executeHttpRequest(
       }
     }
 
+    if (auth.type === 'awsv4' && auth.awsAccessKeyId && auth.awsSecretAccessKey) {
+      const accessKey = interpolateString(auth.awsAccessKeyId, vars);
+      const secretKey = interpolateString(auth.awsSecretAccessKey, vars);
+      const region = interpolateString(auth.awsRegion || 'us-east-1', vars);
+      const service = interpolateString(auth.awsService || 'execute-api', vars);
+      const sessionToken = auth.awsSessionToken
+        ? interpolateString(auth.awsSessionToken, vars)
+        : undefined;
+      signAwsV4({
+        method: reqItem.method,
+        urlObj,
+        headers,
+        body: bodyPayload,
+        accessKey,
+        secretKey,
+        region,
+        service,
+        sessionToken,
+      });
+    }
+
     const connectOpts: Record<string, unknown> = {
       rejectUnauthorized: settings.verifySsl,
     };
@@ -308,6 +330,84 @@ export async function executeHttpRequest(
 function hasHeaderCaseInsensitive(headers: Record<string, string>, target: string): boolean {
   const lower = target.toLowerCase();
   return Object.keys(headers).some((k) => k.toLowerCase() === lower);
+}
+
+function hmacSha256(key: string | Buffer, data: string): Buffer {
+  return crypto.createHmac('sha256', key).update(data).digest();
+}
+
+function sha256Hex(data: string | Buffer): string {
+  return crypto.createHash('sha256').update(data).digest('hex');
+}
+
+function signAwsV4(opts: {
+  method: string;
+  urlObj: URL;
+  headers: Record<string, string>;
+  body?: string | Buffer;
+  accessKey: string;
+  secretKey: string;
+  region: string;
+  service: string;
+  sessionToken?: string;
+}): void {
+  const now = new Date();
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
+  const dateStamp = amzDate.slice(0, 8);
+  const host = opts.urlObj.host;
+  const payloadHash = sha256Hex(opts.body ?? '');
+
+  opts.headers['Host'] = host;
+  opts.headers['X-Amz-Date'] = amzDate;
+  opts.headers['X-Amz-Content-Sha256'] = payloadHash;
+  if (opts.sessionToken) {
+    opts.headers['X-Amz-Security-Token'] = opts.sessionToken;
+  }
+
+  const canonicalHeadersList = Object.entries(opts.headers)
+    .map(([k, v]) => [k.toLowerCase(), v.trim()] as const)
+    .sort((a, b) => a[0].localeCompare(b[0]));
+
+  const canonicalHeaders = canonicalHeadersList
+    .map(([k, v]) => `${k}:${v}\n`)
+    .join('');
+  const signedHeaders = canonicalHeadersList.map(([k]) => k).join(';');
+
+  const sortedParams = Array.from(opts.urlObj.searchParams.entries()).sort((a, b) =>
+    a[0].localeCompare(b[0])
+  );
+  const canonicalQuery = sortedParams
+    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+    .join('&');
+
+  const canonicalRequest = [
+    opts.method.toUpperCase(),
+    opts.urlObj.pathname || '/',
+    canonicalQuery,
+    canonicalHeaders,
+    signedHeaders,
+    payloadHash,
+  ].join('\n');
+
+  const scope = `${dateStamp}/${opts.region}/${opts.service}/aws4_request`;
+  const stringToSign = [
+    'AWS4-HMAC-SHA256',
+    amzDate,
+    scope,
+    sha256Hex(canonicalRequest),
+  ].join('\n');
+
+  const kDate = hmacSha256(`AWS4${opts.secretKey}`, dateStamp);
+  const kRegion = hmacSha256(kDate, opts.region);
+  const kService = hmacSha256(kRegion, opts.service);
+  const kSigning = hmacSha256(kService, 'aws4_request');
+  const signature = crypto
+    .createHmac('sha256', kSigning)
+    .update(stringToSign)
+    .digest('hex');
+
+  opts.headers['Authorization'] =
+    `AWS4-HMAC-SHA256 Credential=${opts.accessKey}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
 }
 
 function getStatusText(code: number): string {

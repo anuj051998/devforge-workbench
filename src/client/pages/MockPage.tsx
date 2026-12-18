@@ -48,6 +48,22 @@ export function MockPage({
 
   useEffect(() => {
     void api.getMockStatus().then(setMockStatus).catch(() => {});
+    void api
+      .getConsoleLogs()
+      .then((res) => {
+        const hits = res.logs
+          .filter((l) => l.summary.startsWith('Mock '))
+          .slice(-50)
+          .reverse()
+          .map((l) => ({
+            id: l.id,
+            timestamp: l.timestamp,
+            summary: l.summary,
+            level: l.level,
+          }));
+        setMockHits(hits);
+      })
+      .catch(() => {});
   }, []);
 
   useRealtimeEvent('console', (ev) => {

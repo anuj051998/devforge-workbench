@@ -22,7 +22,7 @@ export interface KeyValuePair {
 }
 
 export interface AuthConfig {
-  type: 'inherit' | 'none' | 'bearer' | 'basic' | 'apikey' | 'oauth2';
+  type: 'inherit' | 'none' | 'bearer' | 'basic' | 'apikey' | 'oauth2' | 'awsv4';
   bearerToken?: string;
   basicUsername?: string;
   basicPassword?: string;
@@ -33,6 +33,11 @@ export interface AuthConfig {
   oauth2ClientId?: string;
   oauth2ClientSecret?: string;
   oauth2Scope?: string;
+  awsAccessKeyId?: string;
+  awsSecretAccessKey?: string;
+  awsRegion?: string;
+  awsService?: string;
+  awsSessionToken?: string;
 }
 
 export interface BodyConfig {
@@ -257,6 +262,7 @@ export interface ExecuteResponsePayload {
   testResults?: TestAssertionResult[];
   scriptLogs?: string[];
   envUpdates?: Record<string, string>;
+  visualizerHtml?: string;
 }
 
 export interface StoredCookie {

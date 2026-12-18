@@ -952,6 +952,13 @@ export function App() {
                       c.id === collectionId ? updated : c
                     ),
                   });
+                  setTabs((prev) =>
+                    prev.map((t) =>
+                      t.tabType === 'collection' && t.collection.id === collectionId
+                        ? { ...t, collection: { ...t.collection, folders: updated.folders } }
+                        : t
+                    )
+                  );
                   notify(`Created folder "${name}"`, 'success');
                 },
               });
@@ -999,6 +1006,13 @@ export function App() {
                       c.id === collectionId ? updated : c
                     ),
                   });
+                  setTabs((prev) =>
+                    prev.map((t) =>
+                      t.tabType === 'collection' && t.collection.id === collectionId
+                        ? { ...t, collection: { ...t.collection, folders: updated.folders } }
+                        : t
+                    )
+                  );
                   notify('Folder deleted', 'info');
                 },
               });
