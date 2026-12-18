@@ -26,8 +26,10 @@ export function CommandPalette({
       | 'flows'
       | 'mcp'
       | 'ws'
+      | 'grpc'
       | 'runner'
       | 'dashboard'
+      | 'monitors'
       | 'load-test'
       | 'environments'
       | 'projects'
@@ -51,8 +53,10 @@ export function CommandPalette({
       { id: 'p-flows', label: 'Go to API Flows (Sequence Builder)', sub: 'Page', kind: 'page', onPick: () => onNavigate('flows') },
       { id: 'p-mcp', label: 'Go to MCP Studio', sub: 'Page', kind: 'page', onPick: () => onNavigate('mcp') },
       { id: 'p-ws', label: 'Go to WebSocket / SSE Tester', sub: 'Page', kind: 'page', onPick: () => onNavigate('ws') },
+      { id: 'p-grpc', label: 'Go to gRPC Studio', sub: 'Page', kind: 'page', onPick: () => onNavigate('grpc') },
       { id: 'p-runner', label: 'Go to Collection Runner', sub: 'Page', kind: 'page', onPick: () => onNavigate('runner') },
       { id: 'p-dash', label: 'Go to API Performance Dashboard', sub: 'Page', kind: 'page', onPick: () => onNavigate('dashboard') },
+      { id: 'p-mon', label: 'Go to Scheduled Monitors', sub: 'Page', kind: 'page', onPick: () => onNavigate('monitors') },
       { id: 'p-load', label: 'Go to Load Tester', sub: 'Page', kind: 'page', onPick: () => onNavigate('load-test') },
       { id: 'p-env', label: 'Go to Environments & Variables', sub: 'Page', kind: 'page', onPick: () => onNavigate('environments') },
       { id: 'p-proj', label: 'Go to Projects & Folders', sub: 'Page', kind: 'page', onPick: () => onNavigate('projects') },

@@ -1,6 +1,8 @@
 import {
+  Activity,
   BarChart3,
   Cpu,
+  FileCode2,
   FolderOpen,
   Gauge,
   GitBranch,
@@ -11,12 +13,15 @@ import {
   Search,
   Send,
   Settings,
+  Terminal,
+  Trash2,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   Collection,
   CollectionFolder,
+  ConsoleLogEntry,
   ExecuteResponsePayload,
   GlobalConfig,
   HistoryEntry,
@@ -36,8 +41,10 @@ import { useToast } from './components/ToastProvider';
 import { DashboardPage } from './pages/DashboardPage';
 import { EnvironmentsPage } from './pages/EnvironmentsPage';
 import { FlowsPage } from './pages/FlowsPage';
+import { GrpcPage } from './pages/GrpcPage';
 import { LoadTestPage } from './pages/LoadTestPage';
 import { McpPage } from './pages/McpPage';
+import { MonitorsPage } from './pages/MonitorsPage';
 import { ProjectsPage } from './pages/ProjectsPage';
 import { RunnerPage } from './pages/RunnerPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -48,8 +55,10 @@ type AppPage =
   | 'flows'
   | 'mcp'
   | 'ws'
+  | 'grpc'
   | 'runner'
   | 'dashboard'
+  | 'monitors'
   | 'load-test'
   | 'environments'
   | 'projects'
@@ -61,8 +70,10 @@ function getPageFromHash(): AppPage {
     h === 'flows' ||
     h === 'mcp' ||
     h === 'ws' ||
+    h === 'grpc' ||
     h === 'runner' ||
     h === 'dashboard' ||
+    h === 'monitors' ||
     h === 'load-test' ||
     h === 'environments' ||
     h === 'projects' ||
@@ -109,6 +120,8 @@ export function App() {
   const [showImportModal, setShowImportModal] = useState(false);
   const [showLoadTestModal, setShowLoadTestModal] = useState(false);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
+  const [showConsole, setShowConsole] = useState(false);
+  const [consoleLogs, setConsoleLogs] = useState<ConsoleLogEntry[]>([]);
   const [promptState, setPromptState] = useState<{
     title: string;
     label: string;
@@ -381,8 +394,10 @@ export function App() {
               ['flows', 'Flows', 'API Flow Sequence Builder', GitBranch],
               ['mcp', 'MCP', 'MCP Studio', Cpu],
               ['ws', 'WS/SSE', 'WebSocket & SSE Tester', Radio],
+              ['grpc', 'gRPC', 'gRPC Studio', FileCode2],
               ['runner', 'Runner', 'Collection Runner', ListChecks],
               ['dashboard', 'Stats', 'API Performance & Statistics Dashboard', BarChart3],
+              ['monitors', 'Monitor', 'Scheduled Monitors', Activity],
               ['load-test', 'Load', 'HTTP Load Tester', Gauge],
               ['environments', 'Envs', 'Environments & Variables', Globe],
               ['projects', 'Proj', 'Projects & Folders', FolderOpen],
@@ -409,6 +424,26 @@ export function App() {
         </div>
 
         <div className="flex flex-col items-center gap-1.5">
+          <button
+            type="button"
+            onClick={async () => {
+              const next = !showConsole;
+              setShowConsole(next);
+              if (next) {
+                const res = await api.getConsoleLogs();
+                setConsoleLogs(res.logs);
+              }
+            }}
+            title="Global Network Console"
+            className={`flex h-10 w-12 flex-col items-center justify-center rounded-lg text-[10px] transition ${
+              showConsole
+                ? 'bg-emerald-500/20 text-emerald-400 ring-1 ring-emerald-500/40'
+                : 'text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200'
+            }`}
+          >
+            <Terminal className="h-4 w-4" />
+            <span className="mt-0.5 font-medium">Console</span>
+          </button>
           <button
             type="button"
             onClick={() => setShowCommandPalette(true)}
@@ -441,10 +476,14 @@ export function App() {
         <McpPage folderPath={project.folderPath} />
       ) : page === 'ws' ? (
         <WsPage folderPath={project.folderPath} />
+      ) : page === 'grpc' ? (
+        <GrpcPage />
       ) : page === 'runner' ? (
         <RunnerPage project={project} />
       ) : page === 'dashboard' ? (
         <DashboardPage project={project} />
+      ) : page === 'monitors' ? (
+        <MonitorsPage project={project} />
       ) : page === 'load-test' ? (
         <LoadTestPage project={project} />
       ) : page === 'environments' ? (
@@ -920,6 +959,68 @@ export function App() {
             setConfirmState(null);
           }}
         />
+      )}
+
+      {showConsole && (
+        <div className="fixed bottom-0 left-16 right-0 z-40 flex h-56 flex-col border-t border-zinc-800 bg-zinc-950/95 shadow-2xl backdrop-blur-md">
+          <div className="flex items-center justify-between border-b border-zinc-800 px-3 py-1.5 text-xs">
+            <div className="flex items-center gap-2 font-semibold text-zinc-200">
+              <Terminal className="h-3.5 w-3.5 text-emerald-400" />
+              <span>Global Network Console ({consoleLogs.length})</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await api.getConsoleLogs();
+                  setConsoleLogs(res.logs);
+                }}
+                className="rounded px-2 py-0.5 text-[11px] text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+              >
+                Refresh
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await api.clearConsoleLogs();
+                  setConsoleLogs([]);
+                }}
+                className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] text-zinc-400 hover:bg-zinc-800 hover:text-rose-400"
+              >
+                <Trash2 className="h-3 w-3" />
+                Clear
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowConsole(false)}
+                className="rounded p-0.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+          <div className="flex-1 overflow-y-auto p-2.5 font-mono text-[11px]">
+            {consoleLogs.length === 0 ? (
+              <div className="py-6 text-center text-zinc-500">
+                No console events yet. Send an HTTP request, run a Monitor, or invoke gRPC.
+              </div>
+            ) : (
+              consoleLogs.map((entry) => (
+                <div key={entry.id} className="mb-1 flex gap-2 border-b border-zinc-800/50 pb-1">
+                  <span className="text-zinc-600">{entry.timestamp.slice(11, 19)}</span>
+                  <span className="uppercase text-indigo-400">[{entry.source}]</span>
+                  <span
+                    className={
+                      entry.level === 'error' ? 'text-rose-400' : 'text-zinc-300'
+                    }
+                  >
+                    {entry.summary}
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
       )}
     </div>
   );

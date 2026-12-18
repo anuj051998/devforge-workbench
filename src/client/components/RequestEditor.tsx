@@ -107,6 +107,12 @@ export function RequestEditor({
   const [fetchingOAuth, setFetchingOAuth] = useState(false);
   const [urlFocused, setUrlFocused] = useState(false);
   const [hoveredSnippetDesc, setHoveredSnippetDesc] = useState<string>('');
+  const [gqlSchema, setGqlSchema] = useState<{
+    queries: Array<{ name: string }>;
+    mutations: Array<{ name: string }>;
+    types: Array<{ name: string; kind: string; fieldCount: number }>;
+  } | null>(null);
+  const [fetchingSchema, setFetchingSchema] = useState(false);
   const { notify } = useToast();
 
   useEffect(() => {
@@ -902,35 +908,83 @@ export function RequestEditor({
             )}
 
             {request.body.mode === 'graphql' && (
-              <div className="grid grid-cols-2 gap-2">
-                <CodeEditor
-                  rows={7}
-                  ariaLabel="GraphQL Query"
-                  value={request.body.graphqlQuery ?? ''}
-                  onChange={(graphqlQuery) =>
-                    onChange({
-                      ...request,
-                      body: { ...request.body, graphqlQuery },
-                    })
-                  }
-                  onSendShortcut={onSend}
-                  placeholder={'query {\n  users {\n    id\n    name\n  }\n}'}
-                  className="text-sky-300"
-                />
-                <CodeEditor
-                  rows={7}
-                  ariaLabel="GraphQL Variables"
-                  value={request.body.graphqlVariables ?? ''}
-                  onChange={(graphqlVariables) =>
-                    onChange({
-                      ...request,
-                      body: { ...request.body, graphqlVariables },
-                    })
-                  }
-                  onSendShortcut={onSend}
-                  placeholder={'{\n  "limit": 10\n}'}
-                  className="text-emerald-300"
-                />
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] text-zinc-400">
+                    GraphQL Query &amp; Variables
+                  </span>
+                  <button
+                    type="button"
+                    disabled={fetchingSchema || !request.url.trim()}
+                    onClick={async () => {
+                      setFetchingSchema(true);
+                      try {
+                        const schema = await api.introspectGraphql(
+                          folderPath ?? '',
+                          request.url,
+                          request.headers
+                        );
+                        setGqlSchema(schema);
+                        notify(
+                          `Loaded schema: ${schema.queries.length} queries, ${schema.mutations.length} mutations`,
+                          'success'
+                        );
+                      } catch (err) {
+                        notify(
+                          err instanceof Error ? err.message : 'Introspection failed',
+                          'error'
+                        );
+                      } finally {
+                        setFetchingSchema(false);
+                      }
+                    }}
+                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] text-sky-300 hover:bg-zinc-800 disabled:opacity-50"
+                  >
+                    {fetchingSchema ? 'Fetching Schema...' : 'Fetch Schema'}
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <CodeEditor
+                    rows={7}
+                    ariaLabel="GraphQL Query"
+                    value={request.body.graphqlQuery ?? ''}
+                    onChange={(graphqlQuery) =>
+                      onChange({
+                        ...request,
+                        body: { ...request.body, graphqlQuery },
+                      })
+                    }
+                    onSendShortcut={onSend}
+                    placeholder={'query {\n  users {\n    id\n    name\n  }\n}'}
+                    className="text-sky-300"
+                  />
+                  <CodeEditor
+                    rows={7}
+                    ariaLabel="GraphQL Variables"
+                    value={request.body.graphqlVariables ?? ''}
+                    onChange={(graphqlVariables) =>
+                      onChange({
+                        ...request,
+                        body: { ...request.body, graphqlVariables },
+                      })
+                    }
+                    onSendShortcut={onSend}
+                    placeholder={'{\n  "limit": 10\n}'}
+                    className="text-emerald-300"
+                  />
+                </div>
+                {gqlSchema && (
+                  <div className="max-h-28 overflow-y-auto rounded border border-zinc-800 bg-zinc-900/50 p-2 text-[11px]">
+                    <span className="font-semibold text-sky-300">Queries: </span>
+                    <span className="font-mono text-zinc-300">
+                      {gqlSchema.queries.map((q) => q.name).join(', ') || 'none'}
+                    </span>
+                    <span className="ml-3 font-semibold text-amber-300">Mutations: </span>
+                    <span className="font-mono text-zinc-300">
+                      {gqlSchema.mutations.map((m) => m.name).join(', ') || 'none'}
+                    </span>
+                  </div>
+                )}
               </div>
             )}
           </div>

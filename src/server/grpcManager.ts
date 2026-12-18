@@ -45,13 +45,19 @@ function collectServices(
     const fullName = prefix ? `${prefix}.${key}` : key;
     if (typeof val === 'function' && 'service' in val) {
       const svcDef = (val as grpc.ServiceClientConstructor).service;
-      const methods = Object.values(svcDef).map((m) => ({
-        name: m.originalName ?? m.path.split('/').pop() ?? '',
-        requestType: m.requestType?.type?.name ?? 'Request',
-        responseType: m.responseType?.type?.name ?? 'Response',
-        requestStream: Boolean(m.requestStream),
-        responseStream: Boolean(m.responseStream),
-      }));
+      const methods = Object.values(svcDef).map((m) => {
+        const meta = m as unknown as {
+          requestType?: { type?: { name?: string } };
+          responseType?: { type?: { name?: string } };
+        };
+        return {
+          name: m.originalName ?? m.path.split('/').pop() ?? '',
+          requestType: meta.requestType?.type?.name ?? 'Request',
+          responseType: meta.responseType?.type?.name ?? 'Response',
+          requestStream: Boolean(m.requestStream),
+          responseStream: Boolean(m.responseStream),
+        };
+      });
       out.push({ fullName, methods });
     } else if (typeof val === 'object') {
       out.push(...collectServices(val as Record<string, unknown>, fullName));
