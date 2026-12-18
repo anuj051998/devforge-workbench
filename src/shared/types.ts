@@ -14,6 +14,10 @@ export interface KeyValuePair {
   enabled: boolean;
   description?: string;
   secret?: boolean;
+  type?: 'text' | 'file';
+  fileName?: string;
+  fileMime?: string;
+  fileBase64?: string;
 }
 
 export interface AuthConfig {
@@ -31,11 +35,14 @@ export interface AuthConfig {
 }
 
 export interface BodyConfig {
-  mode: 'none' | 'json' | 'raw' | 'urlencoded' | 'formdata' | 'graphql';
+  mode: 'none' | 'json' | 'raw' | 'urlencoded' | 'formdata' | 'binary' | 'graphql';
   raw?: string;
   rawLanguage?: 'json' | 'text' | 'xml' | 'html' | 'javascript';
   urlencoded?: KeyValuePair[];
   formdata?: KeyValuePair[];
+  binaryFileName?: string;
+  binaryMime?: string;
+  binaryBase64?: string;
   graphqlQuery?: string;
   graphqlVariables?: string;
 }
@@ -71,6 +78,9 @@ export interface CollectionFolder {
   id: string;
   name: string;
   auth?: AuthConfig;
+  headers?: KeyValuePair[];
+  preRequestScript?: string;
+  postResponseScript?: string;
   folders: CollectionFolder[];
   requests: HttpRequestItem[];
 }
@@ -80,6 +90,9 @@ export interface Collection {
   name: string;
   description?: string;
   auth?: AuthConfig;
+  headers?: KeyValuePair[];
+  preRequestScript?: string;
+  postResponseScript?: string;
   variables: KeyValuePair[];
   folders: CollectionFolder[];
   requests: HttpRequestItem[];
@@ -106,6 +119,10 @@ export interface ProjectMeta {
   name: string;
   settings: ProjectSettings;
   activeEnvironmentId: string | null;
+  auth?: AuthConfig;
+  headers?: KeyValuePair[];
+  preRequestScript?: string;
+  postResponseScript?: string;
 }
 
 export interface ProjectData {
@@ -116,6 +133,10 @@ export interface ProjectData {
   collections: Collection[];
   environments: Environment[];
   activeEnvironmentId: string | null;
+  auth?: AuthConfig;
+  headers?: KeyValuePair[];
+  preRequestScript?: string;
+  postResponseScript?: string;
 }
 
 export interface HistoryEntry {

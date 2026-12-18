@@ -134,14 +134,24 @@ export function RunnerPage({ project }: { project: ProjectData }) {
   const [runResult, setRunResult] = useState<CollectionRunResult | null>(null);
   const [stats, setStats] = useState<CollectionBenchmarkResult | null>(null);
   const [viewTab, setViewTab] = useState<'charts' | 'log'>('charts');
+  const [epFilter, setEpFilter] = useState('');
   const { notify } = useToast();
 
   const selectedCol = project.collections.find((c) => c.id === collectionId);
 
   const sortedEndpoints = useMemo(() => {
     if (!stats) return [];
-    return [...stats.endpoints].sort((a, b) => b.avgMs - a.avgMs);
-  }, [stats]);
+    const q = epFilter.trim().toLowerCase();
+    return [...stats.endpoints]
+      .filter(
+        (e) =>
+          !q ||
+          e.name.toLowerCase().includes(q) ||
+          e.url.toLowerCase().includes(q) ||
+          e.method.toLowerCase().includes(q)
+      )
+      .sort((a, b) => b.avgMs - a.avgMs);
+  }, [stats, epFilter]);
 
   const maxEndpointMs = useMemo(
     () => Math.max(1, ...sortedEndpoints.map((e) => e.avgMs)),
@@ -438,33 +448,42 @@ export function RunnerPage({ project }: { project: ProjectData }) {
             </div>
 
             {/* View Toggle: Charts & Stats vs Execution Log */}
-            <div className="flex items-center gap-2 border-b border-zinc-800">
-              <button
-                type="button"
-                onClick={() => setViewTab('charts')}
-                className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 font-medium ${
-                  viewTab === 'charts'
-                    ? 'border-indigo-500 text-zinc-100'
-                    : 'border-transparent text-zinc-500 hover:text-zinc-300'
-                }`}
-              >
-                <BarChart3 className="h-3.5 w-3.5" />
-                Charts &amp; Endpoint Stats ({sortedEndpoints.length})
-              </button>
-              {runResult && (
+            <div className="flex items-center justify-between border-b border-zinc-800">
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setViewTab('log')}
+                  onClick={() => setViewTab('charts')}
                   className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 font-medium ${
-                    viewTab === 'log'
+                    viewTab === 'charts'
                       ? 'border-indigo-500 text-zinc-100'
                       : 'border-transparent text-zinc-500 hover:text-zinc-300'
                   }`}
                 >
-                  <ListChecks className="h-3.5 w-3.5" />
-                  Step-by-Step Log ({runResult.items.length})
+                  <BarChart3 className="h-3.5 w-3.5" />
+                  Charts &amp; Endpoint Stats ({sortedEndpoints.length})
                 </button>
-              )}
+                {runResult && (
+                  <button
+                    type="button"
+                    onClick={() => setViewTab('log')}
+                    className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 font-medium ${
+                      viewTab === 'log'
+                        ? 'border-indigo-500 text-zinc-100'
+                        : 'border-transparent text-zinc-500 hover:text-zinc-300'
+                    }`}
+                  >
+                    <ListChecks className="h-3.5 w-3.5" />
+                    Step-by-Step Log ({runResult.items.length})
+                  </button>
+                )}
+              </div>
+              <input
+                type="text"
+                value={epFilter}
+                onChange={(e) => setEpFilter(e.target.value)}
+                placeholder="Filter endpoints..."
+                className="mb-1 w-44 rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-200"
+              />
             </div>
 
             {viewTab === 'charts' ? (

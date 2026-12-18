@@ -1,7 +1,9 @@
 import { Cookie, Download, FolderOpen, FolderSearch, Play, Server, Shield, Square, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { GlobalConfig, ProjectData, ProjectMeta, StoredCookie } from '../../shared/types';
+import type { AuthConfig, GlobalConfig, KeyValuePair, ProjectData, ProjectMeta, StoredCookie } from '../../shared/types';
 import { api } from '../api';
+import { CodeEditor } from '../components/CodeEditor';
+import { KeyValueEditor } from '../components/KeyValueEditor';
 import { useToast } from '../components/ToastProvider';
 
 export function ProjectsPage({
@@ -26,6 +28,10 @@ export function ProjectsPage({
   const [keyPemPath, setKeyPemPath] = useState(project.settings.keyPemPath ?? '');
   const [pfxPath, setPfxPath] = useState(project.settings.pfxPath ?? '');
   const [passphrase, setPassphrase] = useState(project.settings.passphrase ?? '');
+  const [projAuth, setProjAuth] = useState<AuthConfig>(project.auth ?? { type: 'none' });
+  const [projHeaders, setProjHeaders] = useState<KeyValuePair[]>(project.headers ?? []);
+  const [projPreScript, setProjPreScript] = useState(project.preRequestScript ?? '');
+  const [projPostScript, setProjPostScript] = useState(project.postResponseScript ?? '');
   const [stripSecrets, setStripSecrets] = useState(true);
   const [busy, setBusy] = useState(false);
 
@@ -217,6 +223,10 @@ export function ProjectsPage({
                   id: project.id,
                   name: project.name,
                   activeEnvironmentId: project.activeEnvironmentId,
+                  auth: projAuth,
+                  headers: projHeaders,
+                  preRequestScript: projPreScript,
+                  postResponseScript: projPostScript,
                   settings: {
                     verifySsl,
                     followRedirects,
@@ -227,12 +237,75 @@ export function ProjectsPage({
                     passphrase: passphrase || undefined,
                   },
                 });
-                notify('Project settings & mTLS saved', 'success');
+                notify('Project settings, mTLS & defaults saved', 'success');
               }}
               className="ml-auto rounded bg-zinc-800 px-3 py-1.5 font-medium text-zinc-100 hover:bg-zinc-700"
             >
               Save Project Settings
             </button>
+          </div>
+
+          {/* Project-Level Default Headers, Auth & Scripts */}
+          <div className="mt-4 flex flex-col gap-3 border-t border-zinc-800 pt-4">
+            <div className="font-semibold text-zinc-300">
+              Project-Level Defaults (applied to all collections &amp; requests)
+            </div>
+            <details className="rounded border border-zinc-800/80 bg-zinc-950/50 p-2.5">
+              <summary className="cursor-pointer font-medium text-zinc-400">
+                Project Default Headers ({projHeaders.length})
+              </summary>
+              <div className="mt-2">
+                <KeyValueEditor items={projHeaders} onChange={setProjHeaders} />
+              </div>
+            </details>
+            <details className="rounded border border-zinc-800/80 bg-zinc-950/50 p-2.5">
+              <summary className="cursor-pointer font-medium text-zinc-400">
+                Project Shared Auth ({projAuth.type})
+              </summary>
+              <div className="mt-2 flex items-center gap-2">
+                <select
+                  value={projAuth.type}
+                  onChange={(e) =>
+                    setProjAuth({ ...projAuth, type: e.target.value as AuthConfig['type'] })
+                  }
+                  className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-100"
+                >
+                  <option value="none">No Auth</option>
+                  <option value="bearer">Bearer Token</option>
+                  <option value="apikey">API Key</option>
+                </select>
+                {projAuth.type === 'bearer' && (
+                  <input
+                    type="text"
+                    value={projAuth.bearerToken ?? ''}
+                    onChange={(e) => setProjAuth({ ...projAuth, bearerToken: e.target.value })}
+                    placeholder="{{API_TOKEN}}"
+                    className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 font-mono text-zinc-100"
+                  />
+                )}
+              </div>
+            </details>
+            <details className="rounded border border-zinc-800/80 bg-zinc-950/50 p-2.5">
+              <summary className="cursor-pointer font-medium text-zinc-400">
+                Project Pre / Post Scripts
+              </summary>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <CodeEditor
+                  rows={4}
+                  value={projPreScript}
+                  onChange={setProjPreScript}
+                  placeholder="// Project Pre-request script"
+                  className="text-amber-200"
+                />
+                <CodeEditor
+                  rows={4}
+                  value={projPostScript}
+                  onChange={setProjPostScript}
+                  placeholder="// Project Post-response script"
+                  className="text-amber-200"
+                />
+              </div>
+            </details>
           </div>
 
           {/* mTLS Client Certificates */}

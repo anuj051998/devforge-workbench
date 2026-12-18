@@ -34,7 +34,7 @@ export function ResponseViewer({
   wordWrap?: boolean;
 }) {
   const [tab, setTab] = useState<
-    'pretty' | 'raw' | 'preview' | 'headers' | 'cookies' | 'tests' | 'console' | 'examples' | 'diff'
+    'pretty' | 'raw' | 'preview' | 'headers' | 'sent' | 'cookies' | 'tests' | 'console' | 'examples' | 'diff'
   >('pretty');
   const [selectedExampleId, setSelectedExampleId] = useState<string>('');
   const [search, setSearch] = useState('');
@@ -99,6 +99,8 @@ export function ResponseViewer({
         : 'bg-rose-500/15 text-rose-400 border-rose-500/30';
 
   const headerEntries = Object.entries(response.headers);
+  const sentHeaderEntries = Object.entries(response.requestHeaders ?? {});
+  const isImageResponse = response.contentType.toLowerCase().startsWith('image/') && response.body.startsWith('data:image/');
   const testResults = response.testResults ?? [];
   const passedTests = testResults.filter((t) => t.passed).length;
   const scriptLogs = response.scriptLogs ?? [];
@@ -121,6 +123,7 @@ export function ResponseViewer({
               ['raw', 'Raw'],
               ['preview', 'Preview'],
               ['headers', `Headers (${headerEntries.length})`],
+              ['sent', `Sent (${sentHeaderEntries.length})`],
               ['cookies', `Cookies (${response.cookies.length})`],
               ['tests', `Tests (${passedTests}/${testResults.length})`],
               ['console', `Console (${scriptLogs.length})`],
@@ -221,7 +224,18 @@ export function ResponseViewer({
       {/* Body Content */}
       <div className="flex-1 overflow-auto p-3">
         {tab === 'pretty' &&
-          (formattedBody ? (
+          (isImageResponse ? (
+            <div className="flex flex-col items-center gap-2 p-4">
+              <img
+                src={response.body}
+                alt="Response preview"
+                className="max-h-96 rounded border border-zinc-800 object-contain"
+              />
+              <span className="font-mono text-[11px] text-zinc-500">
+                {response.contentType} · {formatBytes(response.sizeBytes)}
+              </span>
+            </div>
+          ) : formattedBody ? (
             search.trim() ? (
               <pre
                 style={{ fontSize: `${fontSize}px` }}
@@ -249,14 +263,23 @@ export function ResponseViewer({
             <span className="font-mono text-xs text-zinc-600">(Empty response body)</span>
           ))}
 
-        {tab === 'preview' && (
-          <iframe
-            title="HTML Preview"
-            sandbox=""
-            srcDoc={formattedBody}
-            className="h-full w-full rounded border border-zinc-800 bg-white"
-          />
-        )}
+        {tab === 'preview' &&
+          (isImageResponse ? (
+            <div className="flex h-full items-center justify-center p-4">
+              <img
+                src={response.body}
+                alt="Response preview"
+                className="max-h-full rounded border border-zinc-800 object-contain"
+              />
+            </div>
+          ) : (
+            <iframe
+              title="HTML Preview"
+              sandbox=""
+              srcDoc={formattedBody}
+              className="h-full w-full rounded border border-zinc-800 bg-white"
+            />
+          ))}
 
         {tab === 'raw' && (
           <pre className="whitespace-pre-wrap break-all font-mono text-xs leading-relaxed text-zinc-300">
@@ -282,6 +305,31 @@ export function ResponseViewer({
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {tab === 'sent' && (
+          <div className="overflow-hidden rounded-md border border-zinc-800">
+            {sentHeaderEntries.length === 0 ? (
+              <div className="p-4 text-center text-zinc-500">No sent headers recorded.</div>
+            ) : (
+              <table className="w-full border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-zinc-800 bg-zinc-900 text-left text-zinc-400">
+                    <th className="px-3 py-2 font-medium">Sent Header</th>
+                    <th className="px-3 py-2 font-medium">Resolved Value</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sentHeaderEntries.map(([k, v]) => (
+                    <tr key={k} className="border-b border-zinc-800/70 last:border-b-0">
+                      <td className="px-3 py-1.5 font-mono text-zinc-300">{k}</td>
+                      <td className="break-all px-3 py-1.5 font-mono text-zinc-400">{v}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         )}
 

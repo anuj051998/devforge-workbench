@@ -219,6 +219,10 @@ export async function ensureProjectFolder(
     collections,
     environments,
     activeEnvironmentId: meta.activeEnvironmentId,
+    auth: meta.auth,
+    headers: meta.headers,
+    preRequestScript: meta.preRequestScript,
+    postResponseScript: meta.postResponseScript,
   };
 }
 

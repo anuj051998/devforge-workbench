@@ -271,18 +271,42 @@ app.post<{ Body: ExecuteRequestPayload }>('/api/execute', async (req) => {
     collection?.variables ?? []
   );
 
-  // 1. Pre-request script
-  const pre = runScript({
-    code: req.body.request.preRequestScript,
-    phase: 'pre',
-    vars,
-    request: req.body.request,
-  });
-  Object.assign(vars, pre.envUpdates);
+  // 1. Pre-request scripts (Project -> Collection -> Request)
+  const preLogs: string[] = [];
+  const preUpdates: Record<string, string> = {};
+  for (const script of [
+    project.preRequestScript,
+    collection?.preRequestScript,
+    req.body.request.preRequestScript,
+  ]) {
+    const resPre = runScript({
+      code: script,
+      phase: 'pre',
+      vars,
+      request: req.body.request,
+    });
+    Object.assign(vars, resPre.envUpdates);
+    Object.assign(preUpdates, resPre.envUpdates);
+    preLogs.push(...resPre.logs);
+  }
 
-  const inheritedAuth = req.body.folderAuth ?? collection?.auth;
+  // Merge inherited headers: Project -> Collection -> Request
+  const mergedHeaders = [
+    ...(project.headers ?? []),
+    ...(collection?.headers ?? []),
+    ...(req.body.request.headers ?? []),
+  ];
+  const effectiveRequest = { ...req.body.request, headers: mergedHeaders };
+
+  const inheritedAuth =
+    req.body.folderAuth && req.body.folderAuth.type !== 'inherit'
+      ? req.body.folderAuth
+      : collection?.auth && collection.auth.type !== 'inherit'
+        ? collection.auth
+        : project.auth;
+
   const response = await executeHttpRequest(
-    req.body.request,
+    effectiveRequest,
     vars,
     project.settings,
     inheritedAuth,
@@ -290,16 +314,29 @@ app.post<{ Body: ExecuteRequestPayload }>('/api/execute', async (req) => {
     project.folderPath
   );
 
-  // 2. Post-response script
-  const post = runScript({
-    code: req.body.request.postResponseScript,
-    phase: 'post',
-    vars,
-    request: req.body.request,
-    response,
-  });
+  // 2. Post-response scripts (Project -> Collection -> Request)
+  const postLogs: string[] = [];
+  const postTests: NonNullable<typeof response.testResults> = [];
+  const postUpdates: Record<string, string> = {};
+  for (const script of [
+    project.postResponseScript,
+    collection?.postResponseScript,
+    req.body.request.postResponseScript,
+  ]) {
+    const resPost = runScript({
+      code: script,
+      phase: 'post',
+      vars,
+      request: effectiveRequest,
+      response,
+    });
+    Object.assign(vars, resPost.envUpdates);
+    Object.assign(postUpdates, resPost.envUpdates);
+    postLogs.push(...resPost.logs);
+    postTests.push(...resPost.tests);
+  }
 
-  const allEnvUpdates = { ...pre.envUpdates, ...post.envUpdates };
+  const allEnvUpdates = { ...preUpdates, ...postUpdates };
   if (activeEnv && Object.keys(allEnvUpdates).length > 0) {
     const updatedVars = [...activeEnv.variables];
     for (const [k, v] of Object.entries(allEnvUpdates)) {
@@ -313,8 +350,8 @@ app.post<{ Body: ExecuteRequestPayload }>('/api/execute', async (req) => {
     await saveEnvironment(project.folderPath, { ...activeEnv, variables: updatedVars });
   }
 
-  response.testResults = post.tests;
-  response.scriptLogs = [...pre.logs, ...post.logs];
+  response.testResults = postTests;
+  response.scriptLogs = [...preLogs, ...postLogs];
   if (Object.keys(allEnvUpdates).length > 0) {
     response.envUpdates = allEnvUpdates;
   }

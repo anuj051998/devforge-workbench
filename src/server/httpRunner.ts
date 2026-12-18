@@ -80,13 +80,21 @@ export async function executeHttpRequest(
     }
 
     // Prepare body
-    let bodyPayload: string | undefined;
+    let bodyPayload: string | Buffer | undefined;
     const methodAllowsBody = reqItem.method !== 'GET' && reqItem.method !== 'HEAD';
     if (methodAllowsBody && reqItem.body.mode !== 'none') {
       if (reqItem.body.mode === 'json') {
         bodyPayload = interpolateString(reqItem.body.raw ?? '', vars);
         if (!hasHeaderCaseInsensitive(headers, 'content-type')) {
           headers['Content-Type'] = 'application/json';
+        }
+      } else if (reqItem.body.mode === 'binary') {
+        if (reqItem.body.binaryBase64) {
+          bodyPayload = Buffer.from(reqItem.body.binaryBase64, 'base64');
+        }
+        if (!hasHeaderCaseInsensitive(headers, 'content-type')) {
+          headers['Content-Type'] =
+            reqItem.body.binaryMime || 'application/octet-stream';
         }
       } else if (reqItem.body.mode === 'graphql') {
         const query = interpolateString(reqItem.body.graphqlQuery ?? '', vars);
@@ -133,18 +141,22 @@ export async function executeHttpRequest(
       } else if (reqItem.body.mode === 'formdata') {
         const fd = new FormData();
         for (const item of reqItem.body.formdata ?? []) {
-          if (item.enabled && item.key.trim()) {
-            fd.append(
-              interpolateString(item.key.trim(), vars),
-              interpolateString(item.value, vars)
-            );
+          if (!item.enabled || !item.key.trim()) continue;
+          const k = interpolateString(item.key.trim(), vars);
+          if (item.type === 'file' && item.fileBase64) {
+            const bytes = Buffer.from(item.fileBase64, 'base64');
+            const blob = new Blob([bytes], {
+              type: item.fileMime || 'application/octet-stream',
+            });
+            fd.append(k, blob, item.fileName || 'file');
+          } else {
+            fd.append(k, interpolateString(item.value, vars));
           }
         }
-        // Let undici handle multipart boundary via fetch or serialize manually
         const tempRes = new Response(fd);
         const ct = tempRes.headers.get('content-type');
         if (ct) headers['Content-Type'] = ct;
-        bodyPayload = await tempRes.text();
+        bodyPayload = Buffer.from(await tempRes.arrayBuffer());
       }
     }
 
@@ -184,9 +196,12 @@ export async function executeHttpRequest(
       const arrayBuf = await response.arrayBuffer();
       const durationMs = Math.round(performance.now() - start);
       const buffer = Buffer.from(arrayBuf);
+      const contentType = response.headers.get('content-type') ?? 'text/plain';
       const MAX_BODY_BYTES = 5 * 1024 * 1024;
-      const responseText =
-        buffer.byteLength > MAX_BODY_BYTES
+      const isImage = contentType.toLowerCase().startsWith('image/') && !contentType.includes('svg');
+      const responseText = isImage
+        ? `data:${contentType.split(';')[0]};base64,${buffer.subarray(0, MAX_BODY_BYTES).toString('base64')}`
+        : buffer.byteLength > MAX_BODY_BYTES
           ? buffer.subarray(0, MAX_BODY_BYTES).toString('utf8') +
             `\n\n/* ... truncated (${buffer.byteLength} bytes total) ... */`
           : buffer.toString('utf8');

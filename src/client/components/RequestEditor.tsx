@@ -1,4 +1,4 @@
-import { Braces, Code2, Copy, Gauge, KeyRound, Play, Save, Sparkles } from 'lucide-react';
+import { Braces, Code2, Copy, Gauge, KeyRound, Play, Save, Sparkles, Upload } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { HttpMethod, HttpRequestItem } from '../../shared/types';
 import { api } from '../api';
@@ -14,6 +14,19 @@ const METHODS: HttpMethod[] = [
   'DELETE',
   'HEAD',
   'OPTIONS',
+];
+
+const COMMON_HEADERS = [
+  'Accept',
+  'Authorization',
+  'Cache-Control',
+  'Content-Type',
+  'Cookie',
+  'Origin',
+  'Referer',
+  'User-Agent',
+  'X-API-Key',
+  'X-Requested-With',
 ];
 
 const PRE_SCRIPT_SNIPPETS: Array<{ label: string; desc: string; code: string }> = [
@@ -141,6 +154,65 @@ export function RequestEditor({
     const replaced = request.url.replace(/\{\{[^}]*$/, `{{${varName}}}`);
     onChange({ ...request, url: replaced });
   };
+
+  const handleUrlChange = (val: string) => {
+    if (val.trim().toLowerCase().startsWith('curl ')) {
+      onPasteCurl(val);
+      return;
+    }
+
+    // Sync query params from URL when user types ?a=1&b=2
+    let nextParams = request.params;
+    const qIdx = val.indexOf('?');
+    if (qIdx !== -1) {
+      const sp = new URLSearchParams(val.slice(qIdx + 1));
+      const parsed: typeof request.params = [];
+      sp.forEach((v, k) => {
+        parsed.push({ id: crypto.randomUUID(), key: k, value: v, enabled: true });
+      });
+      if (parsed.length > 0) nextParams = parsed;
+    }
+
+    // Auto-detect :param or {param} path variables (ignoring {{envVar}})
+    const pathOnly = (qIdx !== -1 ? val.slice(0, qIdx) : val).replace(/\{\{[^}]+\}\}/g, '');
+    const detectedKeys = new Set<string>();
+    for (const m of pathOnly.matchAll(/:([a-zA-Z_][a-zA-Z0-9_]*)/g)) detectedKeys.add(m[1]);
+    for (const m of pathOnly.matchAll(/\{([a-zA-Z_][a-zA-Z0-9_]*)\}/g)) detectedKeys.add(m[1]);
+
+    let nextPathParams = request.pathParams;
+    if (detectedKeys.size > 0) {
+      const existingMap = new Map(request.pathParams.map((p) => [p.key, p]));
+      nextPathParams = Array.from(detectedKeys).map(
+        (k) => existingMap.get(k) ?? { id: crypto.randomUUID(), key: k, value: '', enabled: true }
+      );
+    }
+
+    onChange({
+      ...request,
+      url: val,
+      params: nextParams,
+      pathParams: nextPathParams,
+    });
+  };
+
+  const autoContentType =
+    request.body.mode === 'json' || request.body.mode === 'graphql'
+      ? 'application/json'
+      : request.body.mode === 'urlencoded'
+        ? 'application/x-www-form-urlencoded'
+        : request.body.mode === 'formdata'
+          ? 'multipart/form-data'
+          : request.body.mode === 'binary'
+            ? request.body.binaryMime || 'application/octet-stream'
+            : request.body.mode === 'raw'
+              ? request.body.rawLanguage === 'xml'
+                ? 'application/xml'
+                : request.body.rawLanguage === 'html'
+                  ? 'text/html'
+                  : request.body.rawLanguage === 'json'
+                    ? 'application/json'
+                    : 'text/plain'
+              : null;
 
   const handleFetchOAuth2 = async () => {
     if (!request.auth.oauth2TokenUrl?.trim()) return;
@@ -421,14 +493,7 @@ export function RequestEditor({
             value={request.url}
             onFocus={() => setUrlFocused(true)}
             onBlur={() => setTimeout(() => setUrlFocused(false), 150)}
-            onChange={(e) => {
-              const val = e.target.value;
-              if (val.trim().toLowerCase().startsWith('curl ')) {
-                onPasteCurl(val);
-              } else {
-                onChange({ ...request, url: val });
-              }
-            }}
+            onChange={(e) => handleUrlChange(e.target.value)}
             onKeyDown={(e) => {
               if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
                 e.preventDefault();
@@ -508,7 +573,18 @@ export function RequestEditor({
         {subTab === 'params' && (
           <KeyValueEditor
             items={request.params}
-            onChange={(params) => onChange({ ...request, params })}
+            onChange={(params) => {
+              const baseUrl = request.url.split('?')[0];
+              const active = params.filter((p) => p.enabled && p.key.trim());
+              const qs = active
+                .map((p) => `${encodeURIComponent(p.key.trim())}=${encodeURIComponent(p.value)}`)
+                .join('&');
+              onChange({
+                ...request,
+                params,
+                url: qs ? `${baseUrl}?${qs}` : baseUrl,
+              });
+            }}
             keyPlaceholder="Query Param"
             valuePlaceholder="Value"
             showDescription
@@ -605,13 +681,26 @@ export function RequestEditor({
         )}
 
         {subTab === 'headers' && (
-          <KeyValueEditor
-            items={request.headers}
-            onChange={(headers) => onChange({ ...request, headers })}
-            keyPlaceholder="Header"
-            valuePlaceholder="Value"
-            showDescription
-          />
+          <div className="flex flex-col gap-2">
+            <details className="rounded border border-zinc-800/80 bg-zinc-900/30 px-2.5 py-1.5 text-[11px]">
+              <summary className="cursor-pointer font-medium text-zinc-400">
+                Auto-Generated Default Headers (sent automatically unless overridden)
+              </summary>
+              <div className="mt-1.5 grid grid-cols-2 gap-1 font-mono text-[10px] text-zinc-400">
+                <span>Accept: */*</span>
+                <span>User-Agent: LocalPost/0.1.0 (configurable in Settings)</span>
+                {autoContentType && <span>Content-Type: {autoContentType}</span>}
+              </div>
+            </details>
+            <KeyValueEditor
+              items={request.headers}
+              onChange={(headers) => onChange({ ...request, headers })}
+              keyPlaceholder="Header"
+              valuePlaceholder="Value"
+              keySuggestions={COMMON_HEADERS}
+              showDescription
+            />
+          </div>
         )}
 
         {subTab === 'auth' && (
@@ -823,7 +912,7 @@ export function RequestEditor({
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3 text-xs">
-                {(['none', 'json', 'raw', 'urlencoded', 'formdata', 'graphql'] as const).map(
+                {(['none', 'json', 'raw', 'urlencoded', 'formdata', 'binary', 'graphql'] as const).map(
                   (mode) => (
                     <label
                       key={mode}
@@ -846,6 +935,31 @@ export function RequestEditor({
                   )
                 )}
               </div>
+
+              {request.body.mode === 'raw' && (
+                <select
+                  aria-label="Raw body language"
+                  value={request.body.rawLanguage ?? 'text'}
+                  onChange={(e) =>
+                    onChange({
+                      ...request,
+                      body: {
+                        ...request.body,
+                        rawLanguage: e.target.value as NonNullable<
+                          HttpRequestItem['body']['rawLanguage']
+                        >,
+                      },
+                    })
+                  }
+                  className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-200"
+                >
+                  <option value="text">Text (text/plain)</option>
+                  <option value="json">JSON (application/json)</option>
+                  <option value="xml">XML (application/xml)</option>
+                  <option value="html">HTML (text/html)</option>
+                  <option value="javascript">JavaScript</option>
+                </select>
+              )}
 
               {request.body.mode === 'json' && (
                 <div className="flex items-center gap-2">
@@ -901,10 +1015,48 @@ export function RequestEditor({
             {request.body.mode === 'formdata' && (
               <KeyValueEditor
                 items={request.body.formdata ?? []}
+                showTypeToggle
                 onChange={(formdata) =>
                   onChange({ ...request, body: { ...request.body, formdata } })
                 }
               />
+            )}
+
+            {request.body.mode === 'binary' && (
+              <div className="flex items-center gap-3 rounded-md border border-zinc-800 bg-zinc-900/40 p-3 text-xs">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-zinc-100 hover:bg-zinc-700">
+                  <Upload className="h-3.5 w-3.5 text-indigo-400" />
+                  Choose Binary File
+                  <input
+                    type="file"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      const buf = await f.arrayBuffer();
+                      const bytes = new Uint8Array(buf);
+                      let bin = '';
+                      for (let i = 0; i < bytes.length; i++) {
+                        bin += String.fromCharCode(bytes[i]);
+                      }
+                      onChange({
+                        ...request,
+                        body: {
+                          ...request.body,
+                          binaryFileName: f.name,
+                          binaryMime: f.type || 'application/octet-stream',
+                          binaryBase64: btoa(bin),
+                        },
+                      });
+                    }}
+                  />
+                </label>
+                <span className="font-mono text-zinc-400">
+                  {request.body.binaryFileName
+                    ? `${request.body.binaryFileName} (${request.body.binaryMime})`
+                    : 'No file selected'}
+                </span>
+              </div>
             )}
 
             {request.body.mode === 'graphql' && (

@@ -29,6 +29,7 @@ import type {
   ProjectMeta,
 } from '../shared/types';
 import { api } from './api';
+import { CollectionSettingsModal } from './components/CollectionSettingsModal';
 import { CommandPalette } from './components/CommandPalette';
 import { ConfirmDialog, PromptDialog } from './components/Dialogs';
 import { LoadTestModal } from './components/LoadTestModal';
@@ -120,6 +121,9 @@ export function App() {
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [showConsole, setShowConsole] = useState(false);
   const [consoleLogs, setConsoleLogs] = useState<ConsoleLogEntry[]>([]);
+  const [consoleSearch, setConsoleSearch] = useState('');
+  const [consoleSource, setConsoleSource] = useState<string>('all');
+  const [editingCollectionId, setEditingCollectionId] = useState<string | null>(null);
   const [promptState, setPromptState] = useState<{
     title: string;
     label: string;
@@ -263,11 +267,19 @@ export function App() {
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setShowCommandPalette((v) => !v);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 't') {
+        e.preventDefault();
+        handleNewScratchTab();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'w') {
+        if (activeTabId) {
+          e.preventDefault();
+          closeTab(activeTabId);
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleSaveTab]);
+  }, [handleSaveTab, activeTabId]);
 
   // Watch active project folder for external edits (e.g. git pull)
   useEffect(() => {
@@ -541,7 +553,14 @@ export function App() {
           onSaveMeta={async (meta) => {
             const res = await api.saveProjectMeta(project.folderPath, meta);
             setConfig(res.config);
-            setProject({ ...project, settings: meta.settings });
+            setProject({
+              ...project,
+              settings: meta.settings,
+              auth: meta.auth,
+              headers: meta.headers,
+              preRequestScript: meta.preRequestScript,
+              postResponseScript: meta.postResponseScript,
+            });
           }}
         />
       ) : page === 'settings' ? (
@@ -593,6 +612,7 @@ export function App() {
                 },
               })
             }
+            onEditCollection={(collectionId) => setEditingCollectionId(collectionId)}
             onRenameCollection={(collectionId) => {
               const col = project.collections.find((c) => c.id === collectionId);
               if (!col) return;
@@ -638,6 +658,80 @@ export function App() {
                     ),
                   });
                   notify(`Created folder "${name}"`, 'success');
+                },
+              });
+            }}
+            onRenameFolder={(collectionId, folderId) => {
+              const col = project.collections.find((c) => c.id === collectionId);
+              if (!col) return;
+              const current = findFolderById(col.folders, folderId);
+              setPromptState({
+                title: 'Rename Folder',
+                label: 'Folder Name',
+                initialValue: current?.name ?? 'Folder',
+                confirmLabel: 'Rename',
+                onConfirm: async (name) => {
+                  const updated = {
+                    ...col,
+                    folders: renameFolderInTree(col.folders, folderId, name),
+                  };
+                  await api.saveCollection(project.folderPath, updated);
+                  setProject({
+                    ...project,
+                    collections: project.collections.map((c) =>
+                      c.id === collectionId ? updated : c
+                    ),
+                  });
+                  notify(`Renamed folder to "${name}"`, 'success');
+                },
+              });
+            }}
+            onDeleteFolder={(collectionId, folderId) => {
+              setConfirmState({
+                title: 'Delete Folder',
+                message: 'Delete this folder and all requests inside it?',
+                onConfirm: async () => {
+                  const col = project.collections.find((c) => c.id === collectionId);
+                  if (!col) return;
+                  const updated = {
+                    ...col,
+                    folders: removeFolderFromTree(col.folders, folderId),
+                  };
+                  await api.saveCollection(project.folderPath, updated);
+                  setProject({
+                    ...project,
+                    collections: project.collections.map((c) =>
+                      c.id === collectionId ? updated : c
+                    ),
+                  });
+                  notify('Folder deleted', 'info');
+                },
+              });
+            }}
+            onRenameRequest={(collectionId, req) => {
+              const col = project.collections.find((c) => c.id === collectionId);
+              if (!col) return;
+              setPromptState({
+                title: 'Rename Request',
+                label: 'Request Name',
+                initialValue: req.name,
+                confirmLabel: 'Rename',
+                onConfirm: async (name) => {
+                  const renamed = { ...req, name };
+                  const updated = replaceRequestInCollection(col, renamed);
+                  await api.saveCollection(project.folderPath, updated);
+                  setProject({
+                    ...project,
+                    collections: project.collections.map((c) =>
+                      c.id === collectionId ? updated : c
+                    ),
+                  });
+                  setTabs((prev) =>
+                    prev.map((t) =>
+                      t.request.id === req.id ? { ...t, request: { ...t.request, name } } : t
+                    )
+                  );
+                  notify(`Renamed to "${name}"`, 'success');
                 },
               });
             }}
@@ -956,14 +1050,58 @@ export function App() {
         />
       )}
 
+      {editingCollectionId &&
+        (() => {
+          const col = project.collections.find((c) => c.id === editingCollectionId);
+          if (!col) return null;
+          return (
+            <CollectionSettingsModal
+              collection={col}
+              onClose={() => setEditingCollectionId(null)}
+              onSave={async (updatedCol) => {
+                await api.saveCollection(project.folderPath, updatedCol);
+                setProject((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        collections: prev.collections.map((c) =>
+                          c.id === updatedCol.id ? updatedCol : c
+                        ),
+                      }
+                    : prev
+                );
+                notify(`Saved settings for "${updatedCol.name}"`, 'success');
+              }}
+            />
+          );
+        })()}
+
       {showConsole && (
         <div className="fixed bottom-0 left-16 right-0 z-40 flex h-56 flex-col border-t border-zinc-800 bg-zinc-950/95 shadow-2xl backdrop-blur-md">
-          <div className="flex items-center justify-between border-b border-zinc-800 px-3 py-1.5 text-xs">
+          <div className="flex items-center justify-between gap-2 border-b border-zinc-800 px-3 py-1.5 text-xs">
             <div className="flex items-center gap-2 font-semibold text-zinc-200">
               <Terminal className="h-3.5 w-3.5 text-emerald-400" />
               <span>Global Network Console ({consoleLogs.length})</span>
             </div>
             <div className="flex items-center gap-2">
+              <select
+                value={consoleSource}
+                onChange={(e) => setConsoleSource(e.target.value)}
+                className="rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300"
+              >
+                <option value="all">All Sources</option>
+                <option value="http">HTTP</option>
+                <option value="script">Script</option>
+                <option value="grpc">gRPC</option>
+                <option value="monitor">Monitor</option>
+              </select>
+              <input
+                type="text"
+                value={consoleSearch}
+                onChange={(e) => setConsoleSearch(e.target.value)}
+                placeholder="Filter logs..."
+                className="w-36 rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-200"
+              />
               <button
                 type="button"
                 onClick={async () => {
@@ -1000,19 +1138,26 @@ export function App() {
                 No console events yet. Send an HTTP request, run a Monitor, or invoke gRPC.
               </div>
             ) : (
-              consoleLogs.map((entry) => (
-                <div key={entry.id} className="mb-1 flex gap-2 border-b border-zinc-800/50 pb-1">
-                  <span className="text-zinc-600">{entry.timestamp.slice(11, 19)}</span>
-                  <span className="uppercase text-indigo-400">[{entry.source}]</span>
-                  <span
-                    className={
-                      entry.level === 'error' ? 'text-rose-400' : 'text-zinc-300'
-                    }
-                  >
-                    {entry.summary}
-                  </span>
-                </div>
-              ))
+              consoleLogs
+                .filter((entry) => {
+                  if (consoleSource !== 'all' && entry.source !== consoleSource) return false;
+                  const q = consoleSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return entry.summary.toLowerCase().includes(q);
+                })
+                .map((entry) => (
+                  <div key={entry.id} className="mb-1 flex gap-2 border-b border-zinc-800/50 pb-1">
+                    <span className="text-zinc-600">{entry.timestamp.slice(11, 19)}</span>
+                    <span className="uppercase text-indigo-400">[{entry.source}]</span>
+                    <span
+                      className={
+                        entry.level === 'error' ? 'text-rose-400' : 'text-zinc-300'
+                      }
+                    >
+                      {entry.summary}
+                    </span>
+                  </div>
+                ))
             )}
           </div>
         </div>
@@ -1067,4 +1212,37 @@ function removeRequestFromCollection(
     requests: col.requests.filter((r) => r.id !== requestId),
     folders: col.folders.map(removeFromFolder),
   };
+}
+
+function findFolderById(
+  folders: CollectionFolder[],
+  folderId: string
+): CollectionFolder | null {
+  for (const f of folders) {
+    if (f.id === folderId) return f;
+    const sub = findFolderById(f.folders, folderId);
+    if (sub) return sub;
+  }
+  return null;
+}
+
+function renameFolderInTree(
+  folders: CollectionFolder[],
+  folderId: string,
+  name: string
+): CollectionFolder[] {
+  return folders.map((f) =>
+    f.id === folderId
+      ? { ...f, name }
+      : { ...f, folders: renameFolderInTree(f.folders, folderId, name) }
+  );
+}
+
+function removeFolderFromTree(
+  folders: CollectionFolder[],
+  folderId: string
+): CollectionFolder[] {
+  return folders
+    .filter((f) => f.id !== folderId)
+    .map((f) => ({ ...f, folders: removeFolderFromTree(f.folders, folderId) }));
 }

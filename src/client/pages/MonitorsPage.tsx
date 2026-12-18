@@ -8,6 +8,7 @@ export function MonitorsPage({ project }: { project: ProjectData }) {
   const [monitors, setMonitors] = useState<MonitorConfig[]>([]);
   const [runs, setRuns] = useState<MonitorRunRecord[]>([]);
   const [flows, setFlows] = useState<ApiFlow[]>([]);
+  const [monFilter, setMonFilter] = useState('');
   const { notify } = useToast();
 
   useEffect(() => {
@@ -73,12 +74,27 @@ export function MonitorsPage({ project }: { project: ProjectData }) {
         </div>
 
         <div className="flex flex-col gap-2.5">
+          {monitors.length > 0 && (
+            <input
+              type="text"
+              value={monFilter}
+              onChange={(e) => setMonFilter(e.target.value)}
+              placeholder="Filter monitors..."
+              className="w-64 rounded border border-zinc-800 bg-zinc-900/60 px-2.5 py-1.5 text-xs text-zinc-200 placeholder:text-zinc-600"
+            />
+          )}
           {monitors.length === 0 ? (
             <div className="rounded-lg border border-zinc-800 bg-zinc-900/30 p-6 text-center text-zinc-500">
               No monitors configured yet. Click &ldquo;New Monitor&rdquo; to schedule a Collection or Flow.
             </div>
           ) : (
-            monitors.map((m) => (
+            monitors
+              .filter(
+                (m) =>
+                  !monFilter.trim() ||
+                  m.name.toLowerCase().includes(monFilter.trim().toLowerCase())
+              )
+              .map((m) => (
               <div
                 key={m.id}
                 className="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/30 p-3"
@@ -193,7 +209,18 @@ export function MonitorsPage({ project }: { project: ProjectData }) {
 
         {/* Run History */}
         <div className="rounded-lg border border-zinc-800 bg-zinc-900/30 p-4">
-          <h2 className="mb-3 font-semibold text-zinc-200">Recent Monitor Runs ({runs.length})</h2>
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="font-semibold text-zinc-200">Recent Monitor Runs ({runs.length})</h2>
+            {runs.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setRuns([])}
+                className="text-zinc-500 hover:text-rose-400"
+              >
+                Clear View
+              </button>
+            )}
+          </div>
           {runs.length === 0 ? (
             <div className="text-zinc-500">No monitor runs yet.</div>
           ) : (

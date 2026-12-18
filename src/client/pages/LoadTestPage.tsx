@@ -36,7 +36,12 @@ function flattenRequests(
 }
 
 export function LoadTestPage({ project }: { project: ProjectData }) {
-  const savedRequests = useMemo(() => flattenRequests(project), [project]);
+  const [reqFilter, setReqFilter] = useState('');
+  const savedRequests = useMemo(() => {
+    const all = flattenRequests(project);
+    const q = reqFilter.trim().toLowerCase();
+    return q ? all.filter((r) => r.label.toLowerCase().includes(q)) : all;
+  }, [project, reqFilter]);
   const [selectedIdx, setSelectedIdx] = useState<string>('custom');
   const [method, setMethod] = useState<HttpMethod>('GET');
   const [url, setUrl] = useState('https://httpbin.org/get?id={{$guid}}');
@@ -155,7 +160,16 @@ export function LoadTestPage({ project }: { project: ProjectData }) {
 
         <div className="flex flex-col gap-3 rounded-lg border border-zinc-800 bg-zinc-900/30 p-4">
           <label className="flex flex-col gap-1.5">
-            <span className="text-zinc-400">Target Request</span>
+            <div className="flex items-center justify-between">
+              <span className="text-zinc-400">Target Request</span>
+              <input
+                type="text"
+                value={reqFilter}
+                onChange={(e) => setReqFilter(e.target.value)}
+                placeholder="Filter saved requests..."
+                className="w-48 rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-200"
+              />
+            </div>
             <select
               value={selectedIdx}
               onChange={(e) => setSelectedIdx(e.target.value)}

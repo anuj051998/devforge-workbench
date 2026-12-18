@@ -25,6 +25,9 @@ export function WsPage({ folderPath }: { folderPath: string }) {
   const [sseSessionId, setSseSessionId] = useState<string | null>(null);
   const [sseStatus, setSseStatus] = useState<string>('closed');
   const [sseEvents, setSseEvents] = useState<SseEventItem[]>([]);
+  const [wsFilter, setWsFilter] = useState('');
+  const [wsDir, setWsDir] = useState<'all' | 'sent' | 'received'>('all');
+  const [sseFilter, setSseFilter] = useState('');
 
   useEffect(() => {
     if (!sessionId) return;
@@ -191,18 +194,27 @@ export function WsPage({ folderPath }: { folderPath: string }) {
           </details>
 
           <div className="flex flex-1 flex-col overflow-hidden rounded-md border border-zinc-800 bg-zinc-900/30">
-            <div className="flex items-center justify-between border-b border-zinc-800 px-3 py-1.5">
+            <div className="flex items-center justify-between gap-2 border-b border-zinc-800 px-3 py-1.5">
               <span className="font-medium text-zinc-400">
                 SSE Events ({sseEvents.length})
               </span>
-              <button
-                type="button"
-                onClick={() => setSseEvents([])}
-                className="inline-flex items-center gap-1 text-zinc-500 hover:text-zinc-200"
-              >
-                <Trash2 className="h-3 w-3" />
-                Clear
-              </button>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={sseFilter}
+                  onChange={(e) => setSseFilter(e.target.value)}
+                  placeholder="Filter events..."
+                  className="w-36 rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-200"
+                />
+                <button
+                  type="button"
+                  onClick={() => setSseEvents([])}
+                  className="inline-flex items-center gap-1 text-zinc-500 hover:text-zinc-200"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  Clear
+                </button>
+              </div>
             </div>
             <div className="flex-1 overflow-y-auto p-2.5 font-mono text-[11px]">
               {sseEvents.length === 0 ? (
@@ -210,7 +222,14 @@ export function WsPage({ folderPath }: { folderPath: string }) {
                   Click Listen to stream Server-Sent Events.
                 </div>
               ) : (
-                sseEvents.map((ev) => (
+                sseEvents
+                  .filter(
+                    (ev) =>
+                      !sseFilter.trim() ||
+                      ev.data.toLowerCase().includes(sseFilter.trim().toLowerCase()) ||
+                      ev.event.toLowerCase().includes(sseFilter.trim().toLowerCase())
+                  )
+                  .map((ev) => (
                   <div
                     key={ev.id}
                     className="mb-1.5 rounded border border-zinc-800/70 bg-zinc-950/60 px-2.5 py-1.5"
@@ -309,18 +328,36 @@ export function WsPage({ folderPath }: { folderPath: string }) {
       </div>
 
       <div className="flex flex-1 flex-col overflow-hidden rounded-md border border-zinc-800 bg-zinc-900/30">
-        <div className="flex items-center justify-between border-b border-zinc-800 px-3 py-1.5">
+        <div className="flex items-center justify-between gap-2 border-b border-zinc-800 px-3 py-1.5">
           <span className="font-medium text-zinc-400">
             Message Stream ({messages.length})
           </span>
-          <button
-            type="button"
-            onClick={() => setMessages([])}
-            className="inline-flex items-center gap-1 text-zinc-500 hover:text-zinc-200"
-          >
-            <Trash2 className="h-3 w-3" />
-            Clear
-          </button>
+          <div className="flex items-center gap-2">
+            <select
+              value={wsDir}
+              onChange={(e) => setWsDir(e.target.value as 'all' | 'sent' | 'received')}
+              className="rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300"
+            >
+              <option value="all">All</option>
+              <option value="sent">Sent</option>
+              <option value="received">Received</option>
+            </select>
+            <input
+              type="text"
+              value={wsFilter}
+              onChange={(e) => setWsFilter(e.target.value)}
+              placeholder="Filter messages..."
+              className="w-36 rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-200"
+            />
+            <button
+              type="button"
+              onClick={() => setMessages([])}
+              className="inline-flex items-center gap-1 text-zinc-500 hover:text-zinc-200"
+            >
+              <Trash2 className="h-3 w-3" />
+              Clear
+            </button>
+          </div>
         </div>
         <div className="flex-1 overflow-y-auto p-2.5 font-mono text-[11px]">
           {messages.length === 0 ? (
@@ -328,7 +365,13 @@ export function WsPage({ folderPath }: { folderPath: string }) {
               Connect to a WebSocket endpoint to see live messages.
             </div>
           ) : (
-            messages.map((m) => (
+            messages
+              .filter((m) => {
+                if (wsDir !== 'all' && m.direction !== wsDir) return false;
+                if (!wsFilter.trim()) return true;
+                return m.data.toLowerCase().includes(wsFilter.trim().toLowerCase());
+              })
+              .map((m) => (
               <div
                 key={m.id}
                 className="mb-1.5 rounded border border-zinc-800/70 bg-zinc-950/60 px-2.5 py-1.5"

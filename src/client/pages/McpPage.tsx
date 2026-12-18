@@ -5,6 +5,7 @@ import {
   Plus,
   RefreshCw,
   Save,
+  Search,
   Square,
   Terminal,
   Trash2,
@@ -20,6 +21,7 @@ import type {
 import { api } from '../api';
 import { JsonHighlight } from '../components/JsonHighlight';
 import { KeyValueEditor } from '../components/KeyValueEditor';
+import { SchemaForm } from '../components/SchemaForm';
 import { useToast } from '../components/ToastProvider';
 
 function makeBlankProfile(index: number): McpServerProfile {
@@ -60,6 +62,13 @@ export function McpPage({ folderPath }: { folderPath: string }) {
   const [error, setError] = useState('');
 
   const [tab, setTab] = useState<'tools' | 'resources' | 'prompts' | 'logs'>('tools');
+  const [serverFilter, setServerFilter] = useState('');
+  const [toolFilter, setToolFilter] = useState('');
+  const [resourceFilter, setResourceFilter] = useState('');
+  const [promptFilter, setPromptFilter] = useState('');
+  const [logFilter, setLogFilter] = useState('');
+  const [logLevel, setLogLevel] = useState<'all' | 'stderr' | 'rpc' | 'info' | 'error'>('all');
+  const [argsMode, setArgsMode] = useState<'form' | 'raw'>('form');
   const [selectedTool, setSelectedTool] = useState<McpToolInfo | null>(null);
   const [toolArgsJson, setToolArgsJson] = useState('{}');
   const [toolResult, setToolResult] = useState<{ durationMs: number; result: unknown } | null>(null);
@@ -207,8 +216,27 @@ export function McpPage({ folderPath }: { folderPath: string }) {
           </button>
         </div>
 
+        <div className="border-b border-zinc-800 p-2">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2 top-2 h-3.5 w-3.5 text-zinc-500" />
+            <input
+              type="text"
+              value={serverFilter}
+              onChange={(e) => setServerFilter(e.target.value)}
+              placeholder="Filter MCP servers..."
+              className="w-full rounded border border-zinc-800 bg-zinc-900/60 py-1.5 pl-7 pr-2 text-xs text-zinc-200 placeholder:text-zinc-600 focus:border-indigo-500 focus:outline-none"
+            />
+          </div>
+        </div>
+
         <div className="flex-1 overflow-y-auto p-1.5">
-          {profiles.map((p) => {
+          {profiles
+            .filter(
+              (p) =>
+                !serverFilter.trim() ||
+                p.name.toLowerCase().includes(serverFilter.trim().toLowerCase())
+            )
+            .map((p) => {
             const active = p.id === selectedId;
             const connected = session?.profileId === p.id;
             return (
@@ -439,37 +467,57 @@ export function McpPage({ folderPath }: { folderPath: string }) {
             {tab === 'tools' && (
               <div className="flex flex-1 overflow-hidden">
                 {/* Tools List */}
-                <div className="w-64 shrink-0 overflow-y-auto border-r border-zinc-800 p-2">
-                  {session.tools.length === 0 ? (
-                    <div className="p-3 text-zinc-500">No tools exposed.</div>
-                  ) : (
-                    session.tools.map((t) => (
-                      <button
-                        key={t.name}
-                        type="button"
-                        onClick={() => {
-                          setSelectedTool(t);
-                          setToolArgsJson(seedArgsFromSchema(t.inputSchema));
-                          setToolResult(null);
-                          setLtResult(null);
-                        }}
-                        className={`mb-1 w-full rounded px-2.5 py-2 text-left ${
-                          selectedTool?.name === t.name
-                            ? 'bg-indigo-500/15 text-zinc-100 ring-1 ring-indigo-500/40'
-                            : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
-                        }`}
-                      >
-                        <div className="font-mono font-semibold text-zinc-200">
-                          {t.name}
-                        </div>
-                        {t.description && (
-                          <div className="mt-0.5 line-clamp-2 text-[11px] text-zinc-500">
-                            {t.description}
-                          </div>
-                        )}
-                      </button>
-                    ))
-                  )}
+                <div className="flex w-64 shrink-0 flex-col border-r border-zinc-800">
+                  <div className="border-b border-zinc-800 p-2">
+                    <input
+                      type="text"
+                      value={toolFilter}
+                      onChange={(e) => setToolFilter(e.target.value)}
+                      placeholder="Filter tools..."
+                      className="w-full rounded border border-zinc-800 bg-zinc-900/60 px-2.5 py-1 text-xs text-zinc-200 placeholder:text-zinc-600 focus:border-indigo-500 focus:outline-none"
+                    />
+                  </div>
+                  <div className="flex-1 overflow-y-auto p-2">
+                    {session.tools.length === 0 ? (
+                      <div className="p-3 text-zinc-500">No tools exposed.</div>
+                    ) : (
+                      session.tools
+                        .filter(
+                          (t) =>
+                            !toolFilter.trim() ||
+                            t.name.toLowerCase().includes(toolFilter.trim().toLowerCase()) ||
+                            (t.description ?? '')
+                              .toLowerCase()
+                              .includes(toolFilter.trim().toLowerCase())
+                        )
+                        .map((t) => (
+                          <button
+                            key={t.name}
+                            type="button"
+                            onClick={() => {
+                              setSelectedTool(t);
+                              setToolArgsJson(seedArgsFromSchema(t.inputSchema));
+                              setToolResult(null);
+                              setLtResult(null);
+                            }}
+                            className={`mb-1 w-full rounded px-2.5 py-2 text-left ${
+                              selectedTool?.name === t.name
+                                ? 'bg-indigo-500/15 text-zinc-100 ring-1 ring-indigo-500/40'
+                                : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
+                            }`}
+                          >
+                            <div className="font-mono font-semibold text-zinc-200">
+                              {t.name}
+                            </div>
+                            {t.description && (
+                              <div className="mt-0.5 line-clamp-2 text-[11px] text-zinc-500">
+                                {t.description}
+                              </div>
+                            )}
+                          </button>
+                        ))
+                    )}
+                  </div>
                 </div>
 
                 {/* Tool Runner & Load Tester */}
@@ -488,8 +536,34 @@ export function McpPage({ folderPath }: { folderPath: string }) {
                       </div>
 
                       <div>
-                        <div className="mb-1 flex items-center justify-between text-zinc-400">
-                          <span>Arguments JSON (supports {'{{VARS}}'} & dynamic mocks)</span>
+                        <div className="mb-1.5 flex items-center justify-between text-zinc-400">
+                          <div className="flex items-center gap-2">
+                            <span>Arguments</span>
+                            <div className="inline-flex overflow-hidden rounded border border-zinc-800 text-[11px]">
+                              <button
+                                type="button"
+                                onClick={() => setArgsMode('form')}
+                                className={`px-2 py-0.5 ${
+                                  argsMode === 'form'
+                                    ? 'bg-indigo-600 text-white'
+                                    : 'bg-zinc-900 text-zinc-400'
+                                }`}
+                              >
+                                Form (Schema)
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setArgsMode('raw')}
+                                className={`px-2 py-0.5 ${
+                                  argsMode === 'raw'
+                                    ? 'bg-indigo-600 text-white'
+                                    : 'bg-zinc-900 text-zinc-400'
+                                }`}
+                              >
+                                Raw JSON
+                              </button>
+                            </div>
+                          </div>
                           <button
                             type="button"
                             disabled={runningTool}
@@ -500,12 +574,20 @@ export function McpPage({ folderPath }: { folderPath: string }) {
                             {runningTool ? 'Running...' : 'Run Tool'}
                           </button>
                         </div>
-                        <textarea
-                          rows={7}
-                          value={toolArgsJson}
-                          onChange={(e) => setToolArgsJson(e.target.value)}
-                          className="w-full rounded border border-zinc-800 bg-zinc-900/70 p-2.5 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
-                        />
+                        {argsMode === 'form' ? (
+                          <SchemaForm
+                            schema={selectedTool.inputSchema}
+                            argsJson={toolArgsJson}
+                            onChangeJson={setToolArgsJson}
+                          />
+                        ) : (
+                          <textarea
+                            rows={7}
+                            value={toolArgsJson}
+                            onChange={(e) => setToolArgsJson(e.target.value)}
+                            className="w-full rounded border border-zinc-800 bg-zinc-900/70 p-2.5 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
+                          />
+                        )}
                       </div>
 
                       {/* Tool Load Test Strip */}
@@ -576,23 +658,45 @@ export function McpPage({ folderPath }: { folderPath: string }) {
 
             {tab === 'resources' && (
               <div className="flex flex-1 overflow-hidden">
-                <div className="w-72 shrink-0 overflow-y-auto border-r border-zinc-800 p-2">
-                  {session.resources.map((r) => (
-                    <button
-                      key={r.uri}
-                      type="button"
-                      onClick={async () => {
-                        const res = await api.readMcpResource(session.sessionId, r.uri);
-                        setResourceResult(res.result);
-                      }}
-                      className="mb-1 w-full rounded px-2.5 py-2 text-left text-zinc-300 hover:bg-zinc-900"
-                    >
-                      <div className="font-semibold">{r.name}</div>
-                      <div className="truncate font-mono text-[10px] text-zinc-500">
-                        {r.uri}
-                      </div>
-                    </button>
-                  ))}
+                <div className="flex w-72 shrink-0 flex-col border-r border-zinc-800">
+                  <div className="border-b border-zinc-800 p-2">
+                    <input
+                      type="text"
+                      value={resourceFilter}
+                      onChange={(e) => setResourceFilter(e.target.value)}
+                      placeholder="Filter resources..."
+                      className="w-full rounded border border-zinc-800 bg-zinc-900/60 px-2.5 py-1 text-xs text-zinc-200 placeholder:text-zinc-600"
+                    />
+                  </div>
+                  <div className="flex-1 overflow-y-auto p-2">
+                    {session.resources.length === 0 ? (
+                      <div className="p-3 text-zinc-500">No resources exposed by this server.</div>
+                    ) : (
+                      session.resources
+                        .filter(
+                          (r) =>
+                            !resourceFilter.trim() ||
+                            r.name.toLowerCase().includes(resourceFilter.trim().toLowerCase()) ||
+                            r.uri.toLowerCase().includes(resourceFilter.trim().toLowerCase())
+                        )
+                        .map((r) => (
+                          <button
+                            key={r.uri}
+                            type="button"
+                            onClick={async () => {
+                              const res = await api.readMcpResource(session.sessionId, r.uri);
+                              setResourceResult(res.result);
+                            }}
+                            className="mb-1 w-full rounded px-2.5 py-2 text-left text-zinc-300 hover:bg-zinc-900"
+                          >
+                            <div className="font-semibold">{r.name}</div>
+                            <div className="truncate font-mono text-[10px] text-zinc-500">
+                              {r.uri}
+                            </div>
+                          </button>
+                        ))
+                    )}
+                  </div>
                 </div>
                 <pre className="flex-1 overflow-auto p-3 font-mono text-zinc-200">
                   {resourceResult
@@ -604,27 +708,48 @@ export function McpPage({ folderPath }: { folderPath: string }) {
 
             {tab === 'prompts' && (
               <div className="flex flex-1 overflow-hidden">
-                <div className="w-64 shrink-0 overflow-y-auto border-r border-zinc-800 p-2">
-                  {session.prompts.map((p) => (
-                    <button
-                      key={p.name}
-                      type="button"
-                      onClick={async () => {
-                        const res = await api.getMcpPrompt(
-                          session.sessionId,
-                          p.name,
-                          promptArgsJson
-                        );
-                        setPromptResult(res.result);
-                      }}
-                      className="mb-1 w-full rounded px-2.5 py-2 text-left text-zinc-300 hover:bg-zinc-900"
-                    >
-                      <div className="font-mono font-semibold">{p.name}</div>
-                      {p.description && (
-                        <div className="text-[11px] text-zinc-500">{p.description}</div>
-                      )}
-                    </button>
-                  ))}
+                <div className="flex w-64 shrink-0 flex-col border-r border-zinc-800">
+                  <div className="border-b border-zinc-800 p-2">
+                    <input
+                      type="text"
+                      value={promptFilter}
+                      onChange={(e) => setPromptFilter(e.target.value)}
+                      placeholder="Filter prompts..."
+                      className="w-full rounded border border-zinc-800 bg-zinc-900/60 px-2.5 py-1 text-xs text-zinc-200 placeholder:text-zinc-600"
+                    />
+                  </div>
+                  <div className="flex-1 overflow-y-auto p-2">
+                    {session.prompts.length === 0 ? (
+                      <div className="p-3 text-zinc-500">No prompts exposed.</div>
+                    ) : (
+                      session.prompts
+                        .filter(
+                          (p) =>
+                            !promptFilter.trim() ||
+                            p.name.toLowerCase().includes(promptFilter.trim().toLowerCase())
+                        )
+                        .map((p) => (
+                          <button
+                            key={p.name}
+                            type="button"
+                            onClick={async () => {
+                              const res = await api.getMcpPrompt(
+                                session.sessionId,
+                                p.name,
+                                promptArgsJson
+                              );
+                              setPromptResult(res.result);
+                            }}
+                            className="mb-1 w-full rounded px-2.5 py-2 text-left text-zinc-300 hover:bg-zinc-900"
+                          >
+                            <div className="font-mono font-semibold">{p.name}</div>
+                            {p.description && (
+                              <div className="text-[11px] text-zinc-500">{p.description}</div>
+                            )}
+                          </button>
+                        ))
+                    )}
+                  </div>
                 </div>
                 <div className="flex flex-1 flex-col gap-2 p-3">
                   <textarea
@@ -644,24 +769,75 @@ export function McpPage({ folderPath }: { folderPath: string }) {
             )}
 
             {tab === 'logs' && (
-              <div className="flex-1 overflow-auto p-3 font-mono text-[11px]">
-                {logs.map((l, idx) => (
-                  <div key={idx} className="mb-1 flex gap-2">
-                    <span className="text-zinc-600">{l.timestamp.slice(11, 19)}</span>
-                    <span
-                      className={
-                        l.level === 'stderr' || l.level === 'error'
-                          ? 'text-rose-400'
-                          : l.level === 'rpc'
-                            ? 'text-indigo-400'
-                            : 'text-emerald-400'
+              <div className="flex flex-1 flex-col overflow-hidden">
+                <div className="flex items-center justify-between gap-2 border-b border-zinc-800 px-3 py-2">
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={logLevel}
+                      onChange={(e) =>
+                        setLogLevel(e.target.value as typeof logLevel)
                       }
+                      className="rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-300"
                     >
-                      [{l.level}]
-                    </span>
-                    <span className="whitespace-pre-wrap text-zinc-300">{l.message}</span>
+                      <option value="all">All Levels</option>
+                      <option value="stderr">stderr</option>
+                      <option value="rpc">rpc</option>
+                      <option value="info">info</option>
+                      <option value="error">error</option>
+                    </select>
+                    <input
+                      type="text"
+                      value={logFilter}
+                      onChange={(e) => setLogFilter(e.target.value)}
+                      placeholder="Filter logs..."
+                      className="w-48 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-200"
+                    />
                   </div>
-                ))}
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const res = await api.getMcpLogs(session.sessionId);
+                        setLogs(res.logs);
+                      }}
+                      className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-300 hover:bg-zinc-800"
+                    >
+                      Refresh
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLogs([])}
+                      className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-400 hover:text-rose-400"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                </div>
+                <div className="flex-1 overflow-auto p-3 font-mono text-[11px]">
+                  {logs
+                    .filter((l) => {
+                      if (logLevel !== 'all' && l.level !== logLevel) return false;
+                      if (!logFilter.trim()) return true;
+                      return l.message.toLowerCase().includes(logFilter.trim().toLowerCase());
+                    })
+                    .map((l, idx) => (
+                      <div key={idx} className="mb-1 flex gap-2">
+                        <span className="text-zinc-600">{l.timestamp.slice(11, 19)}</span>
+                        <span
+                          className={
+                            l.level === 'stderr' || l.level === 'error'
+                              ? 'text-rose-400'
+                              : l.level === 'rpc'
+                                ? 'text-indigo-400'
+                                : 'text-emerald-400'
+                          }
+                        >
+                          [{l.level}]
+                        </span>
+                        <span className="whitespace-pre-wrap text-zinc-300">{l.message}</span>
+                      </div>
+                    ))}
+                </div>
               </div>
             )}
           </div>

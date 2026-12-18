@@ -202,7 +202,8 @@ export function FlowsPage({ project }: { project: ProjectData }) {
   const [selectedFlowId, setSelectedFlowId] = useState<string | null>(null);
   const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
   const [inspectorTab, setInspectorTab] = useState<'request' | 'extract' | 'output'>('request');
-  const [reqTab, setReqTab] = useState<'params' | 'headers' | 'body' | 'tests'>('body');
+  const [reqTab, setReqTab] = useState<'params' | 'headers' | 'auth' | 'body' | 'tests'>('body');
+  const [flowFilter, setFlowFilter] = useState('');
   const [running, setRunning] = useState(false);
   const [runningFlowId, setRunningFlowId] = useState<string | null>(null);
   const [runningStepIds, setRunningStepIds] = useState<string[]>([]);
@@ -429,8 +430,24 @@ export function FlowsPage({ project }: { project: ProjectData }) {
           </button>
         </div>
 
+        <div className="border-b border-zinc-800 p-2">
+          <input
+            type="text"
+            value={flowFilter}
+            onChange={(e) => setFlowFilter(e.target.value)}
+            placeholder="Filter flows..."
+            className="w-full rounded border border-zinc-800 bg-zinc-900/60 px-2.5 py-1 text-[11px] text-zinc-200 placeholder:text-zinc-600"
+          />
+        </div>
+
         <div className="flex-1 overflow-y-auto p-1.5">
-          {flows.map((f) => (
+          {flows
+            .filter(
+              (f) =>
+                !flowFilter.trim() ||
+                f.name.toLowerCase().includes(flowFilter.trim().toLowerCase())
+            )
+            .map((f) => (
             <div
               key={f.id}
               className={`group mb-1 flex items-center justify-between rounded px-2.5 py-2 ${
@@ -1156,7 +1173,7 @@ export function FlowsPage({ project }: { project: ProjectData }) {
                   </div>
 
                   <div className="flex gap-2 text-[11px]">
-                    {(['body', 'params', 'headers', 'tests'] as const).map((rt) => (
+                    {(['body', 'params', 'headers', 'auth', 'tests'] as const).map((rt) => (
                       <button
                         key={rt}
                         type="button"
@@ -1171,6 +1188,49 @@ export function FlowsPage({ project }: { project: ProjectData }) {
                       </button>
                     ))}
                   </div>
+
+                  {reqTab === 'auth' && (
+                    <div className="flex flex-col gap-2">
+                      <select
+                        value={activeStep.request.auth.type}
+                        onChange={(e) =>
+                          updateStep(activeStep.id, {
+                            request: {
+                              ...activeStep.request,
+                              auth: {
+                                ...activeStep.request.auth,
+                                type: e.target.value as HttpRequestItem['auth']['type'],
+                              },
+                            },
+                          })
+                        }
+                        className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-zinc-100"
+                      >
+                        <option value="none">No Auth</option>
+                        <option value="bearer">Bearer Token</option>
+                        <option value="apikey">API Key</option>
+                      </select>
+                      {activeStep.request.auth.type === 'bearer' && (
+                        <input
+                          type="text"
+                          value={activeStep.request.auth.bearerToken ?? ''}
+                          onChange={(e) =>
+                            updateStep(activeStep.id, {
+                              request: {
+                                ...activeStep.request,
+                                auth: {
+                                  ...activeStep.request.auth,
+                                  bearerToken: e.target.value,
+                                },
+                              },
+                            })
+                          }
+                          placeholder="{{token}}"
+                          className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+                        />
+                      )}
+                    </div>
+                  )}
 
                   {reqTab === 'params' && (
                     <KeyValueEditor

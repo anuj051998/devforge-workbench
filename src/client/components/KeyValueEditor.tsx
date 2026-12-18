@@ -1,5 +1,5 @@
-import { Eye, EyeOff, Plus, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { Eye, EyeOff, Plus, Trash2, Upload } from 'lucide-react';
+import { useId, useState } from 'react';
 import type { KeyValuePair } from '../../shared/types';
 
 interface KeyValueEditorProps {
@@ -9,6 +9,8 @@ interface KeyValueEditorProps {
   valuePlaceholder?: string;
   showSecretToggle?: boolean;
   showDescription?: boolean;
+  showTypeToggle?: boolean;
+  keySuggestions?: string[];
 }
 
 export function KeyValueEditor({
@@ -18,8 +20,11 @@ export function KeyValueEditor({
   valuePlaceholder = 'Value',
   showSecretToggle = false,
   showDescription = false,
+  showTypeToggle = false,
+  keySuggestions,
 }: KeyValueEditorProps) {
   const [revealed, setRevealed] = useState<Record<string, boolean>>({});
+  const listId = useId();
 
   const updateRow = (id: string, patch: Partial<KeyValuePair>) => {
     onChange(items.map((item) => (item.id === id ? { ...item, ...patch } : item)));
@@ -51,6 +56,7 @@ export function KeyValueEditor({
             <tr className="border-b border-zinc-800 bg-zinc-900/80 text-left text-zinc-400">
               <th className="w-8 px-2 py-1.5 text-center">On</th>
               <th className="px-2 py-1.5 font-medium">{keyPlaceholder}</th>
+              {showTypeToggle && <th className="w-20 px-2 py-1.5 font-medium">Type</th>}
               <th className="px-2 py-1.5 font-medium">{valuePlaceholder}</th>
               {showDescription && <th className="px-2 py-1.5 font-medium">Description</th>}
               {showSecretToggle && <th className="w-16 px-2 py-1.5 text-center">Secret</th>}
@@ -91,39 +97,86 @@ export function KeyValueEditor({
                         type="text"
                         name={`key-${item.id}`}
                         aria-label={keyPlaceholder}
+                        list={keySuggestions ? listId : undefined}
                         value={item.key}
                         placeholder={keyPlaceholder}
                         onChange={(e) => updateRow(item.id, { key: e.target.value })}
                         className="w-full rounded bg-transparent px-1.5 py-1 font-mono text-zinc-100 placeholder:text-zinc-600 focus:bg-zinc-800/80 focus:outline-none"
                       />
                     </td>
+                    {showTypeToggle && (
+                      <td className="px-1.5 py-1">
+                        <select
+                          aria-label="Field type"
+                          value={item.type ?? 'text'}
+                          onChange={(e) =>
+                            updateRow(item.id, {
+                              type: e.target.value as 'text' | 'file',
+                            })
+                          }
+                          className="w-full rounded border border-zinc-800 bg-zinc-900 px-1.5 py-1 text-[11px] text-zinc-200"
+                        >
+                          <option value="text">Text</option>
+                          <option value="file">File</option>
+                        </select>
+                      </td>
+                    )}
                     <td className="px-1.5 py-1">
-                      <div className="flex items-center gap-1">
-                        <input
-                          type={isSecret && !isRevealed ? 'password' : 'text'}
-                          name={`value-${item.id}`}
-                          aria-label={valuePlaceholder}
-                          value={item.value}
-                          placeholder={valuePlaceholder}
-                          onChange={(e) => updateRow(item.id, { value: e.target.value })}
-                          className="w-full rounded bg-transparent px-1.5 py-1 font-mono text-zinc-100 placeholder:text-zinc-600 focus:bg-zinc-800/80 focus:outline-none"
-                        />
-                        {isSecret && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setRevealed((prev) => ({
-                                ...prev,
-                                [item.id]: !prev[item.id],
-                              }))
-                            }
-                            className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
-                            title={isRevealed ? 'Hide value' : 'Reveal value'}
-                          >
-                            {isRevealed ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                          </button>
-                        )}
-                      </div>
+                      {showTypeToggle && item.type === 'file' ? (
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-200 hover:bg-zinc-800">
+                          <Upload className="h-3 w-3 text-indigo-400" />
+                          <span className="max-w-44 truncate">
+                            {item.fileName || 'Choose file...'}
+                          </span>
+                          <input
+                            type="file"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const f = e.target.files?.[0];
+                              if (!f) return;
+                              const buf = await f.arrayBuffer();
+                              const bytes = new Uint8Array(buf);
+                              let bin = '';
+                              for (let i = 0; i < bytes.length; i++) {
+                                bin += String.fromCharCode(bytes[i]);
+                              }
+                              updateRow(item.id, {
+                                fileName: f.name,
+                                fileMime: f.type || 'application/octet-stream',
+                                fileBase64: btoa(bin),
+                                value: f.name,
+                              });
+                            }}
+                          />
+                        </label>
+                      ) : (
+                        <div className="flex items-center gap-1">
+                          <input
+                            type={isSecret && !isRevealed ? 'password' : 'text'}
+                            name={`value-${item.id}`}
+                            aria-label={valuePlaceholder}
+                            value={item.value}
+                            placeholder={valuePlaceholder}
+                            onChange={(e) => updateRow(item.id, { value: e.target.value })}
+                            className="w-full rounded bg-transparent px-1.5 py-1 font-mono text-zinc-100 placeholder:text-zinc-600 focus:bg-zinc-800/80 focus:outline-none"
+                          />
+                          {isSecret && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setRevealed((prev) => ({
+                                  ...prev,
+                                  [item.id]: !prev[item.id],
+                                }))
+                              }
+                              className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+                              title={isRevealed ? 'Hide value' : 'Reveal value'}
+                            >
+                              {isRevealed ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </td>
                     {showDescription && (
                       <td className="px-1.5 py-1">
@@ -167,6 +220,13 @@ export function KeyValueEditor({
           </tbody>
         </table>
       </div>
+      {keySuggestions && (
+        <datalist id={listId}>
+          {keySuggestions.map((s) => (
+            <option key={s} value={s} />
+          ))}
+        </datalist>
+      )}
       <div>
         <button
           type="button"

@@ -12,6 +12,7 @@ import {
   Import,
   Plus,
   Search,
+  SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -50,11 +51,15 @@ interface SidebarProps {
   onOpenImportModal: () => void;
   onSelectEnvironment: (envId: string | null) => void;
   onCreateCollection: () => void;
+  onEditCollection: (collectionId: string) => void;
   onRenameCollection: (collectionId: string) => void;
   onCreateFolder: (collectionId: string) => void;
+  onRenameFolder: (collectionId: string, folderId: string) => void;
+  onDeleteFolder: (collectionId: string, folderId: string) => void;
   onExportCollection: (collectionId: string) => void;
   onDeleteCollection: (collectionId: string) => void;
   onCreateRequest: (collectionId: string, folderId?: string) => void;
+  onRenameRequest: (collectionId: string, req: HttpRequestItem) => void;
   onDuplicateRequest: (collectionId: string, req: HttpRequestItem) => void;
   onDeleteRequest: (collectionId: string, requestId: string) => void;
   onSelectRequest: (req: HttpRequestItem, collectionId: string) => void;
@@ -71,11 +76,15 @@ export function Sidebar({
   onOpenImportModal,
   onSelectEnvironment,
   onCreateCollection,
+  onEditCollection,
   onRenameCollection,
   onCreateFolder,
+  onRenameFolder,
+  onDeleteFolder,
   onExportCollection,
   onDeleteCollection,
   onCreateRequest,
+  onRenameRequest,
   onDuplicateRequest,
   onDeleteRequest,
   onSelectRequest,
@@ -84,6 +93,7 @@ export function Sidebar({
 }: SidebarProps) {
   const [tab, setTab] = useState<'collections' | 'history'>('collections');
   const [filter, setFilter] = useState('');
+  const [historyFilter, setHistoryFilter] = useState('');
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
   const toggle = (id: string) =>
@@ -220,10 +230,14 @@ export function Sidebar({
                   isOpen={isOpen}
                   toggle={toggle}
                   onCreateRequest={onCreateRequest}
+                  onEditCollection={onEditCollection}
                   onRenameCollection={onRenameCollection}
                   onCreateFolder={onCreateFolder}
+                  onRenameFolder={onRenameFolder}
+                  onDeleteFolder={onDeleteFolder}
                   onExportCollection={onExportCollection}
                   onDeleteCollection={onDeleteCollection}
+                  onRenameRequest={onRenameRequest}
                   onDuplicateRequest={onDuplicateRequest}
                   onDeleteRequest={onDeleteRequest}
                   onSelectRequest={onSelectRequest}
@@ -234,8 +248,14 @@ export function Sidebar({
         </>
       ) : (
         <div className="flex flex-1 flex-col overflow-hidden">
-          <div className="flex items-center justify-between border-b border-zinc-800/80 px-3 py-1.5">
-            <span className="text-[11px] text-zinc-500">Recent executions</span>
+          <div className="flex items-center justify-between gap-2 border-b border-zinc-800/80 px-2 py-1.5">
+            <input
+              type="text"
+              value={historyFilter}
+              onChange={(e) => setHistoryFilter(e.target.value)}
+              placeholder="Filter history..."
+              className="flex-1 rounded border border-zinc-800 bg-zinc-900/60 px-2 py-1 text-[11px] text-zinc-200 placeholder:text-zinc-600 focus:border-indigo-500 focus:outline-none"
+            />
             {history.length > 0 && (
               <button
                 type="button"
@@ -253,7 +273,17 @@ export function Sidebar({
                 No history yet. Send a request to see it here.
               </div>
             ) : (
-              history.map((entry) => (
+              history
+                .filter((e) => {
+                  const q = historyFilter.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    e.method.toLowerCase().includes(q) ||
+                    (e.resolvedUrl || e.url).toLowerCase().includes(q) ||
+                    String(e.status).includes(q)
+                  );
+                })
+                .map((entry) => (
                 <button
                   key={entry.id}
                   type="button"
@@ -298,10 +328,14 @@ function CollectionNode({
   isOpen,
   toggle,
   onCreateRequest,
+  onEditCollection,
   onRenameCollection,
   onCreateFolder,
+  onRenameFolder,
+  onDeleteFolder,
   onExportCollection,
   onDeleteCollection,
+  onRenameRequest,
   onDuplicateRequest,
   onDeleteRequest,
   onSelectRequest,
@@ -312,10 +346,14 @@ function CollectionNode({
   isOpen: (id: string) => boolean;
   toggle: (id: string) => void;
   onCreateRequest: (collectionId: string, folderId?: string) => void;
+  onEditCollection: (collectionId: string) => void;
   onRenameCollection: (collectionId: string) => void;
   onCreateFolder: (collectionId: string) => void;
+  onRenameFolder: (collectionId: string, folderId: string) => void;
+  onDeleteFolder: (collectionId: string, folderId: string) => void;
   onExportCollection: (collectionId: string) => void;
   onDeleteCollection: (collectionId: string) => void;
+  onRenameRequest: (collectionId: string, req: HttpRequestItem) => void;
   onDuplicateRequest: (collectionId: string, req: HttpRequestItem) => void;
   onDeleteRequest: (collectionId: string, requestId: string) => void;
   onSelectRequest: (req: HttpRequestItem, collectionId: string) => void;
@@ -338,6 +376,14 @@ function CollectionNode({
           <span className="truncate">{collection.name}</span>
         </button>
         <div className="hidden items-center gap-0.5 group-hover:flex">
+          <button
+            type="button"
+            onClick={() => onEditCollection(collection.id)}
+            className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-indigo-300"
+            title="Collection Settings (Auth, Headers, Scripts, Vars)"
+          >
+            <SlidersHorizontal className="h-3 w-3" />
+          </button>
           <button
             type="button"
             onClick={() => onCreateRequest(collection.id)}
@@ -393,6 +439,9 @@ function CollectionNode({
               isOpen={isOpen}
               toggle={toggle}
               onCreateRequest={onCreateRequest}
+              onRenameFolder={onRenameFolder}
+              onDeleteFolder={onDeleteFolder}
+              onRenameRequest={onRenameRequest}
               onDuplicateRequest={onDuplicateRequest}
               onDeleteRequest={onDeleteRequest}
               onSelectRequest={onSelectRequest}
@@ -412,6 +461,7 @@ function CollectionNode({
                 collectionId={collection.id}
                 active={req.id === activeRequestId}
                 onSelect={() => onSelectRequest(req, collection.id)}
+                onRename={() => onRenameRequest(collection.id, req)}
                 onDuplicate={() => onDuplicateRequest(collection.id, req)}
                 onDelete={() => onDeleteRequest(collection.id, req.id)}
               />
@@ -430,6 +480,9 @@ function FolderNode({
   isOpen,
   toggle,
   onCreateRequest,
+  onRenameFolder,
+  onDeleteFolder,
+  onRenameRequest,
   onDuplicateRequest,
   onDeleteRequest,
   onSelectRequest,
@@ -441,6 +494,9 @@ function FolderNode({
   isOpen: (id: string) => boolean;
   toggle: (id: string) => void;
   onCreateRequest: (collectionId: string, folderId?: string) => void;
+  onRenameFolder: (collectionId: string, folderId: string) => void;
+  onDeleteFolder: (collectionId: string, folderId: string) => void;
+  onRenameRequest: (collectionId: string, req: HttpRequestItem) => void;
   onDuplicateRequest: (collectionId: string, req: HttpRequestItem) => void;
   onDeleteRequest: (collectionId: string, requestId: string) => void;
   onSelectRequest: (req: HttpRequestItem, collectionId: string) => void;
@@ -462,14 +518,32 @@ function FolderNode({
           <Folder className="h-3.5 w-3.5 shrink-0 text-amber-400/80" />
           <span className="truncate">{folder.name}</span>
         </button>
-        <button
-          type="button"
-          onClick={() => onCreateRequest(collectionId, folder.id)}
-          className="hidden rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 group-hover:block"
-          title="Add Request to Folder"
-        >
-          <Plus className="h-3 w-3" />
-        </button>
+        <div className="hidden items-center gap-0.5 group-hover:flex">
+          <button
+            type="button"
+            onClick={() => onCreateRequest(collectionId, folder.id)}
+            className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+            title="Add Request to Folder"
+          >
+            <Plus className="h-3 w-3" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onRenameFolder(collectionId, folder.id)}
+            className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+            title="Rename Folder"
+          >
+            <Edit3 className="h-3 w-3" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onDeleteFolder(collectionId, folder.id)}
+            className="rounded p-1 text-zinc-500 hover:text-rose-400"
+            title="Delete Folder"
+          >
+            <Trash2 className="h-3 w-3" />
+          </button>
+        </div>
       </div>
       {open && (
         <div className="ml-3 border-l border-zinc-800/80 pl-1.5">
@@ -483,6 +557,9 @@ function FolderNode({
               isOpen={isOpen}
               toggle={toggle}
               onCreateRequest={onCreateRequest}
+              onRenameFolder={onRenameFolder}
+              onDeleteFolder={onDeleteFolder}
+              onRenameRequest={onRenameRequest}
               onDuplicateRequest={onDuplicateRequest}
               onDeleteRequest={onDeleteRequest}
               onSelectRequest={onSelectRequest}
@@ -502,6 +579,7 @@ function FolderNode({
                 collectionId={collectionId}
                 active={req.id === activeRequestId}
                 onSelect={() => onSelectRequest(req, collectionId)}
+                onRename={() => onRenameRequest(collectionId, req)}
                 onDuplicate={() => onDuplicateRequest(collectionId, req)}
                 onDelete={() => onDeleteRequest(collectionId, req.id)}
               />
@@ -516,6 +594,7 @@ function RequestRow({
   req,
   active,
   onSelect,
+  onRename,
   onDuplicate,
   onDelete,
 }: {
@@ -523,6 +602,7 @@ function RequestRow({
   collectionId: string;
   active: boolean;
   onSelect: () => void;
+  onRename: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
 }) {
@@ -547,6 +627,14 @@ function RequestRow({
         <span className="truncate">{req.name}</span>
       </button>
       <div className="hidden items-center gap-0.5 group-hover:flex">
+        <button
+          type="button"
+          onClick={onRename}
+          className="rounded p-0.5 text-zinc-500 hover:text-zinc-200"
+          title="Rename Request"
+        >
+          <Edit3 className="h-3 w-3" />
+        </button>
         <button
           type="button"
           onClick={onDuplicate}

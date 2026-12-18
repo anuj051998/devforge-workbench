@@ -1,7 +1,8 @@
-import { Globe, Plus, Save, Trash2, Upload } from 'lucide-react';
+import { Copy, Globe, Plus, Save, Trash2, Upload } from 'lucide-react';
 import { useState } from 'react';
 import type { Environment, GlobalConfig, ProjectData } from '../../shared/types';
 import { api } from '../api';
+import { CodeEditor } from '../components/CodeEditor';
 import { ConfirmDialog } from '../components/Dialogs';
 import { KeyValueEditor } from '../components/KeyValueEditor';
 import { useToast } from '../components/ToastProvider';
@@ -24,6 +25,8 @@ export function EnvironmentsPage({
   );
   const [globalVars, setGlobalVars] = useState(config.globalVariables);
   const [envs, setEnvs] = useState<Environment[]>(project.environments);
+  const [envFilter, setEnvFilter] = useState('');
+  const [bulkMode, setBulkMode] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const { notify } = useToast();
@@ -114,8 +117,22 @@ export function EnvironmentsPage({
           </div>
         </div>
 
+        <input
+          type="text"
+          value={envFilter}
+          onChange={(e) => setEnvFilter(e.target.value)}
+          placeholder="Filter environments..."
+          className="mb-2 rounded border border-zinc-800 bg-zinc-900/60 px-2.5 py-1 text-[11px] text-zinc-200 placeholder:text-zinc-600"
+        />
+
         <div className="flex-1 overflow-y-auto">
-          {envs.map((env) => (
+          {envs
+            .filter(
+              (e) =>
+                !envFilter.trim() ||
+                e.name.toLowerCase().includes(envFilter.trim().toLowerCase())
+            )
+            .map((env) => (
             <div
               key={env.id}
               className={`group mb-1 flex items-center justify-between rounded px-2.5 py-2 ${
@@ -131,13 +148,33 @@ export function EnvironmentsPage({
               >
                 {env.name}
               </button>
-              <button
-                type="button"
-                onClick={() => setConfirmDeleteId(env.id)}
-                className="hidden text-zinc-500 hover:text-rose-400 group-hover:block"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
+              <div className="hidden items-center gap-1 group-hover:flex">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const dup: Environment = {
+                      id: crypto.randomUUID(),
+                      name: `${env.name} (Copy)`,
+                      variables: structuredClone(env.variables),
+                    };
+                    setEnvs([...envs, dup]);
+                    setSelectedId(dup.id);
+                    await onSaveEnvironment(dup);
+                    notify(`Duplicated "${env.name}"`, 'success');
+                  }}
+                  className="text-zinc-500 hover:text-zinc-200"
+                  title="Duplicate Environment"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteId(env.id)}
+                  className="text-zinc-500 hover:text-rose-400"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
           ))}
         </div>
@@ -170,19 +207,62 @@ export function EnvironmentsPage({
             </div>
           ) : null}
 
-          <button
-            type="button"
-            disabled={saving}
-            onClick={handleSave}
-            className="inline-flex items-center gap-1.5 rounded bg-indigo-600 px-4 py-1.5 font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
-          >
-            <Save className="h-3.5 w-3.5" />
-            {saving ? 'Saving...' : 'Save Variables'}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setBulkMode((v) => !v)}
+              className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-zinc-300 hover:bg-zinc-800"
+            >
+              {bulkMode ? 'Table View' : 'Bulk JSON'}
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleSave}
+              className="inline-flex items-center gap-1.5 rounded bg-indigo-600 px-4 py-1.5 font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+            >
+              <Save className="h-3.5 w-3.5" />
+              {saving ? 'Saving...' : 'Save Variables'}
+            </button>
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto">
-          {selectedId === 'global' ? (
+          {bulkMode ? (
+            <CodeEditor
+              rows={14}
+              value={JSON.stringify(
+                Object.fromEntries(
+                  (selectedId === 'global' ? globalVars : selectedEnv?.variables ?? []).map(
+                    (v) => [v.key, v.value]
+                  )
+                ),
+                null,
+                2
+              )}
+              onChange={(raw) => {
+                try {
+                  const obj = JSON.parse(raw) as Record<string, unknown>;
+                  const next = Object.entries(obj).map(([k, v]) => ({
+                    id: crypto.randomUUID(),
+                    key: k,
+                    value: String(v ?? ''),
+                    enabled: true,
+                  }));
+                  if (selectedId === 'global') setGlobalVars(next);
+                  else if (selectedEnv) {
+                    setEnvs(
+                      envs.map((item) =>
+                        item.id === selectedEnv.id ? { ...item, variables: next } : item
+                      )
+                    );
+                  }
+                } catch {
+                  // wait for valid JSON
+                }
+              }}
+            />
+          ) : selectedId === 'global' ? (
             <KeyValueEditor
               items={globalVars}
               onChange={setGlobalVars}

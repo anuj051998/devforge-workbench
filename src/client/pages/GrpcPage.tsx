@@ -203,7 +203,18 @@ export function GrpcPage() {
           />
 
           <div>
-            <div className="mb-1 font-semibold text-zinc-400">Request Message JSON</div>
+            <div className="mb-1 flex items-center justify-between">
+              <span className="font-semibold text-zinc-400">Request Message JSON</span>
+              <button
+                type="button"
+                onClick={() =>
+                  setPayloadJson('{\n  "id": "{{$guid}}",\n  "name": "{{$randomFullName}}"\n}')
+                }
+                className="rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] text-indigo-300 hover:bg-zinc-800"
+              >
+                Sample JSON
+              </button>
+            </div>
             <CodeEditor
               rows={6}
               ariaLabel="gRPC request JSON"
