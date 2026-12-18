@@ -23,6 +23,7 @@ import type {
   MonitorConfig,
   MonitorRunRecord,
   ProjectData,
+  RunnerStreamEvent,
   ProjectMeta,
   SseEventItem,
   StoredCookie,
@@ -244,6 +245,49 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  streamRunner: async (
+    payload: CollectionRunPayload & { concurrency?: number },
+    onEvent: (ev: RunnerStreamEvent) => void,
+    signal?: AbortSignal
+  ) => {
+    const res = await fetch('/api/runner/stream', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal,
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(text || `Runner stream failed: ${res.status}`);
+    }
+    const reader = res.body?.getReader();
+    if (!reader) return;
+    const decoder = new TextDecoder();
+    let buffer = '';
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() ?? '';
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        try {
+          onEvent(JSON.parse(trimmed) as RunnerStreamEvent);
+        } catch {
+          // ignore malformed line
+        }
+      }
+    }
+    if (buffer.trim()) {
+      try {
+        onEvent(JSON.parse(buffer.trim()) as RunnerStreamEvent);
+      } catch {
+        // ignore
+      }
+    }
+  },
   watchProject: (folderPath: string) =>
     jsonFetch<{ stamp: number }>(
       `/api/projects/watch?folderPath=${encodeURIComponent(folderPath)}`

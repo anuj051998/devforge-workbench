@@ -54,13 +54,21 @@ export async function runCollection(options: {
   iterations?: number;
   delayMs?: number;
   dataRows?: Array<Record<string, string>>;
+  signal?: AbortSignal;
+  onItem?: (
+    item: CollectionRunItemResult,
+    completed: number,
+    total: number,
+    elapsedMs: number
+  ) => void;
 }): Promise<CollectionRunResult> {
   const targets = collectRequests(options.collection, options.folderId);
   const dataRows = options.dataRows && options.dataRows.length > 0 ? options.dataRows : null;
   const iterations = dataRows
     ? dataRows.length
-    : Math.max(1, Math.min(100, Math.floor(options.iterations || 1)));
+    : Math.max(1, Math.min(500, Math.floor(options.iterations || 1)));
   const delayMs = Math.max(0, Math.min(10000, Math.floor(options.delayMs || 0)));
+  const totalJobs = iterations * targets.length;
 
   const items: CollectionRunItemResult[] = [];
   const startAll = performance.now();
@@ -70,11 +78,13 @@ export async function runCollection(options: {
   let failedTests = 0;
 
   for (let iter = 1; iter <= iterations; iter++) {
+    if (options.signal?.aborted) break;
     const iterVars = dataRows
       ? { ...workingVars, ...dataRows[iter - 1] }
       : workingVars;
 
     for (const { req, auth } of targets) {
+      if (options.signal?.aborted) break;
       const pre = runScript({
         code: req.preRequestScript,
         phase: 'pre',
@@ -102,7 +112,7 @@ export async function runCollection(options: {
         else failedTests++;
       }
 
-      items.push({
+      const item: CollectionRunItemResult = {
         iteration: iter,
         requestId: req.id,
         name: req.name,
@@ -110,11 +120,19 @@ export async function runCollection(options: {
         url: res.resolvedUrl || req.url,
         status: res.status,
         durationMs: res.durationMs,
+        sizeBytes: res.sizeBytes,
         tests: post.tests,
         error: res.error,
-      });
+      };
+      items.push(item);
+      options.onItem?.(
+        item,
+        items.length,
+        totalJobs,
+        Math.round(performance.now() - startAll)
+      );
 
-      if (delayMs > 0) {
+      if (delayMs > 0 && !options.signal?.aborted) {
         await new Promise((r) => setTimeout(r, delayMs));
       }
     }

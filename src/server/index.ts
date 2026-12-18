@@ -20,6 +20,7 @@ import type {
   McpServerProfile,
   MonitorConfig,
   ProjectMeta,
+  RunnerStreamEvent,
   StoredCookie,
   WorkspaceExportBundle,
 } from '../shared/types.js';
@@ -771,6 +772,85 @@ app.post<{ Body: CollectionRunPayload }>('/api/runner/run', async (req, reply) =
     dataRows: req.body.dataRows,
   });
   return { result };
+});
+
+app.post<{
+  Body: CollectionRunPayload & { concurrency?: number };
+}>('/api/runner/stream', async (req, reply) => {
+  const config = await getGlobalConfig();
+  const project = await ensureProjectFolder(req.body.folderPath);
+  const collection = project.collections.find((c) => c.id === req.body.collectionId);
+  if (!collection) {
+    return reply.code(404).send({ error: 'Collection not found' });
+  }
+  const activeEnv = project.environments.find(
+    (e) => e.id === project.activeEnvironmentId
+  );
+  const vars = buildVariableMap(
+    config.globalVariables,
+    activeEnv?.variables ?? [],
+    collection.variables ?? []
+  );
+
+  reply.raw.writeHead(200, {
+    'Content-Type': 'application/x-ndjson; charset=utf-8',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+  });
+
+  const controller = new AbortController();
+  req.raw.on('close', () => controller.abort());
+
+  const writeEvent = (ev: RunnerStreamEvent) => {
+    if (!reply.raw.writableEnded) {
+      reply.raw.write(`${JSON.stringify(ev)}\n`);
+    }
+  };
+
+  writeEvent({ type: 'start', total: 0, collectionName: collection.name });
+
+  const concurrency = Math.max(1, Math.floor(req.body.concurrency ?? 1));
+  const hasDataRows = Array.isArray(req.body.dataRows) && req.body.dataRows.length > 0;
+
+  try {
+    if (concurrency > 1 && !hasDataRows) {
+      const stats = await runCollectionBenchmark({
+        collection,
+        folderId: req.body.folderId,
+        vars,
+        settings: project.settings,
+        iterations: req.body.iterations ?? 1,
+        concurrency,
+        signal: controller.signal,
+        onItem: (item, completed, total, elapsedMs) => {
+          writeEvent({ type: 'item', item, completed, total, elapsedMs });
+        },
+      });
+      writeEvent({ type: 'done', stats });
+    } else {
+      const result = await runCollection({
+        collection,
+        folderId: req.body.folderId,
+        vars,
+        settings: project.settings,
+        iterations: req.body.iterations,
+        delayMs: req.body.delayMs,
+        dataRows: req.body.dataRows,
+        signal: controller.signal,
+        onItem: (item, completed, total, elapsedMs) => {
+          writeEvent({ type: 'item', item, completed, total, elapsedMs });
+        },
+      });
+      writeEvent({ type: 'done', result });
+    }
+  } catch (err) {
+    // Stream ends cleanly
+  } finally {
+    if (!reply.raw.writableEnded) {
+      reply.raw.end();
+    }
+  }
+  return reply;
 });
 
 app.get<{ Querystring: { folderPath: string } }>('/api/projects/watch', async (req) => {

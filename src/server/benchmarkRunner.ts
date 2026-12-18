@@ -3,6 +3,7 @@ import type {
   Collection,
   CollectionBenchmarkResult,
   CollectionFolder,
+  CollectionRunItemResult,
   EndpointBenchmarkStat,
   HttpRequestItem,
   ProjectSettings,
@@ -11,7 +12,8 @@ import { executeHttpRequest } from './httpRunner.js';
 import { runScript } from './scriptRunner.js';
 
 function collectEndpoints(
-  col: Collection
+  col: Collection,
+  folderId?: string
 ): Array<{ req: HttpRequestItem; auth?: AuthConfig }> {
   const out: Array<{ req: HttpRequestItem; auth?: AuthConfig }> = [];
   const walk = (f: CollectionFolder, parentAuth?: AuthConfig) => {
@@ -19,6 +21,21 @@ function collectEndpoints(
     for (const r of f.requests) out.push({ req: r, auth });
     for (const sub of f.folders) walk(sub, auth);
   };
+  if (folderId) {
+    const findFolder = (folders: CollectionFolder[], parentAuth?: AuthConfig): boolean => {
+      for (const f of folders) {
+        const auth = f.auth ?? parentAuth;
+        if (f.id === folderId) {
+          walk(f, parentAuth);
+          return true;
+        }
+        if (findFolder(f.folders, auth)) return true;
+      }
+      return false;
+    };
+    findFolder(col.folders, col.auth);
+    return out;
+  }
   for (const r of col.requests) out.push({ req: r, auth: col.auth });
   for (const f of col.folders) walk(f, col.auth);
   return out;
@@ -26,19 +43,27 @@ function collectEndpoints(
 
 export async function runCollectionBenchmark(options: {
   collection: Collection;
+  folderId?: string;
   vars: Record<string, string>;
   settings: ProjectSettings;
   iterations: number;
   concurrency: number;
+  signal?: AbortSignal;
+  onItem?: (
+    item: CollectionRunItemResult,
+    completed: number,
+    total: number,
+    elapsedMs: number
+  ) => void;
 }): Promise<CollectionBenchmarkResult> {
-  const targets = collectEndpoints(options.collection);
-  const iterations = Math.max(1, Math.min(50, Math.floor(options.iterations || 1)));
-  const concurrency = Math.max(1, Math.min(20, Math.floor(options.concurrency || 1)));
+  const targets = collectEndpoints(options.collection, options.folderId);
+  const iterations = Math.max(1, Math.min(500, Math.floor(options.iterations || 1)));
+  const concurrency = Math.max(1, Math.min(100, Math.floor(options.concurrency || 1)));
 
   // Build flat job queue: iterations x endpoints
-  const jobs: Array<{ req: HttpRequestItem; auth?: AuthConfig }> = [];
-  for (let i = 0; i < iterations; i++) {
-    for (const t of targets) jobs.push(t);
+  const jobs: Array<{ iteration: number; req: HttpRequestItem; auth?: AuthConfig }> = [];
+  for (let i = 1; i <= iterations; i++) {
+    for (const t of targets) jobs.push({ iteration: i, ...t });
   }
 
   const perEndpoint = new Map<
@@ -80,9 +105,10 @@ export async function runCollectionBenchmark(options: {
 
   const worker = async () => {
     while (true) {
+      if (options.signal?.aborted) break;
       const idx = cursor++;
       if (idx >= jobs.length) break;
-      const { req, auth } = jobs[idx];
+      const { iteration, req, auth } = jobs[idx];
       const localVars = { ...options.vars };
 
       const pre = runScript({
@@ -130,6 +156,24 @@ export async function runCollectionBenchmark(options: {
           ep.testsFailed++;
         }
       }
+
+      options.onItem?.(
+        {
+          iteration,
+          requestId: req.id,
+          name: req.name,
+          method: req.method,
+          url: res.resolvedUrl || req.url,
+          status: res.status,
+          durationMs: res.durationMs,
+          sizeBytes: res.sizeBytes,
+          tests: post.tests,
+          error: res.error,
+        },
+        allLatencies.length,
+        jobs.length,
+        Math.round(performance.now() - startAll)
+      );
     }
   };
 

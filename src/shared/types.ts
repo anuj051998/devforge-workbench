@@ -428,6 +428,7 @@ export interface CollectionRunItemResult {
   url: string;
   status: number;
   durationMs: number;
+  sizeBytes?: number;
   tests: TestAssertionResult[];
   error?: string;
 }
@@ -441,6 +442,17 @@ export interface CollectionRunResult {
   durationMs: number;
   items: CollectionRunItemResult[];
 }
+
+export type RunnerStreamEvent =
+  | { type: 'start'; total: number; collectionName: string }
+  | {
+      type: 'item';
+      item: CollectionRunItemResult;
+      completed: number;
+      total: number;
+      elapsedMs: number;
+    }
+  | { type: 'done'; stats?: CollectionBenchmarkResult; result?: CollectionRunResult };
 
 export interface FlowExtraction {
   id: string;
