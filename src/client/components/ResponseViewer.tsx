@@ -4,6 +4,10 @@ import type { ExecuteResponsePayload } from '../../shared/types';
 import { JsonHighlight } from './JsonHighlight';
 import { useToast } from './ToastProvider';
 
+const MAX_HIGHLIGHT_CHARS = 80_000;
+const MAX_PRETTY_PARSE_CHARS = 300_000;
+const MAX_FILTER_LINES = 500;
+
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -33,15 +37,22 @@ export function ResponseViewer({
   const maxChars = Math.max(10_000, previewCapKb * 1024);
   const isTruncated = (response?.body?.length ?? 0) > maxChars;
 
-  const { formattedBody, isJson } = useMemo(() => {
-    if (!response?.body) return { formattedBody: '', isJson: false };
+  const { formattedBody, isJson, highlightSafe } = useMemo(() => {
+    if (!response?.body) return { formattedBody: '', isJson: false, highlightSafe: false };
     const slice = isTruncated ? response.body.slice(0, maxChars) : response.body;
-    if (isTruncated) return { formattedBody: slice, isJson: false };
+    if (isTruncated || slice.length > MAX_PRETTY_PARSE_CHARS) {
+      return { formattedBody: slice, isJson: false, highlightSafe: false };
+    }
     try {
       const parsed = JSON.parse(slice);
-      return { formattedBody: JSON.stringify(parsed, null, 2), isJson: true };
+      const pretty = JSON.stringify(parsed, null, 2);
+      return {
+        formattedBody: pretty,
+        isJson: true,
+        highlightSafe: pretty.length <= MAX_HIGHLIGHT_CHARS,
+      };
     } catch {
-      return { formattedBody: slice, isJson: false };
+      return { formattedBody: slice, isJson: false, highlightSafe: false };
     }
   }, [response?.body, isTruncated, maxChars]);
 
@@ -188,9 +199,10 @@ export function ResponseViewer({
                 {formattedBody
                   .split('\n')
                   .filter((line) => line.toLowerCase().includes(search.toLowerCase()))
+                  .slice(0, MAX_FILTER_LINES)
                   .join('\n') || '(No matching lines)'}
               </pre>
-            ) : isJson ? (
+            ) : isJson && highlightSafe ? (
               <JsonHighlight code={formattedBody} fontSize={fontSize} wordWrap={wordWrap} />
             ) : (
               <pre
@@ -210,7 +222,7 @@ export function ResponseViewer({
           <iframe
             title="HTML Preview"
             sandbox=""
-            srcDoc={response.body}
+            srcDoc={formattedBody}
             className="h-full w-full rounded border border-zinc-800 bg-white"
           />
         )}

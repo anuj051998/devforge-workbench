@@ -16,6 +16,52 @@ const METHODS: HttpMethod[] = [
   'OPTIONS',
 ];
 
+const PRE_SCRIPT_SNIPPETS: Array<{ label: string; desc: string; code: string }> = [
+  {
+    label: 'Set Env Variable',
+    desc: 'Sets an environment variable before the request is sent.',
+    code: 'pm.environment.set("apiKey", "my-secret-value");',
+  },
+  {
+    label: 'Timestamp & Request ID',
+    desc: 'Generates a fresh timestamp and random requestId for this call.',
+    code: 'pm.environment.set("timestamp", Date.now());\npm.environment.set("requestId", "req_" + Math.floor(Math.random() * 100000));',
+  },
+  {
+    label: 'Read Env & Log',
+    desc: 'Reads an environment variable and prints it to the Response Console.',
+    code: 'const host = pm.environment.get("baseUrl");\nconsole.log("Sending to:", host);',
+  },
+];
+
+const POST_SCRIPT_SNIPPETS: Array<{ label: string; desc: string; code: string }> = [
+  {
+    label: 'Status Code is 200',
+    desc: 'Asserts that the HTTP status code equals 200 OK.',
+    code: 'pm.test("Status code is 200", () => {\n  pm.expect(pm.response.code).to.equal(200);\n});',
+  },
+  {
+    label: 'Response Time < 500ms',
+    desc: 'Asserts that the request completed in under 500 milliseconds.',
+    code: 'pm.test("Response time < 500ms", () => {\n  pm.expect(pm.response.responseTime).to.be.below(500);\n});',
+  },
+  {
+    label: 'JSON is Object',
+    desc: 'Parses the response body as JSON and checks that it is an object.',
+    code: 'pm.test("Response is JSON object", () => {\n  const data = pm.response.json();\n  pm.expect(data).to.be.an("object");\n});',
+  },
+  {
+    label: 'JSON Field Exists',
+    desc: 'Checks that a specific property exists on the JSON response.',
+    code: 'pm.test("Has id field", () => {\n  const data = pm.response.json();\n  pm.expect(data).to.have.property("id");\n});',
+  },
+  {
+    label: 'Extract Token to Env',
+    desc: 'Saves a token from the JSON response into the active Environment.',
+    code: 'const data = pm.response.json();\nif (data.token) {\n  pm.environment.set("token", data.token);\n  console.log("Saved token to environment");\n}',
+  },
+];
+
 interface RequestEditorProps {
   request: HttpRequestItem;
   isDirty: boolean;
@@ -54,6 +100,7 @@ export function RequestEditor({
   const [mockVars, setMockVars] = useState<Array<{ name: string; description: string }>>([]);
   const [fetchingOAuth, setFetchingOAuth] = useState(false);
   const [urlFocused, setUrlFocused] = useState(false);
+  const [hoveredSnippetDesc, setHoveredSnippetDesc] = useState<string>('');
   const { notify } = useToast();
 
   useEffect(() => {
@@ -877,79 +924,6 @@ export function RequestEditor({
                 />
               </div>
             )}
-            {request.auth.type === 'oauth2' && (
-              <div className="flex flex-col gap-2">
-                <div className="flex items-center gap-3">
-                  <label className="w-28 text-zinc-400">Token URL</label>
-                  <input
-                    type="text"
-                    value={request.auth.oauth2TokenUrl ?? ''}
-                    placeholder="https://auth.example.com/oauth/token"
-                    onChange={(e) =>
-                      onChange({
-                        ...request,
-                        auth: { ...request.auth, oauth2TokenUrl: e.target.value },
-                      })
-                    }
-                    className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
-                  />
-                </div>
-                <div className="grid grid-cols-3 gap-2 pl-31">
-                  <input
-                    type="text"
-                    value={request.auth.oauth2ClientId ?? ''}
-                    placeholder="Client ID"
-                    onChange={(e) =>
-                      onChange({
-                        ...request,
-                        auth: { ...request.auth, oauth2ClientId: e.target.value },
-                      })
-                    }
-                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
-                  />
-                  <input
-                    type="password"
-                    value={request.auth.oauth2ClientSecret ?? ''}
-                    placeholder="Client Secret"
-                    onChange={(e) =>
-                      onChange({
-                        ...request,
-                        auth: { ...request.auth, oauth2ClientSecret: e.target.value },
-                      })
-                    }
-                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
-                  />
-                  <input
-                    type="text"
-                    value={request.auth.oauth2Scope ?? ''}
-                    placeholder="Scope (optional)"
-                    onChange={(e) =>
-                      onChange({
-                        ...request,
-                        auth: { ...request.auth, oauth2Scope: e.target.value },
-                      })
-                    }
-                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
-                  />
-                </div>
-                <div className="flex items-center gap-2 pl-31">
-                  <button
-                    type="button"
-                    disabled={fetchingOAuth || !request.auth.oauth2TokenUrl?.trim()}
-                    onClick={handleFetchOAuth2}
-                    className="inline-flex items-center gap-1 rounded bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
-                  >
-                    <KeyRound className="h-3 w-3" />
-                    {fetchingOAuth ? 'Fetching...' : 'Fetch Access Token'}
-                  </button>
-                  {request.auth.bearerToken && (
-                    <span className="truncate font-mono text-[11px] text-emerald-400">
-                      Token ready ({request.auth.bearerToken.slice(0, 18)}...)
-                    </span>
-                  )}
-                </div>
-              </div>
-            )}
           </div>
         )}
 
@@ -960,6 +934,7 @@ export function RequestEditor({
                 <button
                   type="button"
                   onClick={() => setScriptTab('pre')}
+                  title="JavaScript that runs before the HTTP request is sent"
                   className={`rounded px-2.5 py-1 font-medium ${
                     scriptTab === 'pre'
                       ? 'bg-zinc-800 text-zinc-100'
@@ -971,6 +946,7 @@ export function RequestEditor({
                 <button
                   type="button"
                   onClick={() => setScriptTab('post')}
+                  title="JavaScript assertions (pm.test) that run after the response arrives"
                   className={`rounded px-2.5 py-1 font-medium ${
                     scriptTab === 'post'
                       ? 'bg-zinc-800 text-zinc-100'
@@ -980,154 +956,80 @@ export function RequestEditor({
                   Post-Response (Tests){request.postResponseScript?.trim() ? ' •' : ''}
                 </button>
               </div>
+              {hoveredSnippetDesc && (
+                <span className="truncate text-[11px] text-indigo-300">
+                  {hoveredSnippetDesc}
+                </span>
+              )}
+            </div>
 
-              <div className="flex items-center gap-1.5 text-[11px]">
-                {scriptTab === 'pre' ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onChange({
-                        ...request,
-                        preRequestScript:
-                          (request.preRequestScript ? request.preRequestScript + '\n' : '') +
-                          'pm.environment.set("timestamp", Date.now());\nconsole.log("Pre-request ran");',
-                      })
-                    }
-                    className="rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-zinc-300 hover:bg-zinc-800"
-                  >
-                    + Set Env Var
-                  </button>
-                ) : (
-                  <>
+            <div className="grid grid-cols-3 gap-3">
+              <div className="col-span-2">
+                <CodeEditor
+                  rows={6}
+                  ariaLabel={scriptTab === 'pre' ? 'Pre-request script' : 'Post-response script'}
+                  value={
+                    scriptTab === 'pre'
+                      ? (request.preRequestScript ?? '')
+                      : (request.postResponseScript ?? '')
+                  }
+                  onChange={(val) =>
+                    onChange(
+                      scriptTab === 'pre'
+                        ? { ...request, preRequestScript: val }
+                        : { ...request, postResponseScript: val }
+                    )
+                  }
+                  onSendShortcut={onSend}
+                  placeholder={
+                    scriptTab === 'pre'
+                      ? '// Runs before request is sent\n// pm.environment.set("token", "abc");'
+                      : '// Runs after response arrives\n// pm.test("Status is 200", () => pm.expect(pm.response.code).to.equal(200));'
+                  }
+                  className="text-amber-200"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1 rounded-md border border-zinc-800 bg-zinc-900/40 p-2">
+                <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                  Example Snippets (click to insert)
+                </div>
+                {(scriptTab === 'pre' ? PRE_SCRIPT_SNIPPETS : POST_SCRIPT_SNIPPETS).map(
+                  (snip) => (
                     <button
+                      key={snip.label}
                       type="button"
+                      title={snip.desc}
+                      onMouseEnter={() => setHoveredSnippetDesc(snip.desc)}
+                      onMouseLeave={() => setHoveredSnippetDesc('')}
                       onClick={() =>
-                        onChange({
-                          ...request,
-                          postResponseScript:
-                            (request.postResponseScript ? request.postResponseScript + '\n' : '') +
-                            'pm.test("Status code is 200", () => {\n  pm.expect(pm.response.code).to.equal(200);\n});',
-                        })
+                        onChange(
+                          scriptTab === 'pre'
+                            ? {
+                                ...request,
+                                preRequestScript:
+                                  (request.preRequestScript
+                                    ? request.preRequestScript + '\n\n'
+                                    : '') + snip.code,
+                              }
+                            : {
+                                ...request,
+                                postResponseScript:
+                                  (request.postResponseScript
+                                    ? request.postResponseScript + '\n\n'
+                                    : '') + snip.code,
+                              }
+                        )
                       }
-                      className="rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-zinc-300 hover:bg-zinc-800"
+                      className="rounded border border-zinc-800/80 bg-zinc-950/60 px-2 py-1.5 text-left text-[11px] text-zinc-300 hover:border-indigo-500/50 hover:bg-zinc-900"
                     >
-                      + Status 200 Test
+                      <div className="font-medium text-indigo-300">+ {snip.label}</div>
+                      <div className="truncate text-[10px] text-zinc-500">{snip.desc}</div>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onChange({
-                          ...request,
-                          postResponseScript:
-                            (request.postResponseScript ? request.postResponseScript + '\n' : '') +
-                            'pm.test("Response is JSON object", () => {\n  const data = pm.response.json();\n  pm.expect(data).to.be.an("object");\n});',
-                        })
-                      }
-                      className="rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-zinc-300 hover:bg-zinc-800"
-                    >
-                      + JSON Test
-                    </button>
-                  </>
+                  )
                 )}
               </div>
             </div>
-
-            <CodeEditor
-              rows={6}
-              ariaLabel={scriptTab === 'pre' ? 'Pre-request script' : 'Post-response script'}
-              value={
-                scriptTab === 'pre'
-                  ? (request.preRequestScript ?? '')
-                  : (request.postResponseScript ?? '')
-              }
-              onChange={(val) =>
-                onChange(
-                  scriptTab === 'pre'
-                    ? { ...request, preRequestScript: val }
-                    : { ...request, postResponseScript: val }
-                )
-              }
-              onSendShortcut={onSend}
-              placeholder={
-                scriptTab === 'pre'
-                  ? '// Runs before request is sent\n// pm.environment.set("token", "abc");'
-                  : '// Runs after response arrives\n// pm.test("Status is 200", () => pm.expect(pm.response.code).to.equal(200));'
-              }
-              className="text-amber-200"
-            />
-            {request.auth.type === 'oauth2' && (
-              <div className="flex flex-col gap-2">
-                <div className="flex items-center gap-3">
-                  <label className="w-28 text-zinc-400">Token URL</label>
-                  <input
-                    type="text"
-                    value={request.auth.oauth2TokenUrl ?? ''}
-                    placeholder="https://auth.example.com/oauth/token"
-                    onChange={(e) =>
-                      onChange({
-                        ...request,
-                        auth: { ...request.auth, oauth2TokenUrl: e.target.value },
-                      })
-                    }
-                    className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
-                  />
-                </div>
-                <div className="grid grid-cols-3 gap-2 pl-31">
-                  <input
-                    type="text"
-                    value={request.auth.oauth2ClientId ?? ''}
-                    placeholder="Client ID"
-                    onChange={(e) =>
-                      onChange({
-                        ...request,
-                        auth: { ...request.auth, oauth2ClientId: e.target.value },
-                      })
-                    }
-                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
-                  />
-                  <input
-                    type="password"
-                    value={request.auth.oauth2ClientSecret ?? ''}
-                    placeholder="Client Secret"
-                    onChange={(e) =>
-                      onChange({
-                        ...request,
-                        auth: { ...request.auth, oauth2ClientSecret: e.target.value },
-                      })
-                    }
-                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
-                  />
-                  <input
-                    type="text"
-                    value={request.auth.oauth2Scope ?? ''}
-                    placeholder="Scope (optional)"
-                    onChange={(e) =>
-                      onChange({
-                        ...request,
-                        auth: { ...request.auth, oauth2Scope: e.target.value },
-                      })
-                    }
-                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
-                  />
-                </div>
-                <div className="flex items-center gap-2 pl-31">
-                  <button
-                    type="button"
-                    disabled={fetchingOAuth || !request.auth.oauth2TokenUrl?.trim()}
-                    onClick={handleFetchOAuth2}
-                    className="inline-flex items-center gap-1 rounded bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
-                  >
-                    <KeyRound className="h-3 w-3" />
-                    {fetchingOAuth ? 'Fetching...' : 'Fetch Access Token'}
-                  </button>
-                  {request.auth.bearerToken && (
-                    <span className="truncate font-mono text-[11px] text-emerald-400">
-                      Token ready ({request.auth.bearerToken.slice(0, 18)}...)
-                    </span>
-                  )}
-                </div>
-              </div>
-            )}
           </div>
         )}
       </div>

@@ -154,7 +154,12 @@ export async function executeHttpRequest(
       const arrayBuf = await response.arrayBuffer();
       const durationMs = Math.round(performance.now() - start);
       const buffer = Buffer.from(arrayBuf);
-      const responseText = buffer.toString('utf8');
+      const MAX_BODY_BYTES = 5 * 1024 * 1024;
+      const responseText =
+        buffer.byteLength > MAX_BODY_BYTES
+          ? buffer.subarray(0, MAX_BODY_BYTES).toString('utf8') +
+            `\n\n/* ... truncated (${buffer.byteLength} bytes total) ... */`
+          : buffer.toString('utf8');
 
       const respHeaders: Record<string, string> = {};
       const cookies: Array<{ name: string; value: string; raw: string }> = [];
