@@ -42,6 +42,7 @@ export function EnvironmentsPage({
   const [bulkMode, setBulkMode] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [pendingCtrlSave, setPendingCtrlSave] = useState(false);
   const { notify } = useToast();
 
   const selectedEnv = envs.find((e) => e.id === selectedId);
@@ -104,15 +105,24 @@ export function EnvironmentsPage({
   }, [selectedEnv, selectedCol, selectedColForEnv, onSaveEnvironment, onSaveCollection, notify]);
 
   useEffect(() => {
+    if (!pendingCtrlSave) return;
+    setPendingCtrlSave(false);
+    void handleSave();
+  }, [pendingCtrlSave, handleSave]);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        void handleSave();
+        if (document.activeElement instanceof HTMLElement) {
+          document.activeElement.blur();
+        }
+        setPendingCtrlSave(true);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleSave]);
+  }, []);
 
   const activeVars =
     selectedEnv?.variables ?? selectedCol?.variables ?? selectedColEnv?.variables ?? [];
