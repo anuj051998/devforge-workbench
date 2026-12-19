@@ -83,8 +83,6 @@ const TEMPLATES: Array<{
   },
 ];
 
-let mermaidInitialized = false;
-
 export function DiagramStudio({
   project,
   initialFlowId,
@@ -105,18 +103,17 @@ export function DiagramStudio({
   const [renderError, setRenderError] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [fullscreen, setFullscreen] = useState(false);
+  const [isLight, setIsLight] = useState(() =>
+    typeof document !== 'undefined' && document.documentElement.classList.contains('light')
+  );
   const svgContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!mermaidInitialized) {
-      mermaid.initialize({
-        startOnLoad: false,
-        theme: 'dark',
-        securityLevel: 'strict',
-        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-      });
-      mermaidInitialized = true;
-    }
+    const obs = new MutationObserver(() => {
+      setIsLight(document.documentElement.classList.contains('light'));
+    });
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    return () => obs.disconnect();
   }, []);
 
   useEffect(() => {
@@ -140,6 +137,12 @@ export function DiagramStudio({
     let cancelled = false;
     const timer = setTimeout(async () => {
       try {
+        mermaid.initialize({
+          startOnLoad: false,
+          theme: isLight ? 'default' : 'dark',
+          securityLevel: 'strict',
+          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+        });
         const id = `mmd-${Date.now()}`;
         const { svg: rendered } = await mermaid.render(id, code);
         if (!cancelled) {
@@ -158,7 +161,7 @@ export function DiagramStudio({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [code]);
+  }, [code, isLight]);
 
   const handleSave = async () => {
     try {
@@ -244,7 +247,7 @@ export function DiagramStudio({
       canvas.height = (img.height || 600) * scale;
       const ctx = canvas.getContext('2d');
       if (ctx) {
-        ctx.fillStyle = '#09090b';
+        ctx.fillStyle = isLight ? '#ffffff' : '#09090b';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.scale(scale, scale);
         ctx.drawImage(img, 0, 0);

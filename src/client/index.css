@@ -17,6 +17,10 @@ html.light {
   color-scheme: light;
 }
 
+html.light * {
+  scrollbar-color: #cbd5e1 transparent;
+}
+
 html.light body {
   background-color: #f8fafc;
   color: #0f172a;
@@ -25,20 +29,57 @@ html.light body {
 html.light .bg-zinc-950,
 html.light .bg-zinc-950\/95,
 html.light .bg-zinc-950\/90,
+html.light .bg-zinc-950\/80,
 html.light .bg-zinc-950\/70,
 html.light .bg-zinc-950\/60,
-html.light .bg-zinc-950\/50 {
+html.light .bg-zinc-950\/50,
+html.light .bg-zinc-950\/40 {
   background-color: #ffffff !important;
 }
 
 html.light .bg-zinc-900,
+html.light .bg-zinc-900\/95,
+html.light .bg-zinc-900\/90,
 html.light .bg-zinc-900\/80,
 html.light .bg-zinc-900\/70,
 html.light .bg-zinc-900\/60,
 html.light .bg-zinc-900\/50,
 html.light .bg-zinc-900\/40,
-html.light .bg-zinc-900\/30 {
+html.light .bg-zinc-900\/30,
+html.light .bg-zinc-900\/20 {
   background-color: #f1f5f9 !important;
+}
+
+html.light .bg-zinc-800,
+html.light .bg-zinc-800\/80,
+html.light .bg-zinc-800\/60,
+html.light .bg-zinc-800\/50,
+html.light .bg-zinc-800\/40 {
+  background-color: #e2e8f0 !important;
+}
+
+/* Hover backgrounds in light mode */
+html.light .hover\:bg-zinc-950:hover,
+html.light .hover\:bg-zinc-900:hover,
+html.light .hover\:bg-zinc-900\/60:hover,
+html.light .hover\:bg-zinc-900\/50:hover,
+html.light .hover\:bg-zinc-900\/40:hover {
+  background-color: #e2e8f0 !important;
+}
+
+html.light .hover\:bg-zinc-800:hover,
+html.light .hover\:bg-zinc-800\/40:hover,
+html.light .hover\:bg-zinc-800\/30:hover,
+html.light .hover\:bg-zinc-700:hover {
+  background-color: #cbd5e1 !important;
+}
+
+/* Hover text colors in light mode (exclude solid colored buttons) */
+html.light .hover\:text-white:not(.bg-indigo-600):not(.bg-emerald-600):not(.bg-rose-600):not(.bg-amber-600):not(.bg-violet-600):hover,
+html.light .hover\:text-zinc-100:hover,
+html.light .hover\:text-zinc-200:hover,
+html.light .hover\:text-zinc-300:hover {
+  color: #0f172a !important;
 }
 
 html.light .bg-sky-950\/20 {
@@ -57,18 +98,28 @@ html.light .bg-emerald-950\/20 {
   background-color: #ecfdf5 !important;
 }
 
-html.light .ring-zinc-800 {
-  --tw-ring-color: #cbd5e1 !important;
+html.light .bg-indigo-950\/20,
+html.light .bg-indigo-950\/30 {
+  background-color: #eef2ff !important;
 }
 
-html.light .bg-zinc-800 {
-  background-color: #e2e8f0 !important;
+html.light .bg-rose-950\/20,
+html.light .bg-rose-950\/30 {
+  background-color: #fff1f2 !important;
+}
+
+html.light .ring-zinc-800,
+html.light .ring-zinc-700 {
+  --tw-ring-color: #cbd5e1 !important;
 }
 
 html.light .border-zinc-800,
 html.light .border-zinc-800\/80,
 html.light .border-zinc-800\/70,
-html.light .border-zinc-700 {
+html.light .border-zinc-800\/60,
+html.light .border-zinc-800\/50,
+html.light .border-zinc-700,
+html.light .border-zinc-700\/80 {
   border-color: #cbd5e1 !important;
 }
 
@@ -82,7 +133,8 @@ html.light .text-zinc-400 {
   color: #334155 !important;
 }
 
-html.light .text-zinc-500 {
+html.light .text-zinc-500,
+html.light .text-zinc-600 {
   color: #64748b !important;
 }
 
@@ -94,6 +146,10 @@ html.light .text-emerald-300 {
 html.light .text-sky-400,
 html.light .text-sky-300 {
   color: #0369a1 !important;
+}
+
+html.light .text-cyan-300 {
+  color: #0e7490 !important;
 }
 
 html.light .text-amber-400,
@@ -113,7 +169,22 @@ html.light .text-violet-300 {
   color: #6d28d9 !important;
 }
 
+html.light .text-fuchsia-400,
+html.light .text-fuchsia-300 {
+  color: #a21caf !important;
+}
+
 html.light .text-rose-400,
 html.light .text-rose-300 {
   color: #be123c !important;
+}
+
+html.light select option {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+html.light input::placeholder,
+html.light textarea::placeholder {
+  color: #94a3b8;
 }
