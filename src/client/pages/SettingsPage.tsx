@@ -16,6 +16,7 @@ import { useState } from 'react';
 import type { AppSettings, FeatureToggles, GlobalConfig } from '../../shared/types';
 import { useToast } from '../components/ToastProvider';
 import { ToggleSettingRow, ToggleSwitch } from '../components/shared/ToggleSwitch';
+import { CollapsibleSidePanel } from '../components/shared/CollapsibleSidePanel';
 
 type SettingsCategory =
   | 'appearance'
@@ -140,7 +141,7 @@ export function SettingsPage({
   return (
     <div className="flex h-full flex-1 overflow-hidden bg-zinc-950 text-xs">
       {/* Settings Category Sidepanel */}
-      <aside className="flex w-64 shrink-0 flex-col border-r border-zinc-800 bg-zinc-950 p-3">
+      <CollapsibleSidePanel title="Settings" widthClass="w-64" className="p-3">
         <div className="mb-3 px-2">
           <h1 className="text-sm font-bold text-zinc-100">Settings</h1>
           <p className="mt-0.5 text-[11px] text-zinc-500">LocalPost preferences</p>
@@ -169,7 +170,7 @@ export function SettingsPage({
             );
           })}
         </div>
-      </aside>
+      </CollapsibleSidePanel>
 
       {/* Main Category Content */}
       <div className="flex flex-1 flex-col overflow-hidden">

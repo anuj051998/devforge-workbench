@@ -30,6 +30,7 @@ import type {
 import { api } from '../api';
 import { ToggleSettingRow } from '../components/shared/ToggleSwitch';
 import { InfoHint } from '../components/shared/InfoHint';
+import { CollapsibleSidePanel } from '../components/shared/CollapsibleSidePanel';
 import { CodeEditor } from '../components/CodeEditor';
 import { ConfirmDialog } from '../components/Dialogs';
 import { JsonHighlight } from '../components/JsonHighlight';
@@ -414,7 +415,7 @@ export function FlowsPage({ project }: { project: ProjectData }) {
   return (
     <div className="flex h-full flex-1 overflow-hidden bg-zinc-950 text-xs">
       {/* Left Sidebar: Saved Flows */}
-      <aside className="flex w-56 shrink-0 flex-col border-r border-zinc-800 bg-zinc-950">
+      <CollapsibleSidePanel title="Saved Flows" widthClass="w-56">
         <div className="flex items-center justify-between border-b border-zinc-800 px-3 py-2.5">
           <div className="flex items-center gap-1.5 font-semibold text-zinc-100">
             <GitBranch className="h-4 w-4 text-indigo-400" />
@@ -535,7 +536,7 @@ export function FlowsPage({ project }: { project: ProjectData }) {
             </div>
           ))}
         </div>
-      </aside>
+      </CollapsibleSidePanel>
 
       {/* Center: Visual Flowchart Canvas */}
       {activeFlow && (

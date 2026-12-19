@@ -19,6 +19,7 @@ import type {
   McpToolInfo,
 } from '../../shared/types';
 import { api } from '../api';
+import { CollapsibleSidePanel } from '../components/shared/CollapsibleSidePanel';
 import { JsonHighlight } from '../components/JsonHighlight';
 import { KeyValueEditor } from '../components/KeyValueEditor';
 import { SchemaForm } from '../components/SchemaForm';
@@ -216,7 +217,7 @@ export function McpPage({ folderPath }: { folderPath: string }) {
   return (
     <div className="flex h-full flex-1 overflow-hidden bg-zinc-950 text-xs">
       {/* Left Sidebar: Saved MCP Profiles */}
-      <aside className="flex w-72 shrink-0 flex-col border-r border-zinc-800 bg-zinc-950">
+      <CollapsibleSidePanel title="MCP Servers" widthClass="w-72">
         <div className="flex items-center justify-between border-b border-zinc-800 px-3 py-2.5">
           <div className="flex items-center gap-1.5 font-semibold text-zinc-100">
             <Cpu className="h-4 w-4 text-indigo-400" />
@@ -381,7 +382,7 @@ export function McpPage({ folderPath }: { folderPath: string }) {
             );
           })}
         </div>
-      </aside>
+      </CollapsibleSidePanel>
 
       {/* Main MCP Workspace */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">

@@ -27,6 +27,7 @@ import type {
   HttpRequestItem,
   ProjectData,
 } from '../../shared/types';
+import { CollapsibleSidePanel } from './shared/CollapsibleSidePanel';
 
 export function methodColor(method: HttpMethod): string {
   switch (method) {
@@ -227,7 +228,7 @@ export function Sidebar({
   const lowerFilter = filter.trim().toLowerCase();
 
   return (
-    <aside className="flex h-full w-72 shrink-0 flex-col border-r border-zinc-800 bg-zinc-950">
+    <CollapsibleSidePanel title="Workspace" widthClass="w-72">
       {/* Project Folder Switcher */}
       <div className="border-b border-zinc-800 p-2.5">
         <button
@@ -613,7 +614,7 @@ export function Sidebar({
           </div>
         </div>
       )}
-    </aside>
+    </CollapsibleSidePanel>
   );
 }
 

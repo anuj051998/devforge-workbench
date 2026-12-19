@@ -23,6 +23,7 @@ import { api } from '../api';
 import { CodeEditor } from '../components/CodeEditor';
 import { KeyValueEditor } from '../components/KeyValueEditor';
 import { ToggleSettingRow } from '../components/shared/ToggleSwitch';
+import { CollapsibleSidePanel } from '../components/shared/CollapsibleSidePanel';
 import { useToast } from '../components/ToastProvider';
 
 type ProjectCategory = 'folders' | 'defaults' | 'mtls' | 'runtime' | 'export';
@@ -149,7 +150,7 @@ export function ProjectsPage({
   return (
     <div className="flex h-full flex-1 overflow-hidden bg-zinc-950 text-xs">
       {/* Left Category Sidepanel */}
-      <aside className="flex w-64 shrink-0 flex-col border-r border-zinc-800 bg-zinc-950 p-3">
+      <CollapsibleSidePanel title="Projects" widthClass="w-64" className="p-3">
         <div className="mb-3 px-2">
           <h1 className="text-sm font-bold text-zinc-100">Projects</h1>
           <p className="mt-0.5 truncate text-[11px] text-zinc-500" title={project.folderPath}>
@@ -180,7 +181,7 @@ export function ProjectsPage({
             );
           })}
         </div>
-      </aside>
+      </CollapsibleSidePanel>
 
       {/* Main Content */}
       <div className="flex flex-1 flex-col overflow-hidden">

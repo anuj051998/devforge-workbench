@@ -5,6 +5,7 @@ import { api } from '../api';
 import { CodeEditor } from '../components/CodeEditor';
 import { ConfirmDialog } from '../components/Dialogs';
 import { KeyValueEditor } from '../components/KeyValueEditor';
+import { CollapsibleSidePanel } from '../components/shared/CollapsibleSidePanel';
 import { useToast } from '../components/ToastProvider';
 
 export function EnvironmentsPage({
@@ -97,7 +98,7 @@ export function EnvironmentsPage({
 
   return (
     <div className="flex h-full flex-1 overflow-hidden bg-zinc-950 text-xs">
-      <aside className="flex w-68 shrink-0 flex-col border-r border-zinc-800 p-3">
+      <CollapsibleSidePanel title="Environments" widthClass="w-68" className="p-3">
         <div className="mb-1 flex items-center gap-2 font-semibold text-zinc-100">
           <Globe className="h-4 w-4 text-indigo-400" />
           <span>Environments</span>
@@ -306,7 +307,7 @@ export function EnvironmentsPage({
               );
             })}
         </div>
-      </aside>
+      </CollapsibleSidePanel>
 
       <div className="flex flex-1 flex-col overflow-hidden p-6">
         <div className="mb-4 flex items-center justify-between border-b border-zinc-800 pb-3">
