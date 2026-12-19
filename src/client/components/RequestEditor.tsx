@@ -108,7 +108,9 @@ export function RequestEditor({
   onOpenLoadTest,
   onPasteCurl,
 }: RequestEditorProps) {
-  const [subTab, setSubTab] = useState<'params' | 'path' | 'auth' | 'headers' | 'body' | 'scripts'>(
+  const [subTab, setSubTab] = useState<
+    'params' | 'path' | 'auth' | 'headers' | 'body' | 'scripts' | 'schema'
+  >(
     'params'
   );
   const [scriptTab, setScriptTab] = useState<'pre' | 'post'>('pre');
@@ -551,6 +553,7 @@ export function RequestEditor({
             ['headers', `Headers${enabledHeadersCount ? ` (${enabledHeadersCount})` : ''}`],
             ['body', `Body${request.body.mode !== 'none' ? ` (${request.body.mode})` : ''}`],
             ['scripts', `Scripts${hasScripts ? ' •' : ''}`],
+            ['schema', `Schema${request.responseSchema?.trim() ? ' •' : ''}`],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -621,6 +624,21 @@ export function RequestEditor({
                     className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
                   />
                 </div>
+                <div className="flex items-center gap-3">
+                  <label className="w-28 text-zinc-400">Auth URL (PKCE)</label>
+                  <input
+                    type="text"
+                    value={request.auth.oauth2AuthUrl ?? ''}
+                    placeholder="https://auth.example.com/oauth/authorize (optional for PKCE)"
+                    onChange={(e) =>
+                      onChange({
+                        ...request,
+                        auth: { ...request.auth, oauth2AuthUrl: e.target.value },
+                      })
+                    }
+                    className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
+                  />
+                </div>
                 <div className="grid grid-cols-3 gap-2 pl-31">
                   <input
                     type="text"
@@ -667,7 +685,53 @@ export function RequestEditor({
                     className="inline-flex items-center gap-1 rounded bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
                   >
                     <KeyRound className="h-3 w-3" />
-                    {fetchingOAuth ? 'Fetching...' : 'Fetch Access Token'}
+                    {fetchingOAuth ? 'Fetching...' : 'Client Credentials'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={
+                      fetchingOAuth ||
+                      !request.auth.oauth2AuthUrl?.trim() ||
+                      !request.auth.oauth2TokenUrl?.trim()
+                    }
+                    onClick={async () => {
+                      if (!request.auth.oauth2AuthUrl || !request.auth.oauth2TokenUrl) return;
+                      setFetchingOAuth(true);
+                      try {
+                        const { state } = await api.startOAuth2Pkce({
+                          folderPath,
+                          authUrl: request.auth.oauth2AuthUrl,
+                          tokenUrl: request.auth.oauth2TokenUrl,
+                          clientId: request.auth.oauth2ClientId ?? '',
+                          clientSecret: request.auth.oauth2ClientSecret,
+                          scope: request.auth.oauth2Scope,
+                        });
+                        notify('Complete login in browser tab...', 'info');
+                        for (let i = 0; i < 60; i++) {
+                          await new Promise((r) => setTimeout(r, 1500));
+                          const st = await api.getOAuth2PkceStatus(state);
+                          if (st.status === 'success' && st.accessToken) {
+                            onChange({
+                              ...request,
+                              auth: { ...request.auth, bearerToken: st.accessToken },
+                            });
+                            notify('PKCE login succeeded!', 'success');
+                            return;
+                          }
+                          if (st.status === 'error') {
+                            throw new Error(st.error || 'PKCE login failed');
+                          }
+                        }
+                        throw new Error('PKCE login timed out');
+                      } catch (err) {
+                        notify(err instanceof Error ? err.message : 'PKCE failed', 'error');
+                      } finally {
+                        setFetchingOAuth(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 rounded border border-indigo-500/40 bg-indigo-500/15 px-3 py-1.5 font-semibold text-indigo-300 hover:bg-indigo-500/25 disabled:opacity-50"
+                  >
+                    Browser Login (PKCE)
                   </button>
                   {request.auth.bearerToken && (
                     <span className="truncate font-mono text-[11px] text-emerald-400">
@@ -919,6 +983,21 @@ export function RequestEditor({
                     className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
                   />
                 </div>
+                <div className="flex items-center gap-3">
+                  <label className="w-28 text-zinc-400">Auth URL (PKCE)</label>
+                  <input
+                    type="text"
+                    value={request.auth.oauth2AuthUrl ?? ''}
+                    placeholder="https://auth.example.com/oauth/authorize (optional for PKCE)"
+                    onChange={(e) =>
+                      onChange({
+                        ...request,
+                        auth: { ...request.auth, oauth2AuthUrl: e.target.value },
+                      })
+                    }
+                    className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
+                  />
+                </div>
                 <div className="grid grid-cols-3 gap-2 pl-31">
                   <input
                     type="text"
@@ -965,7 +1044,53 @@ export function RequestEditor({
                     className="inline-flex items-center gap-1 rounded bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
                   >
                     <KeyRound className="h-3 w-3" />
-                    {fetchingOAuth ? 'Fetching...' : 'Fetch Access Token'}
+                    {fetchingOAuth ? 'Fetching...' : 'Client Credentials'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={
+                      fetchingOAuth ||
+                      !request.auth.oauth2AuthUrl?.trim() ||
+                      !request.auth.oauth2TokenUrl?.trim()
+                    }
+                    onClick={async () => {
+                      if (!request.auth.oauth2AuthUrl || !request.auth.oauth2TokenUrl) return;
+                      setFetchingOAuth(true);
+                      try {
+                        const { state } = await api.startOAuth2Pkce({
+                          folderPath,
+                          authUrl: request.auth.oauth2AuthUrl,
+                          tokenUrl: request.auth.oauth2TokenUrl,
+                          clientId: request.auth.oauth2ClientId ?? '',
+                          clientSecret: request.auth.oauth2ClientSecret,
+                          scope: request.auth.oauth2Scope,
+                        });
+                        notify('Complete login in browser tab...', 'info');
+                        for (let i = 0; i < 60; i++) {
+                          await new Promise((r) => setTimeout(r, 1500));
+                          const st = await api.getOAuth2PkceStatus(state);
+                          if (st.status === 'success' && st.accessToken) {
+                            onChange({
+                              ...request,
+                              auth: { ...request.auth, bearerToken: st.accessToken },
+                            });
+                            notify('PKCE login succeeded!', 'success');
+                            return;
+                          }
+                          if (st.status === 'error') {
+                            throw new Error(st.error || 'PKCE login failed');
+                          }
+                        }
+                        throw new Error('PKCE login timed out');
+                      } catch (err) {
+                        notify(err instanceof Error ? err.message : 'PKCE failed', 'error');
+                      } finally {
+                        setFetchingOAuth(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 rounded border border-indigo-500/40 bg-indigo-500/15 px-3 py-1.5 font-semibold text-indigo-300 hover:bg-indigo-500/25 disabled:opacity-50"
+                  >
+                    Browser Login (PKCE)
                   </button>
                   {request.auth.bearerToken && (
                     <span className="truncate font-mono text-[11px] text-emerald-400">
@@ -1387,6 +1512,48 @@ export function RequestEditor({
                 )}
               </div>
             </div>
+          </div>
+        )}
+
+        {subTab === 'schema' && (
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-zinc-400">
+                JSON Schema Contract Validation (automatically checks JSON response bodies on Send)
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  onChange({
+                    ...request,
+                    responseSchema: JSON.stringify(
+                      {
+                        type: 'object',
+                        required: ['url'],
+                        properties: {
+                          url: { type: 'string' },
+                        },
+                      },
+                      null,
+                      2
+                    ),
+                  })
+                }
+                className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] text-indigo-300 hover:bg-zinc-800"
+              >
+                Insert Sample Schema
+              </button>
+            </div>
+            <CodeEditor
+              rows={7}
+              value={request.responseSchema ?? ''}
+              onChange={(responseSchema) => onChange({ ...request, responseSchema })}
+              tabSize={tabSize}
+              showLineNumbers={showLineNumbers}
+              autoClosePairs={autoClosePairs}
+              placeholder='{\n  "type": "object",\n  "required": ["id"],\n  "properties": { "id": { "type": "string" } }\n}'
+              className="text-sky-200"
+            />
           </div>
         )}
       </div>

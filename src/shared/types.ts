@@ -30,6 +30,7 @@ export interface AuthConfig {
   apiKeyValue?: string;
   apiKeyIn?: 'header' | 'query';
   oauth2TokenUrl?: string;
+  oauth2AuthUrl?: string;
   oauth2ClientId?: string;
   oauth2ClientSecret?: string;
   oauth2Scope?: string;
@@ -76,6 +77,7 @@ export interface HttpRequestItem {
   body: BodyConfig;
   preRequestScript?: string;
   postResponseScript?: string;
+  responseSchema?: string;
   examples?: SavedExample[];
   description?: string;
 }
@@ -263,6 +265,7 @@ export interface ExecuteResponsePayload {
   scriptLogs?: string[];
   envUpdates?: Record<string, string>;
   visualizerHtml?: string;
+  schemaErrors?: string[];
 }
 
 export interface StoredCookie {
@@ -565,7 +568,8 @@ export type RealtimeChannel =
   | 'sse'
   | 'grpc'
   | 'monitor'
-  | 'console';
+  | 'console'
+  | 'proxy';
 
 export type RealtimeEvent =
   | {
@@ -650,4 +654,16 @@ export type RealtimeEvent =
       timestamp: string;
       monitorId: string;
       record: MonitorRunRecord;
+    }
+  | {
+      channel: 'proxy';
+      timestamp: string;
+      entry: {
+        id: string;
+        timestamp: string;
+        method: HttpMethod;
+        url: string;
+        status: number;
+        durationMs: number;
+      };
     };

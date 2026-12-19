@@ -13,6 +13,7 @@ import type {
   GlobalConfig,
   GrpcServiceInfo,
   HistoryEntry,
+  HttpMethod,
   HttpRequestItem,
   KeyValuePair,
   LoadTestPayload,
@@ -472,4 +473,49 @@ export const api = {
     ),
   getMonitorRuns: () =>
     jsonFetch<{ runs: MonitorRunRecord[] }>('/api/monitors/runs'),
+  startOAuth2Pkce: (payload: {
+    folderPath?: string;
+    authUrl: string;
+    tokenUrl: string;
+    clientId: string;
+    clientSecret?: string;
+    scope?: string;
+  }) =>
+    jsonFetch<{ state: string; authorizeUrl: string; redirectUri: string }>(
+      '/api/auth/oauth2-pkce/start',
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
+  getOAuth2PkceStatus: (state: string) =>
+    jsonFetch<{ status: 'pending' | 'success' | 'error'; accessToken?: string; error?: string }>(
+      `/api/auth/oauth2-pkce/status/${encodeURIComponent(state)}`
+    ),
+  getProxyStatus: () =>
+    jsonFetch<{
+      running: boolean;
+      port: number;
+      url: string;
+      entries: Array<{
+        id: string;
+        timestamp: string;
+        method: HttpMethod;
+        url: string;
+        status: number;
+        durationMs: number;
+      }>;
+    }>('/api/proxy/status'),
+  startProxy: (port = 8888) =>
+    jsonFetch<{ running: boolean; port: number; url: string }>('/api/proxy/start', {
+      method: 'POST',
+      body: JSON.stringify({ port }),
+    }),
+  stopProxy: () =>
+    jsonFetch<{ running: boolean; port: number; url: string }>('/api/proxy/stop', {
+      method: 'POST',
+    }),
+  clearProxy: () => jsonFetch('/api/proxy/clear', { method: 'POST' }),
+  saveProxyEntries: (folderPath: string, collectionId: string, entryIds: string[]) =>
+    jsonFetch<{ collection: Collection; added: number }>('/api/proxy/save', {
+      method: 'POST',
+      body: JSON.stringify({ folderPath, collectionId, entryIds }),
+    }),
 };

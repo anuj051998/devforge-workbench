@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { exec } from 'node:child_process';
 import { existsSync, statSync, readdirSync } from 'node:fs';
 import fs from 'node:fs/promises';
@@ -65,8 +65,16 @@ import {
   loadTestMcpTool,
   readMcpResource,
 } from './mcpManager.js';
+import {
+  clearProxyEntries,
+  getProxyStatus,
+  startProxyCapture,
+  stopProxyCapture,
+  toHttpRequestItem,
+} from './proxyCapture.js';
 import { closeRealtimeBus, emitRealtime, initRealtimeBus } from './realtimeBus.js';
 import { runScript } from './scriptRunner.js';
+import { validateJsonSchema } from './schemaValidator.js';
 import { connectSse, disconnectSse, getSseState } from './sseManager.js';
 import {
   appendHistory,
@@ -108,6 +116,13 @@ async function maybeRunCli(): Promise<boolean> {
   const envPath = envIdx !== -1 ? args[envIdx + 1] : undefined;
   const iterIdx = args.indexOf('-n');
   const iterations = iterIdx !== -1 ? Number(args[iterIdx + 1]) || 1 : 1;
+  const junitIdx = args.indexOf('--junit');
+  const junitPath = junitIdx !== -1 ? args[junitIdx + 1] : undefined;
+  const htmlIdx = args.indexOf('--html');
+  const htmlPath = htmlIdx !== -1 ? args[htmlIdx + 1] : undefined;
+  const jsonIdx = args.indexOf('--json');
+  const jsonOutPath = jsonIdx !== -1 ? args[jsonIdx + 1] : undefined;
+  const bail = args.includes('--bail');
 
   const colRaw = await fs.readFile(path.resolve(colPath), 'utf8');
   const parsedCol = JSON.parse(colRaw) as Collection;
@@ -146,7 +161,44 @@ async function maybeRunCli(): Promise<boolean> {
       console.log(`     ${t.passed ? 'PASS' : 'FAIL'} ${t.name}${t.error ? ` — ${t.error}` : ''}`);
     }
   }
-  process.exit(result.failedTests > 0 ? 1 : 0);
+
+  if (jsonOutPath) {
+    await fs.writeFile(path.resolve(jsonOutPath), JSON.stringify(result, null, 2), 'utf8');
+    console.log(`Wrote JSON report: ${jsonOutPath}`);
+  }
+  if (junitPath) {
+    const esc = (s: string) =>
+      s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const cases = result.items
+      .map((item) => {
+        const failedTests = item.tests.filter((t) => !t.passed);
+        const failBody =
+          failedTests.length > 0
+            ? `<failure message="${esc(failedTests.map((t) => `${t.name}: ${t.error ?? 'failed'}`).join('; '))}" />`
+            : item.error
+              ? `<error message="${esc(item.error)}" />`
+              : '';
+        return `  <testcase name="${esc(`${item.method} ${item.name} (#${item.iteration})`)}" time="${(item.durationMs / 1000).toFixed(3)}">${failBody}</testcase>`;
+      })
+      .join('\n');
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="${esc(result.collectionName)}" tests="${result.totalRequests}" failures="${result.failedTests}" time="${(result.durationMs / 1000).toFixed(3)}">\n${cases}\n</testsuite>\n`;
+    await fs.writeFile(path.resolve(junitPath), xml, 'utf8');
+    console.log(`Wrote JUnit XML report: ${junitPath}`);
+  }
+  if (htmlPath) {
+    const rows = result.items
+      .map(
+        (i) =>
+          `<tr><td>#${i.iteration}</td><td>${i.method}</td><td>${i.name}</td><td>${i.status || 'ERR'}</td><td>${i.durationMs}ms</td><td>${i.tests.filter((t) => t.passed).length}/${i.tests.length}</td></tr>`
+      )
+      .join('');
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${result.collectionName} Report</title><style>body{font-family:system-ui,sans-serif;background:#09090b;color:#f4f4f5;padding:24px}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border:1px solid #27272a;padding:8px;text-align:left;font-size:13px}th{background:#18181b}</style></head><body><h1>${result.collectionName}</h1><p>Requests: ${result.totalRequests} | Tests: ${result.passedTests}/${result.totalTests} passed | Duration: ${result.durationMs}ms</p><table><thead><tr><th>Iter</th><th>Method</th><th>Name</th><th>Status</th><th>Duration</th><th>Tests</th></tr></thead><tbody>${rows}</tbody></table></body></html>`;
+    await fs.writeFile(path.resolve(htmlPath), html, 'utf8');
+    console.log(`Wrote HTML report: ${htmlPath}`);
+  }
+
+  const hasErrors = result.failedTests > 0 || (bail && result.items.some((i) => i.status === 0 || i.status >= 400));
+  process.exit(hasErrors ? 1 : 0);
 }
 
 const __dirname =
@@ -358,6 +410,24 @@ app.post<{ Body: ExecuteRequestPayload }>('/api/execute', async (req) => {
       }
     }
     await saveEnvironment(project.folderPath, { ...activeEnv, variables: updatedVars });
+  }
+
+  if (effectiveRequest.responseSchema?.trim() && response.body.trim()) {
+    try {
+      const schemaObj = JSON.parse(effectiveRequest.responseSchema) as Record<string, unknown>;
+      const dataObj = JSON.parse(response.body);
+      const schemaErrors = validateJsonSchema(dataObj, schemaObj);
+      response.schemaErrors = schemaErrors;
+      postTests.push({
+        name: 'Response matches JSON Schema',
+        passed: schemaErrors.length === 0,
+        error: schemaErrors.length > 0 ? schemaErrors.slice(0, 3).join('; ') : undefined,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Invalid JSON for schema validation';
+      response.schemaErrors = [msg];
+      postTests.push({ name: 'Response matches JSON Schema', passed: false, error: msg });
+    }
   }
 
   response.testResults = postTests;
@@ -967,6 +1037,157 @@ app.post<{
   }
 });
 
+// OAuth 2.0 Authorization Code (PKCE)
+const pkceSessions = new Map<
+  string,
+  {
+    codeVerifier: string;
+    tokenUrl: string;
+    clientId: string;
+    clientSecret?: string;
+    redirectUri: string;
+    status: 'pending' | 'success' | 'error';
+    accessToken?: string;
+    error?: string;
+  }
+>();
+
+app.post<{
+  Body: {
+    folderPath?: string;
+    authUrl: string;
+    tokenUrl: string;
+    clientId: string;
+    clientSecret?: string;
+    scope?: string;
+  };
+}>('/api/auth/oauth2-pkce/start', async (req) => {
+  const vars = await resolveProjectVars(req.body.folderPath);
+  const { interpolateString } = await import('./variables.js');
+  const authUrl = interpolateString(req.body.authUrl, vars);
+  const tokenUrl = interpolateString(req.body.tokenUrl, vars);
+  const clientId = interpolateString(req.body.clientId, vars);
+  const clientSecret = req.body.clientSecret
+    ? interpolateString(req.body.clientSecret, vars)
+    : undefined;
+  const scope = interpolateString(req.body.scope ?? '', vars);
+
+  const state = randomUUID();
+  const codeVerifier = randomBytes(32).toString('base64url');
+  const codeChallenge = createHash('sha256').update(codeVerifier).digest('base64url');
+  const hostHeader = req.headers.host || `127.0.0.1:${PORT}`;
+  const redirectUri = `http://${hostHeader}/api/auth/oauth2-callback`;
+
+  pkceSessions.set(state, {
+    codeVerifier,
+    tokenUrl,
+    clientId,
+    clientSecret,
+    redirectUri,
+    status: 'pending',
+  });
+
+  const urlObj = new URL(authUrl);
+  urlObj.searchParams.set('response_type', 'code');
+  urlObj.searchParams.set('client_id', clientId);
+  urlObj.searchParams.set('redirect_uri', redirectUri);
+  urlObj.searchParams.set('state', state);
+  urlObj.searchParams.set('code_challenge', codeChallenge);
+  urlObj.searchParams.set('code_challenge_method', 'S256');
+  if (scope.trim()) urlObj.searchParams.set('scope', scope.trim());
+
+  const authorizeUrl = urlObj.toString();
+  openBrowserUrl(authorizeUrl);
+  return { state, authorizeUrl, redirectUri };
+});
+
+app.get<{ Querystring: { code?: string; state?: string; error?: string; error_description?: string } }>(
+  '/api/auth/oauth2-callback',
+  async (req, reply) => {
+    const state = req.query.state ?? '';
+    const sess = pkceSessions.get(state);
+    if (!sess) {
+      return reply.type('text/html').send('<h3>Invalid or expired OAuth2 state.</h3>');
+    }
+    if (req.query.error || !req.query.code) {
+      sess.status = 'error';
+      sess.error = req.query.error_description || req.query.error || 'Missing authorization code';
+      return reply.type('text/html').send(`<h3>OAuth 2.0 Failed: ${sess.error}</h3><script>window.close();</script>`);
+    }
+    try {
+      const params = new URLSearchParams({
+        grant_type: 'authorization_code',
+        code: req.query.code,
+        redirect_uri: sess.redirectUri,
+        client_id: sess.clientId,
+        code_verifier: sess.codeVerifier,
+      });
+      if (sess.clientSecret) params.set('client_secret', sess.clientSecret);
+      const res = await undiciFetch(sess.tokenUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: params.toString(),
+      });
+      const data = (await res.json()) as Record<string, unknown>;
+      if (!res.ok || !data.access_token) {
+        sess.status = 'error';
+        sess.error = String(data.error_description ?? data.error ?? `HTTP ${res.status}`);
+        return reply.type('text/html').send(`<h3>Token Exchange Failed: ${sess.error}</h3>`);
+      }
+      sess.status = 'success';
+      sess.accessToken = String(data.access_token);
+      return reply
+        .type('text/html')
+        .send('<h3>OAuth 2.0 Authorization Complete! You may close this tab and return to LocalPost.</h3><script>setTimeout(()=>window.close(),1000);</script>');
+    } catch (err) {
+      sess.status = 'error';
+      sess.error = err instanceof Error ? err.message : 'Token exchange failed';
+      return reply.type('text/html').send(`<h3>Error: ${sess.error}</h3>`);
+    }
+  }
+);
+
+app.get<{ Params: { state: string } }>('/api/auth/oauth2-pkce/status/:state', async (req) => {
+  const sess = pkceSessions.get(req.params.state);
+  if (!sess) return { status: 'error', error: 'Session not found' };
+  return { status: sess.status, accessToken: sess.accessToken, error: sess.error };
+});
+
+// HTTP Proxy Traffic Capture
+app.get('/api/proxy/status', async () => getProxyStatus());
+
+app.post<{ Body: { port?: number } }>('/api/proxy/start', async (req, reply) => {
+  try {
+    return await startProxyCapture(req.body?.port ?? 8888);
+  } catch (err) {
+    return reply.code(400).send({
+      error: err instanceof Error ? err.message : 'Failed to start proxy',
+    });
+  }
+});
+
+app.post('/api/proxy/stop', async () => await stopProxyCapture());
+
+app.post('/api/proxy/clear', async () => {
+  clearProxyEntries();
+  return getProxyStatus();
+});
+
+app.post<{ Body: { folderPath: string; collectionId: string; entryIds: string[] } }>(
+  '/api/proxy/save',
+  async (req, reply) => {
+    const project = await ensureProjectFolder(req.body.folderPath);
+    const col = project.collections.find((c) => c.id === req.body.collectionId);
+    if (!col) return reply.code(404).send({ error: 'Collection not found' });
+    const status = getProxyStatus();
+    const idSet = new Set(req.body.entryIds);
+    const toSave = status.entries.filter((e) => idSet.has(e.id)).map(toHttpRequestItem);
+    const updated = { ...col, requests: [...col.requests, ...toSave] };
+    await saveCollection(project.folderPath, updated);
+    return { collection: updated, added: toSave.length };
+  }
+);
+
 // ============================================================================
 // API Flows (Sequential / Visual Workflow Runner)
 // ============================================================================
@@ -1365,6 +1586,7 @@ async function startServer() {
       stopAllMonitors();
       await stopMockServer();
       await stopDummyMcpServer();
+      await stopProxyCapture();
       closeRealtimeBus();
       await app.close();
       process.exit(0);

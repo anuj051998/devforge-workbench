@@ -38,6 +38,7 @@ import { ConfirmDialog, PromptDialog } from './components/Dialogs';
 import { FolderEditor } from './components/FolderEditor';
 import { LoadTestModal } from './components/LoadTestModal';
 import { ImportModal } from './components/Modals';
+import { ProxyCaptureDrawer } from './components/ProxyCaptureDrawer';
 import { RequestEditor } from './components/RequestEditor';
 import { ResponseViewer } from './components/ResponseViewer';
 import { methodColor, Sidebar } from './components/Sidebar';
@@ -167,6 +168,7 @@ export function App() {
   const [showLoadTestModal, setShowLoadTestModal] = useState(false);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [showCookieJar, setShowCookieJar] = useState(false);
+  const [showProxyCapture, setShowProxyCapture] = useState(false);
   const [showConsole, setShowConsole] = useState(false);
   const [consoleLogs, setConsoleLogs] = useState<ConsoleLogEntry[]>([]);
   const [consoleSearch, setConsoleSearch] = useState('');
@@ -1391,7 +1393,16 @@ export function App() {
               >
                 <Plus className="h-3.5 w-3.5" />
               </button>
-              <div className="ml-auto flex items-center pr-2">
+              <div className="ml-auto flex items-center gap-1.5 pr-2">
+                <button
+                  type="button"
+                  onClick={() => setShowProxyCapture(true)}
+                  className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-300 hover:bg-zinc-800"
+                  title="HTTP Proxy Traffic Capture"
+                >
+                  <Radio className="h-3 w-3 text-emerald-400" />
+                  Proxy
+                </button>
                 <button
                   type="button"
                   onClick={() => setShowCookieJar(true)}
@@ -1598,6 +1609,26 @@ export function App() {
         <CookieJarDrawer
           folderPath={project.folderPath}
           onClose={() => setShowCookieJar(false)}
+        />
+      )}
+
+      {showProxyCapture && (
+        <ProxyCaptureDrawer
+          folderPath={project.folderPath}
+          collections={project.collections}
+          onSavedCollection={(updatedCol) => {
+            setProject((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    collections: prev.collections.map((c) =>
+                      c.id === updatedCol.id ? updatedCol : c
+                    ),
+                  }
+                : prev
+            );
+          }}
+          onClose={() => setShowProxyCapture(false)}
         />
       )}
 

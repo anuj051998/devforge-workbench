@@ -205,6 +205,17 @@ export function ResponseViewer({
         </div>
       )}
 
+      {response.schemaErrors && response.schemaErrors.length > 0 && (
+        <div className="border-b border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+          <div className="font-semibold">Schema Validation Failed:</div>
+          <ul className="mt-1 list-disc pl-4 font-mono text-[11px]">
+            {response.schemaErrors.slice(0, 5).map((err, i) => (
+              <li key={i}>{err}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {/* Large response lag-guard banner */}
       {isTruncated && (tab === 'pretty' || tab === 'raw') && (
         <div className="flex items-center justify-between border-b border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-300">
