@@ -39,7 +39,7 @@ import type { WorkbenchTabId } from '../shared/workbenchTypes';
 import { api } from './api';
 import { CollectionEditor } from './components/CollectionEditor';
 import { CommandPalette } from './components/CommandPalette';
-import { ContextMenuProvider } from './components/ContextMenuProvider';
+import { ContextMenuProvider, useAppContextMenu } from './components/ContextMenuProvider';
 import { CookieJarDrawer } from './components/CookieJarDrawer';
 import { ConfirmDialog, PromptDialog } from './components/Dialogs';
 import { DevToolboxModal } from './components/DevToolboxModal';
@@ -167,6 +167,111 @@ function makeBlankRequest(name = 'New Request'): HttpRequestItem {
     auth: { type: 'inherit' },
     body: { mode: 'none' },
   };
+}
+
+function WorkspaceTabPill({
+  tab,
+  active,
+  onSelect,
+  onClose,
+  onCloseOthers,
+  onCloseAll,
+  onDuplicateRequest,
+}: {
+  tab: WorkspaceTab;
+  active: boolean;
+  onSelect: () => void;
+  onClose: () => void;
+  onCloseOthers: () => void;
+  onCloseAll: () => void;
+  onDuplicateRequest?: () => void;
+}) {
+  const { openCustomMenu } = useAppContextMenu();
+  return (
+    <div
+      onContextMenu={(e) =>
+        openCustomMenu(e, [
+          {
+            title: 'Tab',
+            items: [
+              ...(onDuplicateRequest
+                ? [
+                    {
+                      id: 'tab-dup',
+                      label: 'Duplicate Tab',
+                      onClick: onDuplicateRequest,
+                    },
+                  ]
+                : []),
+              {
+                id: 'tab-close',
+                label: 'Close Tab',
+                shortcut: 'Ctrl+W',
+                onClick: onClose,
+              },
+              {
+                id: 'tab-close-others',
+                label: 'Close Other Tabs',
+                onClick: onCloseOthers,
+              },
+              {
+                id: 'tab-close-all',
+                label: 'Close All Tabs',
+                danger: true,
+                onClick: onCloseAll,
+              },
+            ],
+          },
+        ])
+      }
+      className={`group flex max-w-52 items-center gap-2 rounded-t-md border-x border-t px-3 py-1.5 text-xs ${
+        active
+          ? 'border-zinc-800 bg-zinc-950 text-zinc-100'
+          : 'border-transparent text-zinc-500 hover:bg-zinc-900/60 hover:text-zinc-300'
+      }`}
+    >
+      <button
+        type="button"
+        onClick={onSelect}
+        className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+      >
+        {tab.tabType === 'collection' ? (
+          <>
+            <FolderGit2 className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+            <span className="truncate">
+              {tab.collection.name || 'Untitled Collection'}
+            </span>
+          </>
+        ) : tab.tabType === 'folder' ? (
+          <>
+            <FolderOpen className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+            <span className="truncate">
+              {tab.folder.name || 'Untitled Folder'}
+            </span>
+          </>
+        ) : (
+          <>
+            <span
+              className={`font-mono text-[10px] font-bold ${methodColor(
+                tab.request.method
+              )}`}
+            >
+              {tab.request.method}
+            </span>
+            <span className="truncate">{tab.request.name || 'Untitled'}</span>
+          </>
+        )}
+        {tab.isDirty && <span className="text-indigo-400">•</span>}
+      </button>
+      <button
+        type="button"
+        onClick={onClose}
+        className="rounded p-0.5 text-zinc-500 opacity-60 hover:bg-zinc-800 hover:text-zinc-200 group-hover:opacity-100"
+      >
+        <X className="h-3 w-3" />
+      </button>
+    </div>
+  );
 }
 
 export function App() {
@@ -1529,57 +1634,34 @@ export function App() {
               {tabs.map((tab) => {
                 const active = tab.tabId === activeTabId;
                 return (
-                  <div
+                  <WorkspaceTabPill
                     key={tab.tabId}
-                    className={`group flex max-w-52 items-center gap-2 rounded-t-md border-x border-t px-3 py-1.5 text-xs ${
-                      active
-                        ? 'border-zinc-800 bg-zinc-950 text-zinc-100'
-                        : 'border-transparent text-zinc-500 hover:bg-zinc-900/60 hover:text-zinc-300'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setActiveTabId(tab.tabId)}
-                      className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
-                    >
-                      {tab.tabType === 'collection' ? (
-                        <>
-                          <FolderGit2 className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-                          <span className="truncate">
-                            {tab.collection.name || 'Untitled Collection'}
-                          </span>
-                        </>
-                      ) : tab.tabType === 'folder' ? (
-                        <>
-                          <FolderOpen className="h-3.5 w-3.5 shrink-0 text-sky-400" />
-                          <span className="truncate">
-                            {tab.folder.name || 'Untitled Folder'}
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <span
-                            className={`font-mono text-[10px] font-bold ${methodColor(
-                              tab.request.method
-                            )}`}
-                          >
-                            {tab.request.method}
-                          </span>
-                          <span className="truncate">
-                            {tab.request.name || 'Untitled'}
-                          </span>
-                        </>
-                      )}
-                      {tab.isDirty && <span className="text-indigo-400">•</span>}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => closeTab(tab.tabId)}
-                      className="rounded p-0.5 text-zinc-500 opacity-60 hover:bg-zinc-800 hover:text-zinc-200 group-hover:opacity-100"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </div>
+                    tab={tab}
+                    active={active}
+                    onSelect={() => setActiveTabId(tab.tabId)}
+                    onClose={() => closeTab(tab.tabId)}
+                    onCloseOthers={() => {
+                      setTabs((prev) => prev.filter((t) => t.tabId === tab.tabId));
+                      setActiveTabId(tab.tabId);
+                    }}
+                    onCloseAll={() => {
+                      setTabs([]);
+                      setActiveTabId(null);
+                    }}
+                    onDuplicateRequest={
+                      tab.tabType === 'request'
+                        ? () =>
+                            openRequestInTab(
+                              {
+                                ...structuredClone(tab.request),
+                                id: crypto.randomUUID(),
+                                name: `${tab.request.name} (Copy)`,
+                              },
+                              tab.collectionId
+                            )
+                        : undefined
+                    }
+                  />
                 );
               })}
               <button

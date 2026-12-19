@@ -28,6 +28,7 @@ import type {
   ProjectData,
 } from '../../shared/types';
 import { CollapsibleSidePanel } from './shared/CollapsibleSidePanel';
+import { useAppContextMenu } from './ContextMenuProvider';
 
 export function methodColor(method: HttpMethod): string {
   switch (method) {
@@ -139,6 +140,7 @@ export function Sidebar({
   const [showMovePicker, setShowMovePicker] = useState(false);
   const [moveTargetColId, setMoveTargetColId] = useState('');
   const [moveTargetFolderId, setMoveTargetFolderId] = useState('');
+  const { openCustomMenu } = useAppContextMenu();
 
   const showCheckboxes =
     selectionMode || selectedCollections.size > 0 || selectedRequests.size > 0;
@@ -610,6 +612,37 @@ export function Sidebar({
                   key={entry.id}
                   type="button"
                   onClick={() => onSelectHistory(entry)}
+                  onContextMenu={(e) =>
+                    openCustomMenu(e, [
+                      {
+                        title: 'History Entry',
+                        items: [
+                          {
+                            id: 'h-open',
+                            label: 'Open in New Tab',
+                            icon: Clock,
+                            onClick: () => onSelectHistory(entry),
+                          },
+                          {
+                            id: 'h-copy',
+                            label: 'Copy URL',
+                            icon: Copy,
+                            onClick: () =>
+                              navigator.clipboard.writeText(
+                                entry.resolvedUrl || entry.url
+                              ),
+                          },
+                          {
+                            id: 'h-clear',
+                            label: 'Clear All History',
+                            icon: Trash2,
+                            danger: true,
+                            onClick: onClearHistory,
+                          },
+                        ],
+                      },
+                    ])
+                  }
                   className="mb-0.5 flex w-full flex-col rounded px-2 py-1.5 text-left hover:bg-zinc-900"
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -709,10 +742,57 @@ function CollectionNode({
   const open = isOpen(collection.id);
   const isCollectionActive = activeCollectionId === collection.id;
   const [dragOver, setDragOver] = useState(false);
+  const { openCustomMenu } = useAppContextMenu();
 
   return (
     <div className="mb-1">
       <div
+        onContextMenu={(e) =>
+          openCustomMenu(e, [
+            {
+              title: `Collection: ${collection.name}`,
+              items: [
+                {
+                  id: 'c-edit',
+                  label: 'Collection Settings (Auth, Headers, Scripts)',
+                  icon: SlidersHorizontal,
+                  onClick: () => onEditCollection(collection.id),
+                },
+                {
+                  id: 'c-add-req',
+                  label: 'Add Request',
+                  icon: Plus,
+                  onClick: () => onCreateRequest(collection.id),
+                },
+                {
+                  id: 'c-add-fld',
+                  label: 'Add Folder',
+                  icon: FolderPlus,
+                  onClick: () => onCreateFolder(collection.id),
+                },
+                {
+                  id: 'c-rename',
+                  label: 'Rename Collection',
+                  icon: Edit3,
+                  onClick: () => onRenameCollection(collection.id),
+                },
+                {
+                  id: 'c-export',
+                  label: 'Export Collection JSON',
+                  icon: Download,
+                  onClick: () => onExportCollection(collection.id),
+                },
+                {
+                  id: 'c-del',
+                  label: 'Delete Collection',
+                  icon: Trash2,
+                  danger: true,
+                  onClick: () => onDeleteCollection(collection.id),
+                },
+              ],
+            },
+          ])
+        }
         onDragOver={(e) => {
           e.preventDefault();
           setDragOver(true);
@@ -941,6 +1021,7 @@ function FolderNode({
   const open = isOpen(folder.id);
   const isFolderActive = activeFolderId === folder.id;
   const [dragOver, setDragOver] = useState(false);
+  const { openCustomMenu } = useAppContextMenu();
 
   const folderReqIds = (() => {
     const out: string[] = [];
@@ -962,6 +1043,40 @@ function FolderNode({
           setDragOver(true);
         }}
         onDragLeave={() => setDragOver(false)}
+        onContextMenu={(e) =>
+          openCustomMenu(e, [
+            {
+              title: `Folder: ${folder.name}`,
+              items: [
+                {
+                  id: 'f-edit',
+                  label: 'Folder Settings (Auth & Title)',
+                  icon: FolderOpen,
+                  onClick: () => onEditFolder(collectionId, folder.id),
+                },
+                {
+                  id: 'f-add',
+                  label: 'Add Request to Folder',
+                  icon: Plus,
+                  onClick: () => onCreateRequest(collectionId, folder.id),
+                },
+                {
+                  id: 'f-rename',
+                  label: 'Rename Folder',
+                  icon: Edit3,
+                  onClick: () => onRenameFolder(collectionId, folder.id),
+                },
+                {
+                  id: 'f-del',
+                  label: 'Delete Folder',
+                  icon: Trash2,
+                  danger: true,
+                  onClick: () => onDeleteFolder(collectionId, folder.id),
+                },
+              ],
+            },
+          ])
+        }
         onDrop={(e) => {
           e.preventDefault();
           setDragOver(false);
@@ -1128,10 +1243,45 @@ function RequestRow({
   onDropRequest: (draggedId: string, fromCollectionId: string) => void;
 }) {
   const [dragOver, setDragOver] = useState(false);
+  const { openCustomMenu } = useAppContextMenu();
 
   return (
     <div
       draggable
+      onContextMenu={(e) =>
+        openCustomMenu(e, [
+          {
+            title: `Request: ${req.name}`,
+            items: [
+              {
+                id: 'r-open',
+                label: 'Open Request',
+                icon: ChevronRight,
+                onClick: onSelect,
+              },
+              {
+                id: 'r-dup',
+                label: 'Duplicate Request',
+                icon: Copy,
+                onClick: onDuplicate,
+              },
+              {
+                id: 'r-rename',
+                label: 'Rename Request',
+                icon: Edit3,
+                onClick: onRename,
+              },
+              {
+                id: 'r-del',
+                label: 'Delete Request',
+                icon: Trash2,
+                danger: true,
+                onClick: onDelete,
+              },
+            ],
+          },
+        ])
+      }
       onDragStart={(e) => {
         e.dataTransfer.setData(
           'application/localpost-req',
