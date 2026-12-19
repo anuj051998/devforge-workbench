@@ -22,6 +22,7 @@ interface CSharpOptions {
   nullable: boolean;
   useInit: boolean;
   detectDatesGuids: boolean;
+  docComments: boolean;
 }
 
 function evaluateSimplePath(data: unknown, expr: string): unknown {
@@ -53,7 +54,15 @@ function evaluateSimplePath(data: unknown, expr: string): unknown {
   return current.length === 1 ? current[0] : current;
 }
 
-function generateTsInterface(val: unknown, name = 'RootObject'): string {
+function sampleHint(v: unknown): string {
+  if (v === null || v === undefined) return 'nullable';
+  if (Array.isArray(v)) return `array (${v.length} item${v.length === 1 ? '' : 's'})`;
+  if (typeof v === 'object') return 'nested object';
+  const s = JSON.stringify(v);
+  return s.length > 36 ? `${s.slice(0, 33)}...` : s;
+}
+
+function generateTsInterface(val: unknown, name = 'RootObject', docComments = true): string {
   const lines: string[] = [];
   const seen = new Set<string>();
 
@@ -70,12 +79,15 @@ function generateTsInterface(val: unknown, name = 'RootObject'): string {
       if (!seen.has(pascal)) {
         seen.add(pascal);
         const fields = Object.entries(v as Record<string, unknown>)
-          .map(
-            ([k, fv]) =>
-              `  ${/^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(k) ? k : JSON.stringify(k)}: ${inferType(fv, k)};`
-          )
+          .map(([k, fv]) => {
+            const t = inferType(fv, k);
+            const propName = /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(k) ? k : JSON.stringify(k);
+            const doc = docComments ? `  /** ${k} (${sampleHint(fv)}) */\n` : '';
+            return `${doc}  ${propName}: ${t};`;
+          })
           .join('\n');
-        lines.push(`export interface ${pascal} {\n${fields}\n}`);
+        const clsDoc = docComments ? `/** Represents ${pascal} model. */\n` : '';
+        lines.push(`${clsDoc}export interface ${pascal} {\n${fields}\n}`);
       }
       return pascal;
     }
@@ -150,10 +162,16 @@ function generateCSharpClasses(val: unknown, opts: CSharpOptions): string {
               attrs.push('    [JsonIgnore]');
             }
             const attrBlock = attrs.length ? `${attrs.join('\n')}\n` : '';
-            return `${attrBlock}    public ${reqKw}${csType} ${propName} { get; ${setter}; }`;
+            const xmlDoc = opts.docComments
+              ? `    /// <summary>\n    /// Gets or sets ${k} (${sampleHint(fv)}).\n    /// </summary>\n`
+              : '';
+            return `${xmlDoc}${attrBlock}    public ${reqKw}${csType} ${propName} { get; ${setter}; }`;
           })
           .join('\n\n');
-        classes.push(`public ${sealedKw}${keyword} ${clsName}\n{\n${props}\n}`);
+        const clsXml = opts.docComments
+          ? `/// <summary>\n/// Represents ${clsName} model.\n/// </summary>\n`
+          : '';
+        classes.push(`${clsXml}public ${sealedKw}${keyword} ${clsName}\n{\n${props}\n}`);
       }
       return `${clsName}${q}`;
     }
@@ -200,7 +218,7 @@ function generateCSharpClasses(val: unknown, opts: CSharpOptions): string {
 }
 
 const CODE_TOKEN_RE =
-  /(\/\/[^\n]*|"(?:\\.|[^"\\])*"|\b(?:using|namespace|public|private|protected|internal|sealed|required|class|record|struct|interface|export|type|get|set|init|string|int|double|bool|object|DateTime|Guid|number|boolean|unknown|null|void|List)\b|\[[A-Za-z0-9_]+(?:\([^\]]*\))?\]|\b[A-Z][A-Za-z0-9_]*\b|-?\d+(?:\.\d+)?)/g;
+  /(\/\/\/[^\n]*|\/\/[^\n]*|\/\*[\s\S]*?\*\/|#[^\n]*|"(?:\\.|[^"\\])*"|\b(?:using|namespace|public|private|protected|internal|sealed|required|class|record|struct|interface|export|type|get|set|init|string|int|double|bool|object|DateTime|Guid|number|boolean|unknown|null|void|List)\b|\[[A-Za-z0-9_]+(?:\([^\]]*\))?\]|\b[A-Z][A-Za-z0-9_]*\b|-?\d+(?:\.\d+)?)/g;
 
 function CodeSyntaxHighlight({
   code,
@@ -351,7 +369,7 @@ function TreeNode({
   );
 }
 
-function generatePythonPydantic(val: unknown, rootName = 'RootObject'): string {
+function generatePythonPydantic(val: unknown, rootName = 'RootObject', docComments = true): string {
   const classes: string[] = [];
   const seen = new Set<string>();
   const inferType = (v: unknown, hint: string): string => {
@@ -364,9 +382,13 @@ function generatePythonPydantic(val: unknown, rootName = 'RootObject'): string {
       if (!seen.has(cls)) {
         seen.add(cls);
         const fields = Object.entries(v as Record<string, unknown>)
-          .map(([k, fv]) => `    ${k.replace(/[^a-zA-Z0-9_]/g, '_')}: ${inferType(fv, k)}`)
+          .map(([k, fv]) => {
+            const cmt = docComments ? `  # ${k} (${sampleHint(fv)})` : '';
+            return `    ${k.replace(/[^a-zA-Z0-9_]/g, '_')}: ${inferType(fv, k)}${cmt}`;
+          })
           .join('\n');
-        classes.push(`class ${cls}(BaseModel):\n${fields || '    pass'}`);
+        const clsDoc = docComments ? `    """Represents ${cls} model."""\n` : '';
+        classes.push(`class ${cls}(BaseModel):\n${clsDoc}${fields || '    pass'}`);
       }
       return cls;
     }
@@ -378,7 +400,7 @@ function generatePythonPydantic(val: unknown, rootName = 'RootObject'): string {
   return `from typing import Any, List, Optional\nfrom pydantic import BaseModel\n\n${classes.join('\n\n')}`;
 }
 
-function generateGoStruct(val: unknown, rootName = 'RootObject'): string {
+function generateGoStruct(val: unknown, rootName = 'RootObject', docComments = true): string {
   const structs: string[] = [];
   const seen = new Set<string>();
   const inferType = (v: unknown, hint: string): string => {
@@ -391,9 +413,14 @@ function generateGoStruct(val: unknown, rootName = 'RootObject'): string {
       if (!seen.has(cls)) {
         seen.add(cls);
         const fields = Object.entries(v as Record<string, unknown>)
-          .map(([k, fv]) => `\t${toCSharpIdentifier(k, 'pascal')} ${inferType(fv, k)} \`json:"${k}"\``)
+          .map(([k, fv]) => {
+            const goName = toCSharpIdentifier(k, 'pascal');
+            const cmt = docComments ? `\t// ${goName} represents ${k} (${sampleHint(fv)}).\n` : '';
+            return `${cmt}\t${goName} ${inferType(fv, k)} \`json:"${k}"\``;
+          })
           .join('\n');
-        structs.push(`type ${cls} struct {\n${fields}\n}`);
+        const clsDoc = docComments ? `// ${cls} represents the ${cls} model.\n` : '';
+        structs.push(`${clsDoc}type ${cls} struct {\n${fields}\n}`);
       }
       return cls;
     }
@@ -405,7 +432,7 @@ function generateGoStruct(val: unknown, rootName = 'RootObject'): string {
   return structs.reverse().join('\n\n');
 }
 
-function generateJavaPojo(val: unknown, rootName = 'RootObject'): string {
+function generateJavaPojo(val: unknown, rootName = 'RootObject', docComments = true): string {
   const classes: string[] = [];
   const seen = new Set<string>();
   const inferType = (v: unknown, hint: string): string => {
@@ -418,9 +445,13 @@ function generateJavaPojo(val: unknown, rootName = 'RootObject'): string {
       if (!seen.has(cls)) {
         seen.add(cls);
         const fields = Object.entries(v as Record<string, unknown>)
-          .map(([k, fv]) => `    private ${inferType(fv, k)} ${toCSharpIdentifier(k, 'camel')};`)
+          .map(([k, fv]) => {
+            const doc = docComments ? `    /** ${k} (${sampleHint(fv)}). */\n` : '';
+            return `${doc}    private ${inferType(fv, k)} ${toCSharpIdentifier(k, 'camel')};`;
+          })
           .join('\n');
-        classes.push(`public class ${cls} {\n${fields}\n}`);
+        const clsDoc = docComments ? `/**\n * Represents ${cls} model.\n */\n` : '';
+        classes.push(`${clsDoc}public class ${cls} {\n${fields}\n}`);
       }
       return cls;
     }
@@ -432,18 +463,23 @@ function generateJavaPojo(val: unknown, rootName = 'RootObject'): string {
   return `import java.util.List;\n\n${classes.reverse().join('\n\n')}`;
 }
 
-function generateSqlCreateTable(val: unknown, tableName = 'root_table'): string {
+function generateSqlCreateTable(val: unknown, tableName = 'root_table', docComments = true): string {
   const sample = Array.isArray(val) ? val[0] : val;
   if (!sample || typeof sample !== 'object') return '-- Provide a JSON object or array of objects';
-  const cols = Object.entries(sample as Record<string, unknown>).map(([k, v]) => {
+  const entries = Object.entries(sample as Record<string, unknown>);
+  const cols = entries.map(([k, v], idx) => {
     let sqlType = 'NVARCHAR(MAX)';
     if (typeof v === 'boolean') sqlType = 'BIT';
     else if (typeof v === 'number') sqlType = Number.isInteger(v) ? 'INT' : 'DECIMAL(18, 4)';
     else if (typeof v === 'string' && UUID_RE.test(v)) sqlType = 'UNIQUEIDENTIFIER';
     else if (typeof v === 'string' && ISO_DATE_RE.test(v)) sqlType = 'DATETIME2';
-    return `  [${k}] ${sqlType} NULL`;
+    const comma = idx < entries.length - 1 ? ',' : '';
+    const cmt = docComments ? ` -- ${sampleHint(v)}` : '';
+    return `  [${k}] ${sqlType} NULL${comma}${cmt}`;
   });
-  return `CREATE TABLE [${tableName.replace(/[^a-zA-Z0-9_]/g, '_')}] (\n${cols.join(',\n')}\n);`;
+  const safeName = tableName.replace(/[^a-zA-Z0-9_]/g, '_');
+  const header = docComments ? `-- Auto-generated schema for ${safeName}\n` : '';
+  return `${header}CREATE TABLE [${safeName}] (\n${cols.join('\n')}\n);`;
 }
 
 export function JsonExplorer({
@@ -480,6 +516,7 @@ export function JsonExplorer({
     nullable: false,
     useInit: false,
     detectDatesGuids: true,
+    docComments: true,
   });
 
   const highlightScrollRef = useRef<HTMLDivElement>(null);
@@ -511,11 +548,11 @@ export function JsonExplorer({
   const outputText = useMemo(() => {
     if (parsed === null || parsed === undefined) return '';
     if (viewMode === 'csharp') return generateCSharpClasses(parsed, csOpts);
-    if (viewMode === 'ts') return generateTsInterface(parsed, csOpts.rootName);
-    if (viewMode === 'python') return generatePythonPydantic(parsed, csOpts.rootName);
-    if (viewMode === 'go') return generateGoStruct(parsed, csOpts.rootName);
-    if (viewMode === 'java') return generateJavaPojo(parsed, csOpts.rootName);
-    if (viewMode === 'sql') return generateSqlCreateTable(parsed, csOpts.rootName);
+    if (viewMode === 'ts') return generateTsInterface(parsed, csOpts.rootName, csOpts.docComments);
+    if (viewMode === 'python') return generatePythonPydantic(parsed, csOpts.rootName, csOpts.docComments);
+    if (viewMode === 'go') return generateGoStruct(parsed, csOpts.rootName, csOpts.docComments);
+    if (viewMode === 'java') return generateJavaPojo(parsed, csOpts.rootName, csOpts.docComments);
+    if (viewMode === 'sql') return generateSqlCreateTable(parsed, csOpts.rootName, csOpts.docComments);
     if (viewMode === 'yaml') return yaml.dump(parsed);
     return JSON.stringify(queryResult, null, 2);
   }, [parsed, viewMode, queryResult, csOpts]);
@@ -759,6 +796,17 @@ export function JsonExplorer({
               }
             />
             <span>init setter</span>
+          </label>
+
+          <label className="flex cursor-pointer items-center gap-1 text-[11px]">
+            <input
+              type="checkbox"
+              checked={csOpts.docComments}
+              onChange={(e) =>
+                setCsOpts((o) => ({ ...o, docComments: e.target.checked }))
+              }
+            />
+            <span>XML / Doc Comments</span>
           </label>
         </div>
       )}
