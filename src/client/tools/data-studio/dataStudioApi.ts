@@ -13,7 +13,14 @@ async function dsFetch<T>(url: string, init?: RequestInit): Promise<T> {
   });
   if (!res.ok) {
     const body = await res.text().catch(() => '');
-    throw new Error(body || `HTTP ${res.status}`);
+    let msg = body || `HTTP ${res.status}`;
+    try {
+      const parsed = JSON.parse(body) as { error?: string };
+      if (parsed?.error) msg = parsed.error;
+    } catch {
+      // keep raw text
+    }
+    throw new Error(msg);
   }
   return res.json() as Promise<T>;
 }
