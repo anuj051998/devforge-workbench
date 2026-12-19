@@ -17,6 +17,7 @@ import {
   Settings,
   Terminal,
   Trash2,
+  Wrench,
   X,
 } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
@@ -36,6 +37,7 @@ import { CollectionEditor } from './components/CollectionEditor';
 import { CommandPalette } from './components/CommandPalette';
 import { CookieJarDrawer } from './components/CookieJarDrawer';
 import { ConfirmDialog, PromptDialog } from './components/Dialogs';
+import { DevToolboxModal } from './components/DevToolboxModal';
 import { FindReplaceModal } from './components/FindReplaceModal';
 import { FolderEditor } from './components/FolderEditor';
 import { LoadTestModal } from './components/LoadTestModal';
@@ -170,6 +172,7 @@ export function App() {
   const [showLoadTestModal, setShowLoadTestModal] = useState(false);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [showFindReplace, setShowFindReplace] = useState(false);
+  const [showDevToolbox, setShowDevToolbox] = useState(false);
   const [showCookieJar, setShowCookieJar] = useState(false);
   const [showProxyCapture, setShowProxyCapture] = useState(false);
   const [showConsole, setShowConsole] = useState(false);
@@ -687,6 +690,15 @@ export function App() {
           >
             <Terminal className="h-4 w-4" />
             <span className="mt-0.5 font-medium">Console</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowDevToolbox(true)}
+            title="Developer Toolbox (JWT Decoder & Quick Converters)"
+            className="flex h-10 w-12 flex-col items-center justify-center rounded-lg text-[10px] text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200"
+          >
+            <Wrench className="h-4 w-4" />
+            <span className="mt-0.5 font-medium">Tools</span>
           </button>
           <button
             type="button"
@@ -1684,6 +1696,13 @@ export function App() {
             navigate('http');
             openRequestInTab(req, colId);
           }}
+        />
+      )}
+
+      {showDevToolbox && (
+        <DevToolboxModal
+          activeRequest={activeTab?.tabType === 'request' ? activeTab.request : null}
+          onClose={() => setShowDevToolbox(false)}
         />
       )}
 
