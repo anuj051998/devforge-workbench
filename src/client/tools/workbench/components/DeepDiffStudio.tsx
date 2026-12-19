@@ -1,0 +1,288 @@
+import { ArrowLeftRight, GitCompare } from 'lucide-react';
+import { useMemo, useState } from 'react';
+
+type DiffMode = 'json' | 'text' | 'env';
+
+interface DiffRow {
+  type: 'same' | 'add' | 'del';
+  line: string;
+  leftNo?: number;
+  rightNo?: number;
+}
+
+function canonicalizeJson(
+  val: unknown,
+  ignoreDynamic: boolean
+): unknown {
+  if (Array.isArray(val)) {
+    return val.map((item) => canonicalizeJson(item, ignoreDynamic));
+  }
+  if (val && typeof val === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const k of Object.keys(val as Record<string, unknown>).sort()) {
+      if (
+        ignoreDynamic &&
+        /^(id|uuid|createdAt|updatedAt|timestamp|requestId|_id)$/i.test(k)
+      ) {
+        out[k] = '<IGNORED>';
+      } else {
+        out[k] = canonicalizeJson(
+          (val as Record<string, unknown>)[k],
+          ignoreDynamic
+        );
+      }
+    }
+    return out;
+  }
+  return val;
+}
+
+function computeLineDiff(leftText: string, rightText: string): DiffRow[] {
+  const a = leftText.split(/\r?\n/);
+  const b = rightText.split(/\r?\n/);
+  const n = a.length;
+  const m = b.length;
+
+  // Guard LCS DP for very large inputs
+  if (n * m > 250_000) {
+    const rows: DiffRow[] = [];
+    const maxLen = Math.max(n, m);
+    for (let i = 0; i < maxLen; i++) {
+      if (a[i] === b[i]) {
+        rows.push({ type: 'same', line: a[i] ?? '', leftNo: i + 1, rightNo: i + 1 });
+      } else {
+        if (i < n) rows.push({ type: 'del', line: a[i], leftNo: i + 1 });
+        if (i < m) rows.push({ type: 'add', line: b[i], rightNo: i + 1 });
+      }
+    }
+    return rows;
+  }
+
+  const dp: number[][] = Array.from({ length: n + 1 }, () =>
+    new Array(m + 1).fill(0)
+  );
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      dp[i][j] =
+        a[i] === b[j]
+          ? 1 + dp[i + 1][j + 1]
+          : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+
+  const rows: DiffRow[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < n && j < m) {
+    if (a[i] === b[j]) {
+      rows.push({ type: 'same', line: a[i], leftNo: i + 1, rightNo: j + 1 });
+      i++;
+      j++;
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+      rows.push({ type: 'del', line: a[i], leftNo: i + 1 });
+      i++;
+    } else {
+      rows.push({ type: 'add', line: b[j], rightNo: j + 1 });
+      j++;
+    }
+  }
+  while (i < n) rows.push({ type: 'del', line: a[i], leftNo: ++i });
+  while (j < m) rows.push({ type: 'add', line: b[j], rightNo: ++j });
+  return rows;
+}
+
+export function DeepDiffStudio() {
+  const [mode, setMode] = useState<DiffMode>('json');
+  const [ignoreKeyOrder, setIgnoreKeyOrder] = useState(true);
+  const [ignoreDynamic, setIgnoreDynamic] = useState(false);
+  const [onlyChanges, setOnlyChanges] = useState(false);
+  const [left, setLeft] = useState(
+    '{\n  "id": "101",\n  "user": { "role": "admin", "name": "Alice" },\n  "active": true\n}'
+  );
+  const [right, setRight] = useState(
+    '{\n  "user": { "name": "Alice", "role": "editor" },\n  "active": true,\n  "id": "999",\n  "region": "ap-south-1"\n}'
+  );
+
+  const { rows, parseError, stats } = useMemo(() => {
+    let normLeft = left;
+    let normRight = right;
+    let err: string | null = null;
+
+    if (mode === 'json') {
+      try {
+        const lObj = JSON.parse(left);
+        const rObj = JSON.parse(right);
+        normLeft = JSON.stringify(
+          ignoreKeyOrder ? canonicalizeJson(lObj, ignoreDynamic) : lObj,
+          null,
+          2
+        );
+        normRight = JSON.stringify(
+          ignoreKeyOrder ? canonicalizeJson(rObj, ignoreDynamic) : rObj,
+          null,
+          2
+        );
+      } catch (e) {
+        err = e instanceof Error ? e.message : 'Invalid JSON';
+      }
+    } else if (mode === 'env') {
+      const sortEnv = (txt: string) =>
+        txt
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter((l) => l && !l.startsWith('#'))
+          .sort()
+          .join('\n');
+      normLeft = sortEnv(left);
+      normRight = sortEnv(right);
+    }
+
+    const diffRows = computeLineDiff(normLeft, normRight);
+    const added = diffRows.filter((r) => r.type === 'add').length;
+    const removed = diffRows.filter((r) => r.type === 'del').length;
+    const unchanged = diffRows.filter((r) => r.type === 'same').length;
+    return {
+      rows: onlyChanges ? diffRows.filter((r) => r.type !== 'same') : diffRows,
+      parseError: err,
+      stats: { added, removed, unchanged },
+    };
+  }, [left, right, mode, ignoreKeyOrder, ignoreDynamic, onlyChanges]);
+
+  return (
+    <div className="flex flex-1 flex-col overflow-hidden bg-zinc-950">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 px-4 py-2.5">
+        <div className="flex items-center gap-2">
+          <GitCompare className="h-4 w-4 text-amber-400" />
+          <span className="text-xs font-semibold text-zinc-200">Mode:</span>
+          {(['json', 'env', 'text'] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => setMode(m)}
+              className={`rounded px-2.5 py-1 text-xs font-medium uppercase ${
+                mode === m
+                  ? 'bg-indigo-600 text-white'
+                  : 'bg-zinc-900 text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              {m}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-300">
+          {mode === 'json' && (
+            <>
+              <label className="flex cursor-pointer items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={ignoreKeyOrder}
+                  onChange={(e) => setIgnoreKeyOrder(e.target.checked)}
+                />
+                <span>Ignore Key Order</span>
+              </label>
+              <label className="flex cursor-pointer items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={ignoreDynamic}
+                  onChange={(e) => setIgnoreDynamic(e.target.checked)}
+                />
+                <span>Ignore IDs/Timestamps</span>
+              </label>
+            </>
+          )}
+          <label className="flex cursor-pointer items-center gap-1.5">
+            <input
+              type="checkbox"
+              checked={onlyChanges}
+              onChange={(e) => setOnlyChanges(e.target.checked)}
+            />
+            <span>Only Changes</span>
+          </label>
+          <button
+            type="button"
+            onClick={() => {
+              const tmp = left;
+              setLeft(right);
+              setRight(tmp);
+            }}
+            className="flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 hover:bg-zinc-800"
+          >
+            <ArrowLeftRight className="h-3.5 w-3.5" /> Swap
+          </button>
+          <div className="flex items-center gap-2 font-mono text-[11px]">
+            <span className="text-emerald-400">+{stats.added}</span>
+            <span className="text-rose-400">-{stats.removed}</span>
+            <span className="text-zinc-500">={stats.unchanged}</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid h-56 shrink-0 grid-cols-2 border-b border-zinc-800">
+        <div className="flex flex-col border-r border-zinc-800">
+          <div className="bg-zinc-900/50 px-3 py-1 text-[11px] font-medium text-zinc-400">
+            Left (Baseline / UAT)
+          </div>
+          <textarea
+            value={left}
+            onChange={(e) => setLeft(e.target.value)}
+            spellCheck={false}
+            className="flex-1 resize-none bg-zinc-950 p-3 font-mono text-xs text-zinc-200 focus:outline-none"
+          />
+        </div>
+        <div className="flex flex-col">
+          <div className="bg-zinc-900/50 px-3 py-1 text-[11px] font-medium text-zinc-400">
+            Right (Target / Prod)
+          </div>
+          <textarea
+            value={right}
+            onChange={(e) => setRight(e.target.value)}
+            spellCheck={false}
+            className="flex-1 resize-none bg-zinc-950 p-3 font-mono text-xs text-zinc-200 focus:outline-none"
+          />
+        </div>
+      </div>
+
+      <div className="flex-1 overflow-auto p-3">
+        {parseError && (
+          <div className="mb-2 rounded border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 font-mono text-xs text-amber-300">
+            JSON parse fallback to raw diff: {parseError}
+          </div>
+        )}
+        <div className="overflow-hidden rounded-lg border border-zinc-800 font-mono text-xs">
+          {rows.length === 0 ? (
+            <div className="p-6 text-center text-zinc-500">
+              No differences found.
+            </div>
+          ) : (
+            rows.map((r, idx) => (
+              <div
+                key={idx}
+                className={`flex items-start gap-3 px-3 py-0.5 ${
+                  r.type === 'add'
+                    ? 'bg-emerald-500/10 text-emerald-300'
+                    : r.type === 'del'
+                      ? 'bg-rose-500/10 text-rose-300'
+                      : 'text-zinc-400'
+                }`}
+              >
+                <span className="w-8 shrink-0 select-none text-right text-[10px] text-zinc-600">
+                  {r.leftNo ?? ''}
+                </span>
+                <span className="w-8 shrink-0 select-none text-right text-[10px] text-zinc-600">
+                  {r.rightNo ?? ''}
+                </span>
+                <span className="w-3 shrink-0 select-none font-bold">
+                  {r.type === 'add' ? '+' : r.type === 'del' ? '-' : ' '}
+                </span>
+                <pre className="flex-1 whitespace-pre-wrap break-all">
+                  {r.line || ' '}
+                </pre>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

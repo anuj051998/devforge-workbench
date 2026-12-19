@@ -39,6 +39,7 @@ const DEFAULT_FEATURES: FeatureToggles = {
   mock: false,
   loadTest: false,
   environments: false,
+  workbench: true,
 };
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -636,13 +637,14 @@ export function SettingsPage({
                       ['mock', 'Local Mock Server', 'Mock routes with params, query, and JS validation'],
                       ['loadTest', 'HTTP Load Tester', 'Concurrent load benchmarking & latency percentiles'],
                       ['environments', 'Environments & Variables', 'Environment & global variable management'],
+                      ['workbench', 'Air-Gapped Dev Workbench', 'Mermaid Diagrams, Deep Diff, JSON Explorer, Regex/Cron & X.509 Certs'],
                     ] as const
                   ).map(([key, title, desc]) => {
                     const currentFeatures = {
                       ...DEFAULT_FEATURES,
                       ...(settings.features ?? {}),
                     };
-                    const enabled = currentFeatures[key];
+                    const enabled = Boolean(currentFeatures[key]);
                     return (
                       <div
                         key={key}

@@ -216,6 +216,7 @@ export interface FeatureToggles {
   mock: boolean;
   loadTest: boolean;
   environments: boolean;
+  workbench?: boolean;
 }
 
 export interface AppSettings {

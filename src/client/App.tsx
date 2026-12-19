@@ -8,6 +8,7 @@ import {
   Gauge,
   GitBranch,
   Globe,
+  LayoutGrid,
   ListChecks,
   Plus,
   Radio,
@@ -17,6 +18,7 @@ import {
   Settings,
   Terminal,
   Trash2,
+  Workflow,
   Wrench,
   X,
 } from 'lucide-react';
@@ -32,6 +34,7 @@ import type {
   ProjectData,
   ProjectMeta,
 } from '../shared/types';
+import type { WorkbenchTabId } from '../shared/workbenchTypes';
 import { api } from './api';
 import { CollectionEditor } from './components/CollectionEditor';
 import { CommandPalette } from './components/CommandPalette';
@@ -82,8 +85,19 @@ const SettingsPage = lazy(() =>
 const WsPage = lazy(() =>
   import('./pages/WsPage').then((m) => ({ default: m.WsPage }))
 );
+const ToolsLauncherPage = lazy(() =>
+  import('./tools/launcher/ToolsLauncherPage').then((m) => ({
+    default: m.ToolsLauncherPage,
+  }))
+);
+const WorkbenchPage = lazy(() =>
+  import('./tools/workbench/WorkbenchPage').then((m) => ({
+    default: m.WorkbenchPage,
+  }))
+);
 
 type AppPage =
+  | 'launcher'
   | 'http'
   | 'flows'
   | 'mcp'
@@ -96,11 +110,13 @@ type AppPage =
   | 'load-test'
   | 'environments'
   | 'projects'
-  | 'settings';
+  | 'settings'
+  | 'workbench';
 
 function getPageFromHash(): AppPage {
   const h = window.location.hash.replace(/^#\/?/, '').toLowerCase();
   if (
+    h === 'launcher' ||
     h === 'flows' ||
     h === 'mcp' ||
     h === 'ws' ||
@@ -112,7 +128,8 @@ function getPageFromHash(): AppPage {
     h === 'load-test' ||
     h === 'environments' ||
     h === 'projects' ||
-    h === 'settings'
+    h === 'settings' ||
+    h === 'workbench'
   ) {
     return h;
   }
@@ -161,6 +178,7 @@ function makeBlankRequest(name = 'New Request'): HttpRequestItem {
 
 export function App() {
   const [page, setPage] = useState<AppPage>(getPageFromHash);
+  const [workbenchTab, setWorkbenchTab] = useState<WorkbenchTabId>('diagrams');
   const [config, setConfig] = useState<GlobalConfig | null>(null);
   const [project, setProject] = useState<ProjectData | null>(null);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
@@ -482,6 +500,23 @@ export function App() {
           e.preventDefault();
           closeTab(activeTabId);
         }
+      } else if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        if (e.key === '1') {
+          e.preventDefault();
+          navigate('launcher');
+        } else if (e.key === '2') {
+          e.preventDefault();
+          navigate('http');
+        } else if (e.key === '3') {
+          e.preventDefault();
+          navigate('workbench');
+        } else if (e.key === '4') {
+          e.preventDefault();
+          navigate('flows');
+        } else if (e.key === '5') {
+          e.preventDefault();
+          navigate('mcp');
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -606,17 +641,33 @@ export function App() {
       {/* Multi-Page Activity Navigation Rail */}
       <nav className="flex w-16 shrink-0 flex-col items-center justify-between border-r border-zinc-800 bg-zinc-950 py-3">
         <div className="flex flex-col items-center gap-1.5">
-          <div
-            className="mb-2 flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600 font-mono text-xs font-bold text-white shadow-sm"
-            title="LocalPost — Local-First API Studio"
+          <button
+            type="button"
+            onClick={() => navigate('launcher')}
+            className="mb-1 flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600 font-mono text-xs font-bold text-white shadow-sm hover:bg-indigo-500"
+            title="Tools Cockpit Home (Alt+1)"
           >
             LP
-          </div>
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('launcher')}
+            title="All Tools Dashboard (Alt+1)"
+            className={`flex h-10 w-12 flex-col items-center justify-center rounded-lg text-[10px] transition ${
+              page === 'launcher'
+                ? 'bg-indigo-500/20 text-indigo-400 ring-1 ring-indigo-500/40'
+                : 'text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200'
+            }`}
+          >
+            <LayoutGrid className="h-4 w-4" />
+            <span className="mt-0.5 font-medium">Home</span>
+          </button>
           {(
             [
-              ['http', 'HTTP', 'HTTP / REST APIs', Send, 'http'],
-              ['flows', 'Flows', 'API Flow Sequence Builder', GitBranch, 'flows'],
-              ['mcp', 'MCP', 'MCP Studio', Cpu, 'mcp'],
+              ['http', 'HTTP', 'HTTP / REST APIs (Alt+2)', Send, 'http'],
+              ['workbench', 'Work', 'Air-Gapped Dev Workbench & Diagrams (Alt+3)', Workflow, 'workbench'],
+              ['flows', 'Flows', 'API Flow Sequence Builder (Alt+4)', GitBranch, 'flows'],
+              ['mcp', 'MCP', 'MCP Studio (Alt+5)', Cpu, 'mcp'],
               ['ws', 'WS/SSE', 'WebSocket & SSE Tester', Radio, 'ws'],
               ['grpc', 'gRPC', 'gRPC Studio', FileCode2, 'grpc'],
               ['runner', 'Runner', 'Collection Runner & Performance Stats', ListChecks, 'runner'],
@@ -638,7 +689,9 @@ export function App() {
                 mock: false,
                 loadTest: false,
                 environments: false,
+                workbench: true,
               };
+              if (toggleKey === 'workbench') return features.workbench !== false;
               return features[toggleKey];
             })
             .map(([key, shortLabel, title, Icon]) => {
@@ -746,6 +799,7 @@ export function App() {
         const f = appSettings.features;
         const featureMap: Record<string, keyof NonNullable<typeof f> | undefined> = {
           http: 'http',
+          workbench: 'workbench',
           flows: 'flows',
           mcp: 'mcp',
           ws: 'ws',
@@ -806,7 +860,19 @@ export function App() {
             </div>
           }
         >
-          {page === 'flows' ? (
+          {page === 'launcher' ? (
+            <ToolsLauncherPage
+              project={project}
+              features={appSettings.features}
+              onNavigate={(target, wbTab) => {
+                if (wbTab) setWorkbenchTab(wbTab);
+                navigate(target);
+              }}
+              onOpenCommandPalette={() => setShowCommandPalette(true)}
+            />
+          ) : page === 'workbench' ? (
+            <WorkbenchPage project={project} initialTab={workbenchTab} />
+          ) : page === 'flows' ? (
             <FlowsPage project={project} />
           ) : page === 'mcp' ? (
             <McpPage
