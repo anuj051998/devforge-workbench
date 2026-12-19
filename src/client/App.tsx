@@ -1610,11 +1610,20 @@ export function App() {
                         const colEnv = col?.environments?.find(
                           (e) => e.id === col.activeEnvironmentId
                         );
+                        const fallbackColVars = col
+                          ? []
+                          : project.collections.flatMap((c) => {
+                              const ce = c.environments?.find(
+                                (e) => e.id === c.activeEnvironmentId
+                              );
+                              return [...c.variables, ...(ce?.variables ?? [])];
+                            });
                         for (const list of [
                           config.globalVariables,
                           activeEnv?.variables ?? [],
                           col?.variables ?? [],
                           colEnv?.variables ?? [],
+                          fallbackColVars,
                         ]) {
                           for (const item of list) {
                             if (item.enabled && item.key.trim()) {

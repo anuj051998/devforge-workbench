@@ -144,13 +144,21 @@ export function RequestEditor({
 
   const autocompleteItems = useMemo(() => {
     if (urlVarQuery === null) return [];
-    const entries: Array<{ name: string; preview: string }> = [
-      ...Object.entries(availableVars).map(([k, v]) => ({ name: k, preview: v || '(empty)' })),
-      ...mockVars.map((m) => ({ name: m.name, preview: m.description })),
+    const entries: Array<{ name: string; preview: string; isCustom?: boolean }> = [
+      ...Object.entries(availableVars).map(([k, v]) => ({
+        name: k,
+        preview: v || '(empty)',
+        isCustom: true,
+      })),
+      ...mockVars.map((m) => ({
+        name: m.name,
+        preview: m.description,
+        isCustom: false,
+      })),
     ];
     return entries
       .filter((e) => e.name.toLowerCase().includes(urlVarQuery))
-      .slice(0, 10);
+      .slice(0, 30);
   }, [urlVarQuery, availableVars, mockVars]);
 
   const insertUrlVar = (varName: string) => {
@@ -508,7 +516,7 @@ export function RequestEditor({
           />
 
           {urlFocused && autocompleteItems.length > 0 && (
-            <div className="absolute left-0 top-10 z-40 w-96 rounded-lg border border-zinc-800 bg-zinc-950 p-1.5 shadow-xl">
+            <div className="absolute left-0 top-10 z-40 max-h-72 w-96 overflow-y-auto rounded-lg border border-zinc-800 bg-zinc-950 p-1.5 shadow-xl">
               <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
                 Insert Variable
               </div>
@@ -522,7 +530,9 @@ export function RequestEditor({
                   }}
                   className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs hover:bg-zinc-900"
                 >
-                  <code className="text-indigo-400">{`{{${item.name}}}`}</code>
+                  <code className={item.isCustom ? 'text-emerald-400' : 'text-indigo-400'}>
+                    {`{{${item.name}}}`}
+                  </code>
                   <span className="max-w-48 truncate font-mono text-[10px] text-zinc-500">
                     {item.preview}
                   </span>
