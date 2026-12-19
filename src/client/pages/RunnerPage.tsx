@@ -28,6 +28,7 @@ import {
   StatusDoughnutChart,
 } from '../components/shared/Charts';
 import { methodColor } from '../components/Sidebar';
+import { exportReportAsPdf } from '../utils/pdfExport';
 import { useToast } from '../components/ToastProvider';
 
 function formatBytes(bytes: number): string {
@@ -191,6 +192,7 @@ export function RunnerPage({ project }: { project: ProjectData }) {
   const [runHistory, setRunHistory] = useState<RunSnapshot[]>([]);
   const [compareRunId, setCompareRunId] = useState<string>('');
   const abortRef = useRef<AbortController | null>(null);
+  const reportRef = useRef<HTMLDivElement>(null);
   const { notify } = useToast();
 
   const historyKey = `localpost:runner-history:${project.folderPath}`;
@@ -500,6 +502,44 @@ export function RunnerPage({ project }: { project: ProjectData }) {
                 <Download className="h-3.5 w-3.5" />
                 Markdown
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!stats) return;
+                  exportReportAsPdf({
+                    title: `Collection Performance Report — ${stats.collectionName}`,
+                    subtitle: `Total Time: ${stats.totalDurationMs} ms`,
+                    containerEl: reportRef.current,
+                    metrics: [
+                      { label: 'Total Calls', value: String(stats.totalRequests) },
+                      { label: 'Success Rate', value: `${stats.totalRequests ? Math.round((stats.succeeded / stats.totalRequests) * 100) : 0}%` },
+                      { label: 'Throughput', value: `${stats.rps} req/s` },
+                      { label: 'Avg Latency', value: `${stats.avgMs} ms` },
+                      { label: 'p95 Latency', value: `${stats.p95Ms} ms` },
+                    ],
+                    tables: [
+                      {
+                        title: 'Endpoint Performance Breakdown',
+                        headers: ['Method', 'Endpoint', 'Calls', 'OK / Fail', 'Min', 'Avg', 'p95', 'Max'],
+                        rows: stats.endpoints.map((ep) => [
+                          ep.method,
+                          ep.name,
+                          String(ep.count),
+                          `${ep.successCount} / ${ep.failCount}`,
+                          `${ep.minMs} ms`,
+                          `${ep.avgMs} ms`,
+                          `${ep.p95Ms} ms`,
+                          `${ep.maxMs} ms`,
+                        ]),
+                      },
+                    ],
+                  });
+                }}
+                className="inline-flex items-center gap-1 rounded bg-indigo-600 px-3 py-1.5 font-medium text-white hover:bg-indigo-500"
+              >
+                <Download className="h-3.5 w-3.5" />
+                PDF
+              </button>
             </>
           )}
         </div>
@@ -662,7 +702,7 @@ export function RunnerPage({ project }: { project: ProjectData }) {
       </div>
 
       {/* Main Full-Screen Dashboard */}
-      <div className="flex-1 overflow-y-auto p-5">
+      <div ref={reportRef} className="flex-1 overflow-y-auto p-5">
         {!stats ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-800 bg-zinc-900/20 p-10 text-center">
             <Activity className="h-8 w-8 text-zinc-600" />

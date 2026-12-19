@@ -13,6 +13,7 @@ import {
   LatencyLineChart,
   StatusDoughnutChart,
 } from '../components/shared/Charts';
+import { exportReportAsPdf } from '../utils/pdfExport';
 import { useToast } from '../components/ToastProvider';
 import { useRealtimeEvent } from '../realtime';
 
@@ -90,6 +91,7 @@ export function LoadTestPage({
     statusCounts: Record<string, number>;
   } | null>(null);
   const activeRunIdRef = useRef<string | null>(null);
+  const reportRef = useRef<HTMLDivElement>(null);
   const { notify } = useToast();
 
   useRealtimeEvent('loadtest', (ev) => {
@@ -223,14 +225,54 @@ export function LoadTestPage({
             </div>
           </div>
           {result && (
-            <button
-              type="button"
-              onClick={exportCsv}
-              className="inline-flex items-center gap-1.5 rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-zinc-200 hover:bg-zinc-800"
-            >
-              <Download className="h-3.5 w-3.5" />
-              Export CSV
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={exportCsv}
+                className="inline-flex items-center gap-1.5 rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-zinc-200 hover:bg-zinc-800"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Export CSV
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  exportReportAsPdf({
+                    title: 'HTTP Load Test Report',
+                    subtitle: `${method} ${url}`,
+                    containerEl: reportRef.current,
+                    metrics: [
+                      { label: 'Total Requests', value: String(result.totalRequests) },
+                      { label: 'Throughput', value: `${result.rps} req/s` },
+                      { label: 'Succeeded', value: String(result.succeeded) },
+                      { label: 'Error Rate', value: `${errorRate}%` },
+                      { label: 'p95 Latency', value: `${result.p95Ms} ms` },
+                      { label: 'Data Total', value: formatBytes(result.totalBytes) },
+                    ],
+                    tables: [
+                      {
+                        title: 'Latency Percentiles',
+                        headers: ['Min', 'Avg', 'p50', 'p95', 'p99', 'Max'],
+                        rows: [
+                          [
+                            `${result.minMs} ms`,
+                            `${result.avgMs} ms`,
+                            `${result.p50Ms} ms`,
+                            `${result.p95Ms} ms`,
+                            `${result.p99Ms} ms`,
+                            `${result.maxMs} ms`,
+                          ],
+                        ],
+                      },
+                    ],
+                  })
+                }
+                className="inline-flex items-center gap-1.5 rounded bg-indigo-600 px-3 py-1.5 font-medium text-white hover:bg-indigo-500"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Export PDF
+              </button>
+            </div>
           )}
         </div>
 
@@ -428,7 +470,7 @@ export function LoadTestPage({
         )}
 
         {result && (
-          <div className="flex flex-col gap-4">
+          <div ref={reportRef} className="flex flex-col gap-4">
             <div className="grid grid-cols-6 gap-3">
               <Metric label="Total Requests" value={String(result.totalRequests)} />
               <Metric label="Throughput" value={`${result.rps} req/s`} accent="text-indigo-400" />
