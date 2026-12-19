@@ -459,8 +459,10 @@ export function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-        e.preventDefault();
-        void handleSaveTab();
+        if (page === 'http') {
+          e.preventDefault();
+          void handleSaveTab();
+        }
       } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
         e.preventDefault();
         setShowFindReplace((v) => !v);
@@ -479,7 +481,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleSaveTab, activeTabId]);
+  }, [handleSaveTab, activeTabId, page]);
 
   // Watch active project folder for external edits (e.g. git pull)
   useEffect(() => {

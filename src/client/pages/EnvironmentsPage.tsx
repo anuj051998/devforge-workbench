@@ -1,5 +1,5 @@
 import { Check, Copy, FolderGit2, Globe, Plus, Save, Trash2, Upload } from 'lucide-react';
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { Collection, Environment, GlobalConfig, ProjectData } from '../../shared/types';
 import { api } from '../api';
 import { CodeEditor } from '../components/CodeEditor';
@@ -77,7 +77,7 @@ export function EnvironmentsPage({
     notify(`Created "${newEnv.name}" in ${col.name}`, 'success');
   };
 
-  const handleSave = async () => {
+  const handleSave = useCallback(async () => {
     setSaving(true);
     try {
       if (selectedEnv) {
@@ -91,7 +91,18 @@ export function EnvironmentsPage({
     } finally {
       setSaving(false);
     }
-  };
+  }, [selectedEnv, selectedCol, selectedColForEnv, onSaveEnvironment, onSaveCollection, notify]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        void handleSave();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleSave]);
 
   const activeVars =
     selectedEnv?.variables ?? selectedCol?.variables ?? selectedColEnv?.variables ?? [];

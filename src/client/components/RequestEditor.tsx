@@ -184,11 +184,15 @@ export function RequestEditor({
       if (parsed.length > 0) nextParams = parsed;
     }
 
-    // Auto-detect :param or {param} path variables (ignoring {{envVar}})
-    const pathOnly = (qIdx !== -1 ? val.slice(0, qIdx) : val).replace(/\{\{[^}]+\}\}/g, '');
+    // Auto-detect :param or {param} path variables (strictly ignoring {{envVar}}, even while typing)
+    const pathOnly = (qIdx !== -1 ? val.slice(0, qIdx) : val)
+      .replace(/\{\{[^}]*\}\}?/g, '')
+      .replace(/\{\{[^}]*$/g, '');
     const detectedKeys = new Set<string>();
     for (const m of pathOnly.matchAll(/:([a-zA-Z_][a-zA-Z0-9_]*)/g)) detectedKeys.add(m[1]);
-    for (const m of pathOnly.matchAll(/\{([a-zA-Z_][a-zA-Z0-9_]*)\}/g)) detectedKeys.add(m[1]);
+    for (const m of pathOnly.matchAll(/(?<!\{)\{([a-zA-Z_][a-zA-Z0-9_]*)\}(?!\})/g)) {
+      detectedKeys.add(m[1]);
+    }
 
     let nextPathParams = request.pathParams;
     if (detectedKeys.size > 0) {
