@@ -14,6 +14,10 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import mermaid from 'mermaid';
+import {
+  EditorFindReplaceBar,
+  useEditorFindShortcut,
+} from '../../../components/EditorFindReplaceBar';
 import { ResizableSplit } from '../../../components/ResizableSplit';
 import { useEffect, useRef, useState } from 'react';
 import type { ApiFlow, ProjectData } from '../../../../shared/types';
@@ -109,6 +113,16 @@ export function DiagramStudio({
     typeof document !== 'undefined' && document.documentElement.classList.contains('light')
   );
   const svgContainerRef = useRef<HTMLDivElement>(null);
+  const dslEditorRef = useRef<HTMLTextAreaElement>(null);
+  const {
+    findOpen,
+    showReplace,
+    seedQuery,
+    openFind,
+    toggleReplace,
+    closeFind,
+    onFindKeyDown,
+  } = useEditorFindShortcut(dslEditorRef);
 
   useEffect(() => {
     const obs = new MutationObserver(() => {
@@ -493,11 +507,30 @@ export function DiagramStudio({
           defaultRatio={45}
           hideLeft={fullscreen}
           left={
-            <div className="flex h-full flex-col bg-zinc-950">
-              <div className="border-b border-zinc-800/80 px-3 py-1.5 text-[11px] font-medium text-zinc-500">
-                Mermaid DSL (100% Offline)
+            <div className="flex h-full flex-col bg-zinc-950" onKeyDown={onFindKeyDown}>
+              <div className="flex items-center justify-between border-b border-zinc-800/80 px-3 py-1.5 text-[11px] font-medium text-zinc-500">
+                <span>Mermaid DSL (100% Offline)</span>
+                <button
+                  type="button"
+                  onClick={openFind}
+                  title="Find & Replace (Ctrl+F / Ctrl+H)"
+                  className="rounded px-1.5 py-0.5 text-[10px] text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+                >
+                  Ctrl+F
+                </button>
               </div>
+              <EditorFindReplaceBar
+                open={findOpen}
+                showReplace={showReplace}
+                onToggleReplace={toggleReplace}
+                onClose={closeFind}
+                text={code}
+                onChangeText={setCode}
+                textareaRef={dslEditorRef}
+                initialQuery={seedQuery}
+              />
               <textarea
+                ref={dslEditorRef}
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 spellCheck={false}

@@ -1,5 +1,9 @@
 import { Copy, FileText, Printer, Upload } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import {
+  EditorFindReplaceBar,
+  useEditorFindShortcut,
+} from '../../../components/EditorFindReplaceBar';
 import { ResizableSplit } from '../../../components/ResizableSplit';
 import { useToast } from '../../../components/ToastProvider';
 
@@ -162,6 +166,16 @@ Offline **Markdown Preview** with GitHub-flavored tables, code blocks, and check
 
 export function MarkdownPreviewPanel() {
   const { notify } = useToast();
+  const editorRef = useRef<HTMLTextAreaElement>(null);
+  const {
+    findOpen,
+    showReplace,
+    seedQuery,
+    openFind,
+    toggleReplace,
+    closeFind,
+    onFindKeyDown,
+  } = useEditorFindShortcut(editorRef);
   const [md, setMd] = useState(SAMPLE_MD);
 
   const renderedHtml = useMemo(() => markdownToHtml(md), [md]);
@@ -223,11 +237,30 @@ export function MarkdownPreviewPanel() {
       <ResizableSplit
         storageKey="lp-split-markdown-preview"
         left={
-          <div className="flex h-full flex-col">
-            <div className="bg-zinc-900/50 px-3 py-1.5 text-[11px] font-medium text-zinc-400">
-              Markdown Source
+          <div className="flex h-full flex-col" onKeyDown={onFindKeyDown}>
+            <div className="flex items-center justify-between bg-zinc-900/50 px-3 py-1.5 text-[11px] font-medium text-zinc-400">
+              <span>Markdown Source</span>
+              <button
+                type="button"
+                onClick={openFind}
+                title="Find & Replace (Ctrl+F / Ctrl+H)"
+                className="rounded px-1.5 py-0.5 text-[10px] text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+              >
+                Ctrl+F Find / Replace
+              </button>
             </div>
+            <EditorFindReplaceBar
+              open={findOpen}
+              showReplace={showReplace}
+              onToggleReplace={toggleReplace}
+              onClose={closeFind}
+              text={md}
+              onChangeText={setMd}
+              textareaRef={editorRef}
+              initialQuery={seedQuery}
+            />
             <textarea
+              ref={editorRef}
               value={md}
               onChange={(e) => setMd(e.target.value)}
               spellCheck={false}

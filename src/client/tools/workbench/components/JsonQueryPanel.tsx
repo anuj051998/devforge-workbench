@@ -1,6 +1,10 @@
 import { Braces, Download, Play, Sparkles, Upload } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { JsonQueryResult } from '../../../../shared/workbenchTypes';
+import {
+  EditorFindReplaceBar,
+  useEditorFindShortcut,
+} from '../../../components/EditorFindReplaceBar';
 import { ResizableSplit } from '../../../components/ResizableSplit';
 import { useToast } from '../../../components/ToastProvider';
 import { workbenchApi } from '../workbenchApi';
@@ -195,6 +199,16 @@ export function JsonQueryPanel({
   const [running, setRunning] = useState(false);
 
   const queryInputRef = useRef<HTMLTextAreaElement>(null);
+  const jsonEditorRef = useRef<HTMLTextAreaElement>(null);
+  const {
+    findOpen,
+    showReplace,
+    seedQuery,
+    openFind,
+    toggleReplace,
+    closeFind,
+    onFindKeyDown,
+  } = useEditorFindShortcut(jsonEditorRef);
   const [acOpen, setAcOpen] = useState(false);
   const [acIndex, setAcIndex] = useState(0);
   const [cursorPos, setCursorPos] = useState(0);
@@ -396,12 +410,33 @@ export function JsonQueryPanel({
         storageKey="lp-split-json-query"
         defaultRatio={45}
         left={
-          <div className="flex h-full flex-col">
-            <div className="bg-zinc-900/50 px-3 py-1.5 text-[11px] font-medium text-zinc-400">
-              Source JSON Payload (queried as table{' '}
-              <code className="text-indigo-300">data</code> in SQL mode)
+          <div className="flex h-full flex-col" onKeyDown={onFindKeyDown}>
+            <div className="flex items-center justify-between bg-zinc-900/50 px-3 py-1.5 text-[11px] font-medium text-zinc-400">
+              <span>
+                Source JSON Payload (queried as table{' '}
+                <code className="text-indigo-300">data</code> in SQL mode)
+              </span>
+              <button
+                type="button"
+                onClick={openFind}
+                title="Find & Replace (Ctrl+F / Ctrl+H)"
+                className="rounded px-1.5 py-0.5 text-[10px] text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+              >
+                Ctrl+F
+              </button>
             </div>
+            <EditorFindReplaceBar
+              open={findOpen}
+              showReplace={showReplace}
+              onToggleReplace={toggleReplace}
+              onClose={closeFind}
+              text={jsonText}
+              onChangeText={setJsonText}
+              textareaRef={jsonEditorRef}
+              initialQuery={seedQuery}
+            />
             <textarea
+              ref={jsonEditorRef}
               value={jsonText}
               onChange={(e) => setJsonText(e.target.value)}
               spellCheck={false}

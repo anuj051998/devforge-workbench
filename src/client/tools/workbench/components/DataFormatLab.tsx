@@ -1,5 +1,9 @@
 import { Copy, Table2, Upload, Wand2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import {
+  EditorFindReplaceBar,
+  useEditorFindShortcut,
+} from '../../../components/EditorFindReplaceBar';
 import { ResizableSplit } from '../../../components/ResizableSplit';
 import { useToast } from '../../../components/ToastProvider';
 
@@ -62,6 +66,16 @@ function formatSqlQuery(sql: string): string {
 
 export function DataFormatLab() {
   const { notify } = useToast();
+  const editorRef = useRef<HTMLTextAreaElement>(null);
+  const {
+    findOpen,
+    showReplace,
+    seedQuery,
+    openFind,
+    toggleReplace,
+    closeFind,
+    onFindKeyDown,
+  } = useEditorFindShortcut(editorRef);
   const [mode, setMode] = useState<FormatAction>('json-to-md');
   const [input, setInput] = useState(
     '[\n  { "id": 1, "service": "auth-api", "status": "healthy", "p95_ms": 42 },\n  { "id": 2, "service": "orders-api", "status": "degraded", "p95_ms": 215 }\n]'
@@ -203,14 +217,35 @@ export function DataFormatLab() {
       <ResizableSplit
         storageKey="lp-split-data-format-lab"
         left={
-          <div className="flex h-full flex-col">
+          <div className="flex h-full flex-col" onKeyDown={onFindKeyDown}>
             <div className="flex items-center justify-between bg-zinc-900/50 px-3 py-1.5 text-[11px] font-medium text-zinc-400">
               <span>Input</span>
-              <span className="flex items-center gap-1 text-[10px] text-zinc-500">
-                <Wand2 className="h-3 w-3" /> Live transform
-              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={openFind}
+                  title="Find & Replace (Ctrl+F / Ctrl+H)"
+                  className="rounded px-1.5 py-0.5 text-[10px] text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+                >
+                  Ctrl+F
+                </button>
+                <span className="flex items-center gap-1 text-[10px] text-zinc-500">
+                  <Wand2 className="h-3 w-3" /> Live transform
+                </span>
+              </div>
             </div>
+            <EditorFindReplaceBar
+              open={findOpen}
+              showReplace={showReplace}
+              onToggleReplace={toggleReplace}
+              onClose={closeFind}
+              text={input}
+              onChangeText={setInput}
+              textareaRef={editorRef}
+              initialQuery={seedQuery}
+            />
             <textarea
+              ref={editorRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               spellCheck={false}

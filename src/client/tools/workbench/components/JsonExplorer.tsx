@@ -1,6 +1,10 @@
 import yaml from 'js-yaml';
 import { Braces, ChevronDown, ChevronRight, Copy, Search, Upload, Wand2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  EditorFindReplaceBar,
+  useEditorFindShortcut,
+} from '../../../components/EditorFindReplaceBar';
 import { JsonHighlight } from '../../../components/JsonHighlight';
 import { ResizableSplit } from '../../../components/ResizableSplit';
 import { useToast } from '../../../components/ToastProvider';
@@ -520,6 +524,16 @@ export function JsonExplorer({
   });
 
   const highlightScrollRef = useRef<HTMLDivElement>(null);
+  const inputEditorRef = useRef<HTMLTextAreaElement>(null);
+  const {
+    findOpen,
+    showReplace,
+    seedQuery,
+    openFind,
+    toggleReplace,
+    closeFind,
+    onFindKeyDown,
+  } = useEditorFindShortcut(inputEditorRef);
 
   const { parsed, error } = useMemo(() => {
     try {
@@ -815,10 +829,28 @@ export function JsonExplorer({
       <ResizableSplit
         storageKey="lp-split-json-explorer"
         left={
-          <div className="flex h-full flex-col overflow-hidden">
-            <div className="bg-zinc-900/50 px-3 py-1.5 text-[11px] font-medium text-zinc-400">
-              Input JSON / YAML (Syntax Highlighted)
+          <div className="flex h-full flex-col overflow-hidden" onKeyDown={onFindKeyDown}>
+            <div className="flex items-center justify-between bg-zinc-900/50 px-3 py-1.5 text-[11px] font-medium text-zinc-400">
+              <span>Input JSON / YAML (Syntax Highlighted)</span>
+              <button
+                type="button"
+                onClick={openFind}
+                title="Find & Replace (Ctrl+F / Ctrl+H)"
+                className="rounded px-1.5 py-0.5 text-[10px] text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+              >
+                Ctrl+F Find / Replace
+              </button>
             </div>
+            <EditorFindReplaceBar
+              open={findOpen}
+              showReplace={showReplace}
+              onToggleReplace={toggleReplace}
+              onClose={closeFind}
+              text={input}
+              onChangeText={setInput}
+              textareaRef={inputEditorRef}
+              initialQuery={seedQuery}
+            />
             <div className="relative flex-1 overflow-hidden bg-zinc-950">
               <div
                 ref={highlightScrollRef}
@@ -828,6 +860,7 @@ export function JsonExplorer({
                 <JsonHighlight code={input} fontSize={12} wordWrap={false} />
               </div>
               <textarea
+                ref={inputEditorRef}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onScroll={(e) => {
