@@ -9,6 +9,7 @@ import {
   Plus,
   Save,
   Trash2,
+  Upload,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -421,6 +422,21 @@ export function DiagramStudio({
             >
               <ZoomIn className="h-3.5 w-3.5" />
             </button>
+            <label className="flex cursor-pointer items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 hover:bg-zinc-800">
+              <Upload className="h-3.5 w-3.5" /> Load File
+              <input
+                type="file"
+                accept=".mmd,.mermaid,.md,.txt"
+                className="hidden"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  setCode(await f.text());
+                  setName(f.name.replace(/\.[^.]+$/, ''));
+                  e.target.value = '';
+                }}
+              />
+            </label>
             <button
               type="button"
               onClick={downloadSvg}

@@ -1,4 +1,4 @@
-import { Clock, Regex } from 'lucide-react';
+import { Clock, Regex, Upload } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { ResizableSplit } from '../../../components/ResizableSplit';
 
@@ -113,9 +113,25 @@ export function RegexCronLab() {
       className="flex-1 overflow-hidden bg-zinc-950"
       left={
         <div className="flex h-full flex-col overflow-auto p-4">
-        <div className="mb-3 flex items-center gap-2">
-          <Regex className="h-4 w-4 text-indigo-400" />
-          <h2 className="text-sm font-semibold text-zinc-100">Regex Tester</h2>
+        <div className="mb-3 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Regex className="h-4 w-4 text-indigo-400" />
+            <h2 className="text-sm font-semibold text-zinc-100">Regex Tester</h2>
+          </div>
+          <label className="flex cursor-pointer items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-300 hover:bg-zinc-800">
+            <Upload className="h-3 w-3" /> Load Sample
+            <input
+              type="file"
+              accept=".txt,.log,.json,.csv,.md"
+              className="hidden"
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                setSample(await f.text());
+                e.target.value = '';
+              }}
+            />
+          </label>
         </div>
 
         <div className="flex gap-2">

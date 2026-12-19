@@ -4,6 +4,7 @@ import {
   Copy,
   Eye,
   Search,
+  Upload,
   Wand2,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -226,6 +227,21 @@ export function JsonPreviewPanel() {
           >
             Collapse All
           </button>
+          <label className="flex cursor-pointer items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-200 hover:bg-zinc-800">
+            <Upload className="h-3 w-3" /> Load File
+            <input
+              type="file"
+              accept=".json,.txt"
+              className="hidden"
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                setInput(await f.text());
+                notify(`Loaded ${f.name}`, 'success');
+                e.target.value = '';
+              }}
+            />
+          </label>
           <button
             type="button"
             onClick={() => {

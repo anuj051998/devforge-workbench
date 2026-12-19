@@ -1,4 +1,4 @@
-import { Copy, FileText, Printer } from 'lucide-react';
+import { Copy, FileText, Printer, Upload } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { ResizableSplit } from '../../../components/ResizableSplit';
 import { useToast } from '../../../components/ToastProvider';
@@ -185,6 +185,21 @@ export function MarkdownPreviewPanel() {
           </span>
         </div>
         <div className="flex items-center gap-2">
+          <label className="flex cursor-pointer items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 hover:bg-zinc-800">
+            <Upload className="h-3.5 w-3.5" /> Load File
+            <input
+              type="file"
+              accept=".md,.markdown,.txt"
+              className="hidden"
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                setMd(await f.text());
+                notify(`Loaded ${f.name}`, 'success');
+                e.target.value = '';
+              }}
+            />
+          </label>
           <button
             type="button"
             onClick={() => {
