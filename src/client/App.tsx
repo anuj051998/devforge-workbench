@@ -724,7 +724,10 @@ export function App() {
         onNewRequest: handleNewScratchTab,
         onOpenCommandPalette: () => setShowCommandPalette(true),
         onOpenFindReplace: () => setShowFindReplace(true),
-        onOpenDevToolbox: () => setShowDevToolbox(true),
+        onOpenDevToolbox: () => {
+          setToolsSeed({ tab: 'toolbox', key: Date.now() });
+          navigate('tools');
+        },
         onNavigate: (target) => navigate(target),
         onSendJsonToTools: (tab, jsonText) => {
           setToolsSeed({ tab, jsonText, key: Date.now() });
@@ -833,15 +836,6 @@ export function App() {
           </button>
           <button
             type="button"
-            onClick={() => setShowDevToolbox(true)}
-            title="Developer Toolbox (JWT Decoder & Quick Converters)"
-            className="flex h-10 w-12 flex-col items-center justify-center rounded-lg text-[10px] text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200"
-          >
-            <Wrench className="h-4 w-4" />
-            <span className="mt-0.5 font-medium">Tools</span>
-          </button>
-          <button
-            type="button"
             onClick={() => setShowFindReplace(true)}
             title="Global Find & Replace (Ctrl+Shift+F)"
             className="flex h-10 w-12 flex-col items-center justify-center rounded-lg text-[10px] text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200"
@@ -941,7 +935,11 @@ export function App() {
           }
         >
           {page === 'tools' ? (
-            <ToolsPage project={project} seed={toolsSeed} />
+            <ToolsPage
+              project={project}
+              seed={toolsSeed}
+              activeRequest={activeTab?.tabType === 'request' ? activeTab.request : null}
+            />
           ) : page === 'flows' ? (
             <FlowsPage
               project={project}

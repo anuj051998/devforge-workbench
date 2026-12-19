@@ -1,7 +1,8 @@
-import { Braces, Code2, GitCompare, Workflow } from 'lucide-react';
+import { Braces, Code2, GitCompare, Workflow, Wrench } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { ProjectData } from '../../shared/types';
+import type { HttpRequestItem, ProjectData } from '../../shared/types';
 import type { ToolsSeed, WorkbenchTabId } from '../../shared/workbenchTypes';
+import { DevToolboxModal } from '../components/DevToolboxModal';
 import { DeepDiffStudio } from '../tools/workbench/components/DeepDiffStudio';
 import { DiagramStudio } from '../tools/workbench/components/DiagramStudio';
 import { JsonExplorer } from '../tools/workbench/components/JsonExplorer';
@@ -16,14 +17,17 @@ const TABS: Array<{
   { id: 'json-query', label: 'JSON Query', icon: Braces },
   { id: 'diff', label: 'Deep Diff', icon: GitCompare },
   { id: 'json', label: 'JSON → C# / TS / Py / Go / SQL', icon: Code2 },
+  { id: 'toolbox', label: 'JWT & Converters', icon: Wrench },
 ];
 
 export function ToolsPage({
   project,
   seed,
+  activeRequest,
 }: {
   project: ProjectData;
   seed?: ToolsSeed | null;
+  activeRequest?: HttpRequestItem | null;
 }) {
   const [activeTab, setActiveTab] = useState<WorkbenchTabId>(seed?.tab ?? 'diagrams');
 
@@ -75,6 +79,9 @@ export function ToolsPage({
       )}
       {activeTab === 'json' && (
         <JsonExplorer initialJson={seed?.jsonText} seedKey={seed?.key} />
+      )}
+      {activeTab === 'toolbox' && (
+        <DevToolboxModal inline activeRequest={activeRequest} />
       )}
     </div>
   );

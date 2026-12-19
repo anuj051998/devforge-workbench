@@ -58,9 +58,11 @@ function extractJwtFromRequest(req?: HttpRequestItem | null): string {
 export function DevToolboxModal({
   activeRequest,
   onClose,
+  inline = false,
 }: {
   activeRequest?: HttpRequestItem | null;
-  onClose: () => void;
+  onClose?: () => void;
+  inline?: boolean;
 }) {
   const [tab, setTab] = useState<'jwt' | 'converters'>('jwt');
   const { notify } = useToast();
@@ -87,7 +89,7 @@ export function DevToolboxModal({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onClose?.();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -234,35 +236,41 @@ export function DevToolboxModal({
       ? decodedJwt.payload.iat * 1000
       : null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-      <div className="flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
-          <div className="flex items-center gap-2 text-xs font-semibold text-zinc-100">
-            <Wrench className="h-4 w-4 text-indigo-400" />
-            Developer Toolbox
+  const content = (
+    <div
+      className={
+        inline
+          ? 'flex flex-1 flex-col overflow-hidden bg-zinc-950'
+          : 'flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 shadow-2xl'
+      }
+    >
+      <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
+        <div className="flex items-center gap-2 text-xs font-semibold text-zinc-100">
+          <Wrench className="h-4 w-4 text-indigo-400" />
+          JWT Decoder &amp; Quick Converters
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="flex rounded-lg border border-zinc-800 bg-zinc-900 p-0.5 text-[11px]">
+            <button
+              type="button"
+              onClick={() => setTab('jwt')}
+              className={`rounded-md px-2.5 py-1 font-medium ${
+                tab === 'jwt' ? 'bg-indigo-600 text-white' : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              JWT Decoder
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('converters')}
+              className={`rounded-md px-2.5 py-1 font-medium ${
+                tab === 'converters' ? 'bg-indigo-600 text-white' : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              Quick Converters
+            </button>
           </div>
-          <div className="flex items-center gap-2">
-            <div className="flex rounded-lg border border-zinc-800 bg-zinc-900 p-0.5 text-[11px]">
-              <button
-                type="button"
-                onClick={() => setTab('jwt')}
-                className={`rounded-md px-2.5 py-1 font-medium ${
-                  tab === 'jwt' ? 'bg-indigo-600 text-white' : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                JWT Decoder
-              </button>
-              <button
-                type="button"
-                onClick={() => setTab('converters')}
-                className={`rounded-md px-2.5 py-1 font-medium ${
-                  tab === 'converters' ? 'bg-indigo-600 text-white' : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                Quick Converters
-              </button>
-            </div>
+          {!inline && onClose && (
             <button
               type="button"
               onClick={onClose}
@@ -270,8 +278,9 @@ export function DevToolboxModal({
             >
               <X className="h-4 w-4" />
             </button>
-          </div>
+          )}
         </div>
+      </div>
 
         <div className="flex-1 overflow-y-auto p-4 text-xs">
           {tab === 'jwt' ? (
@@ -530,6 +539,13 @@ export function DevToolboxModal({
           )}
         </div>
       </div>
+  );
+
+  if (inline) return content;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+      {content}
     </div>
   );
 }

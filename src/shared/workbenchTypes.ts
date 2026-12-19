@@ -2,7 +2,8 @@ export type WorkbenchTabId =
   | 'diagrams'
   | 'json-query'
   | 'diff'
-  | 'json';
+  | 'json'
+  | 'toolbox';
 
 export interface JsonQueryResult {
   columns: string[];
