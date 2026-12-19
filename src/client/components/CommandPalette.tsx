@@ -1,6 +1,6 @@
 import { Cpu, Search, Send, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import type { CollectionFolder, HttpRequestItem, ProjectData } from '../../shared/types';
+import type { CollectionFolder, FeatureToggles, HttpRequestItem, ProjectData } from '../../shared/types';
 import { methodColor } from './Sidebar';
 
 interface PaletteItem {
@@ -14,11 +14,13 @@ interface PaletteItem {
 
 export function CommandPalette({
   project,
+  features,
   onClose,
   onNavigate,
   onSelectRequest,
 }: {
   project: ProjectData;
+  features?: FeatureToggles;
   onClose: () => void;
   onNavigate: (
     page:
@@ -48,20 +50,22 @@ export function CommandPalette({
   }, [onClose]);
 
   const items = useMemo<PaletteItem[]>(() => {
-    const list: PaletteItem[] = [
-      { id: 'p-http', label: 'Go to HTTP / REST Studio', sub: 'Page', kind: 'page', onPick: () => onNavigate('http') },
-      { id: 'p-flows', label: 'Go to API Flows (Sequence Builder)', sub: 'Page', kind: 'page', onPick: () => onNavigate('flows') },
-      { id: 'p-mcp', label: 'Go to MCP Studio', sub: 'Page', kind: 'page', onPick: () => onNavigate('mcp') },
-      { id: 'p-ws', label: 'Go to WebSocket / SSE Tester', sub: 'Page', kind: 'page', onPick: () => onNavigate('ws') },
-      { id: 'p-grpc', label: 'Go to gRPC Studio', sub: 'Page', kind: 'page', onPick: () => onNavigate('grpc') },
-      { id: 'p-runner', label: 'Go to Collection Runner', sub: 'Page', kind: 'page', onPick: () => onNavigate('runner') },
-      { id: 'p-dash', label: 'Go to API Performance Dashboard', sub: 'Page', kind: 'page', onPick: () => onNavigate('dashboard') },
-      { id: 'p-mon', label: 'Go to Scheduled Monitors', sub: 'Page', kind: 'page', onPick: () => onNavigate('monitors') },
-      { id: 'p-load', label: 'Go to Load Tester', sub: 'Page', kind: 'page', onPick: () => onNavigate('load-test') },
-      { id: 'p-env', label: 'Go to Environments & Variables', sub: 'Page', kind: 'page', onPick: () => onNavigate('environments') },
-      { id: 'p-proj', label: 'Go to Projects & Folders', sub: 'Page', kind: 'page', onPick: () => onNavigate('projects') },
-      { id: 'p-set', label: 'Go to App Settings & Theme', sub: 'Page', kind: 'page', onPick: () => onNavigate('settings') },
+    const f = features;
+    const allPages: Array<PaletteItem & { enabled: boolean }> = [
+      { id: 'p-http', label: 'Go to HTTP / REST Studio', sub: 'Page', kind: 'page', enabled: f?.http !== false, onPick: () => onNavigate('http') },
+      { id: 'p-flows', label: 'Go to API Flows (Sequence Builder)', sub: 'Page', kind: 'page', enabled: f?.flows !== false, onPick: () => onNavigate('flows') },
+      { id: 'p-mcp', label: 'Go to MCP Studio', sub: 'Page', kind: 'page', enabled: f?.mcp !== false, onPick: () => onNavigate('mcp') },
+      { id: 'p-ws', label: 'Go to WebSocket / SSE Tester', sub: 'Page', kind: 'page', enabled: f?.ws !== false, onPick: () => onNavigate('ws') },
+      { id: 'p-grpc', label: 'Go to gRPC Studio', sub: 'Page', kind: 'page', enabled: f?.grpc !== false, onPick: () => onNavigate('grpc') },
+      { id: 'p-runner', label: 'Go to Collection Runner', sub: 'Page', kind: 'page', enabled: f?.runner !== false, onPick: () => onNavigate('runner') },
+      { id: 'p-dash', label: 'Go to API Performance Dashboard', sub: 'Page', kind: 'page', enabled: f?.runner !== false, onPick: () => onNavigate('dashboard') },
+      { id: 'p-mon', label: 'Go to Scheduled Monitors', sub: 'Page', kind: 'page', enabled: f?.monitors !== false, onPick: () => onNavigate('monitors') },
+      { id: 'p-load', label: 'Go to Load Tester', sub: 'Page', kind: 'page', enabled: f?.loadTest !== false, onPick: () => onNavigate('load-test') },
+      { id: 'p-env', label: 'Go to Environments & Variables', sub: 'Page', kind: 'page', enabled: f?.environments !== false, onPick: () => onNavigate('environments') },
+      { id: 'p-proj', label: 'Go to Projects & Folders', sub: 'Page', kind: 'page', enabled: true, onPick: () => onNavigate('projects') },
+      { id: 'p-set', label: 'Go to App Settings & Theme', sub: 'Page', kind: 'page', enabled: true, onPick: () => onNavigate('settings') },
     ];
+    const list: PaletteItem[] = allPages.filter((p) => p.enabled);
 
     const walk = (prefix: string, colId: string, folder: CollectionFolder) => {
       for (const r of folder.requests) {

@@ -94,6 +94,10 @@ export const api = {
       `/api/collections/${encodeURIComponent(id)}?folderPath=${encodeURIComponent(folderPath)}`,
       { method: 'DELETE' }
     ),
+  exportOpenApi: (folderPath: string, collectionId: string) =>
+    jsonFetch<{ openapi: Record<string, unknown> }>(
+      `/api/collections/${encodeURIComponent(collectionId)}/export-openapi?folderPath=${encodeURIComponent(folderPath)}`
+    ),
   saveEnvironment: (folderPath: string, environment: Environment) =>
     jsonFetch<Environment>(`/api/environments/${encodeURIComponent(environment.id)}`, {
       method: 'PUT',

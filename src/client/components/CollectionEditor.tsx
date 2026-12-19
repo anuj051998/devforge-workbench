@@ -154,20 +154,48 @@ export function CollectionEditor({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={handleSaveClick}
-          disabled={saving || !isDirty}
-          title="Save collection (Ctrl+S)"
-          className={`flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
-            isDirty
-              ? 'bg-indigo-600 text-white hover:bg-indigo-500'
-              : 'border border-zinc-800 bg-zinc-900 text-zinc-500'
-          } disabled:opacity-60`}
-        >
-          <Save className="h-3.5 w-3.5" />
-          {saving ? 'Saving...' : isDirty ? 'Save' : 'Saved'}
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                const { openapi } = await api.exportOpenApi(folderPath, collection.id);
+                const blob = new Blob([JSON.stringify(openapi, null, 2)], {
+                  type: 'application/json',
+                });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `${collection.name.replace(/[^a-z0-9-_]+/gi, '_') || 'collection'}.openapi.json`;
+                a.click();
+                URL.revokeObjectURL(url);
+                notify('Exported OpenAPI 3.0.3 JSON', 'success');
+              } catch (err) {
+                notify((err as Error).message, 'error');
+              }
+            }}
+            title="Export collection as OpenAPI 3.0.3 JSON"
+            className="flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800"
+          >
+            <Download className="h-3.5 w-3.5 text-indigo-400" />
+            Export OpenAPI
+          </button>
+
+          <button
+            type="button"
+            onClick={handleSaveClick}
+            disabled={saving || !isDirty}
+            title="Save collection (Ctrl+S)"
+            className={`flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+              isDirty
+                ? 'bg-indigo-600 text-white hover:bg-indigo-500'
+                : 'border border-zinc-800 bg-zinc-900 text-zinc-500'
+            } disabled:opacity-60`}
+          >
+            <Save className="h-3.5 w-3.5" />
+            {saving ? 'Saving...' : isDirty ? 'Save' : 'Saved'}
+          </button>
+        </div>
       </div>
 
       {/* Sub-navigation tabs */}

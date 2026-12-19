@@ -1,4 +1,4 @@
-import { BookmarkPlus, Check, CheckCircle2, Copy, Download, Search, XCircle } from 'lucide-react';
+import { BookmarkPlus, Check, CheckCircle2, Copy, Download, Search, Sparkles, XCircle } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { ExecuteResponsePayload, SavedExample } from '../../shared/types';
 import { JsonHighlight } from './JsonHighlight';
@@ -14,11 +14,46 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+function inferJsonSchema(val: unknown): Record<string, unknown> {
+  if (val === null) return { type: 'null' };
+  if (Array.isArray(val)) {
+    return {
+      type: 'array',
+      items: val.length > 0 ? inferJsonSchema(val[0]) : {},
+    };
+  }
+  switch (typeof val) {
+    case 'string':
+      return { type: 'string' };
+    case 'number':
+      return { type: Number.isInteger(val) ? 'integer' : 'number' };
+    case 'boolean':
+      return { type: 'boolean' };
+    case 'object': {
+      const entries = Object.entries(val as Record<string, unknown>);
+      const properties: Record<string, unknown> = {};
+      const required: string[] = [];
+      for (const [k, v] of entries) {
+        properties[k] = inferJsonSchema(v);
+        if (v !== null && v !== undefined) required.push(k);
+      }
+      return {
+        type: 'object',
+        properties,
+        ...(required.length > 0 ? { required } : {}),
+      };
+    }
+    default:
+      return {};
+  }
+}
+
 export function ResponseViewer({
   response,
   previousResponse,
   examples = [],
   onSaveExample,
+  onGenerateSchema,
   isSending,
   previewCapKb = 200,
   fontSize = 12,
@@ -28,6 +63,7 @@ export function ResponseViewer({
   previousResponse?: ExecuteResponsePayload | null;
   examples?: SavedExample[];
   onSaveExample?: (example: SavedExample) => void;
+  onGenerateSchema?: (schemaJson: string) => void;
   isSending: boolean;
   previewCapKb?: number;
   fontSize?: number;
@@ -193,6 +229,29 @@ export function ResponseViewer({
             >
               <BookmarkPlus className="h-3 w-3" />
               Save Example
+            </button>
+          )}
+          {onGenerateSchema && (
+            <button
+              type="button"
+              onClick={() => {
+                try {
+                  const parsed = JSON.parse(response.body);
+                  const schema = {
+                    $schema: 'http://json-schema.org/draft-07/schema#',
+                    ...inferJsonSchema(parsed),
+                  };
+                  onGenerateSchema(JSON.stringify(schema, null, 2));
+                  notify('Generated JSON Schema into request Schema tab', 'success');
+                } catch {
+                  notify('Response body is not valid JSON', 'error');
+                }
+              }}
+              className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-emerald-300 hover:bg-zinc-800"
+              title="Infer JSON Schema from this response body"
+            >
+              <Sparkles className="h-3 w-3" />
+              Generate Schema
             </button>
           )}
         </div>

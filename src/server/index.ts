@@ -5,6 +5,8 @@ import fs from 'node:fs/promises';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import fastifyStatic from '@fastify/static';
 import Fastify from 'fastify';
 import { fetch as undiciFetch, request as undiciRequest } from 'undici';
@@ -33,6 +35,8 @@ import {
   stopDummyMcpServer,
 } from './dummyMcpServer.js';
 import { getCookies, saveCookies } from './cookieJar.js';
+import { createLocalPostMcpServer } from './localpostMcpServer.js';
+import { exportCollectionAsOpenApi } from './openApiExporter.js';
 import { runApiFlow } from './flowRunner.js';
 import { pickNativeFolder } from './folderPicker.js';
 import { inspectProto, invokeGrpcUnary } from './grpcManager.js';
@@ -105,6 +109,12 @@ declare const __LOCALPOST_EMBEDDED_HTML__: string | undefined;
 // ============================================================================
 async function maybeRunCli(): Promise<boolean> {
   const args = process.argv.slice(2);
+  if (args[0] === 'mcp') {
+    const server = createLocalPostMcpServer();
+    const transport = new StdioServerTransport();
+    await server.connect(transport);
+    return true;
+  }
   if (args[0] !== 'run') return false;
 
   const colPath = args[1];
@@ -1361,6 +1371,45 @@ app.post<{ Body: { folderPath: string; name: string; content: string } }>(
     return { environment: env };
   }
 );
+
+app.get<{ Params: { id: string }; Querystring: { folderPath?: string } }>(
+  '/api/collections/:id/export-openapi',
+  async (req, reply) => {
+    const folderPath = req.query.folderPath;
+    if (!folderPath) {
+      return reply.code(400).send({ error: 'folderPath query parameter is required' });
+    }
+    const project = await ensureProjectFolder(folderPath);
+    const col = project.collections.find((c) => c.id === req.params.id);
+    if (!col) {
+      return reply.code(404).send({ error: 'Collection not found' });
+    }
+    return { openapi: exportCollectionAsOpenApi(col) };
+  }
+);
+
+const mcpServerTransports = new Map<string, StreamableHTTPServerTransport>();
+
+app.all('/mcp', async (req, reply) => {
+  const sessionId = req.headers['mcp-session-id'] as string | undefined;
+  let transport = sessionId ? mcpServerTransports.get(sessionId) : undefined;
+  if (!transport) {
+    transport = new StreamableHTTPServerTransport({
+      sessionIdGenerator: () => randomUUID(),
+      onsessioninitialized: (sid) => {
+        if (transport) mcpServerTransports.set(sid, transport);
+      },
+    });
+    transport.onclose = () => {
+      const sid = transport?.sessionId;
+      if (sid) mcpServerTransports.delete(sid);
+    };
+    const mcpServer = createLocalPostMcpServer();
+    await mcpServer.connect(transport);
+  }
+  reply.hijack();
+  await transport.handleRequest(req.raw, reply.raw, req.body);
+});
 
 // ============================================================================
 // Global Console, GraphQL Introspection, gRPC & Scheduled Monitors

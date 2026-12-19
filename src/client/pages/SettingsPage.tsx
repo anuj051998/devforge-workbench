@@ -1,5 +1,7 @@
 import {
   Activity,
+  Bot,
+  Copy,
   Cpu,
   Database,
   Keyboard,
@@ -20,6 +22,7 @@ type SettingsCategory =
   | 'network'
   | 'runner'
   | 'features'
+  | 'agent-mcp'
   | 'storage'
   | 'shortcuts';
 
@@ -73,6 +76,7 @@ const CATEGORIES: Array<{
   { id: 'appearance', label: 'Appearance', desc: 'Theme, accent & layout', Icon: Monitor },
   { id: 'editor', label: 'Code Editor', desc: 'Fonts, tabs & formatting', Icon: Sliders },
   { id: 'network', label: 'Network & Proxy', desc: 'SSL, redirects & headers', Icon: Network },
+  { id: 'agent-mcp', label: 'AI Agent MCP', desc: 'Expose LocalPost tools to agents', Icon: Bot },
   { id: 'runner', label: 'Runner, Flows & MCP', desc: 'Concurrency & timeouts', Icon: Cpu },
   { id: 'features', label: 'Feature Toggle', desc: 'Enable or hide studio modules', Icon: ToggleRight },
   { id: 'storage', label: 'Storage & Health', desc: 'Workspace & diagnostics', Icon: Database },
@@ -667,6 +671,135 @@ export function SettingsPage({
                       </label>
                     );
                   })}
+                </div>
+              </div>
+            )}
+
+            {category === 'agent-mcp' && (
+              <div className="flex flex-col gap-4 rounded-lg border border-zinc-800 bg-zinc-900/30 p-4">
+                <div>
+                  <div className="font-semibold text-zinc-200">
+                    LocalPost MCP Server (For AI Agents)
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-zinc-400">
+                    Connect Claude, Cursor, Antigravity, or any MCP client to create collections,
+                    write API tests &amp; flows, execute requests, configure mocks, and run load tests.
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-zinc-800 bg-zinc-950 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-zinc-200">
+                      1. Streamable HTTP (While LocalPost is running)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(
+                          JSON.stringify(
+                            {
+                              mcpServers: {
+                                localpost: {
+                                  url: 'http://127.0.0.1:4310/mcp',
+                                },
+                              },
+                            },
+                            null,
+                            2
+                          )
+                        );
+                        notify('Copied Streamable HTTP MCP config', 'success');
+                      }}
+                      className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-300 hover:bg-zinc-800"
+                    >
+                      <Copy className="h-3 w-3" /> Copy Config
+                    </button>
+                  </div>
+                  <pre className="mt-2 overflow-x-auto rounded bg-zinc-900/80 p-2.5 font-mono text-[11px] text-emerald-300">
+                    {JSON.stringify(
+                      { mcpServers: { localpost: { url: 'http://127.0.0.1:4310/mcp' } } },
+                      null,
+                      2
+                    )}
+                  </pre>
+                </div>
+
+                <div className="rounded-lg border border-zinc-800 bg-zinc-950 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-zinc-200">
+                      2. Stdio Transport (Headless CLI)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(
+                          JSON.stringify(
+                            {
+                              mcpServers: {
+                                localpost: {
+                                  command: 'node',
+                                  args: ['dist/localpost.cjs', 'mcp'],
+                                },
+                              },
+                            },
+                            null,
+                            2
+                          )
+                        );
+                        notify('Copied Stdio MCP config', 'success');
+                      }}
+                      className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-300 hover:bg-zinc-800"
+                    >
+                      <Copy className="h-3 w-3" /> Copy Config
+                    </button>
+                  </div>
+                  <pre className="mt-2 overflow-x-auto rounded bg-zinc-900/80 p-2.5 font-mono text-[11px] text-indigo-300">
+                    {JSON.stringify(
+                      {
+                        mcpServers: {
+                          localpost: {
+                            command: 'node',
+                            args: ['dist/localpost.cjs', 'mcp'],
+                          },
+                        },
+                      },
+                      null,
+                      2
+                    )}
+                  </pre>
+                </div>
+
+                <div className="rounded-lg border border-zinc-800 bg-zinc-950 p-3">
+                  <div className="font-semibold text-zinc-200">
+                    Exposed Tools (16)
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-1.5 font-mono text-[11px]">
+                    {[
+                      'get_workspace',
+                      'create_collection',
+                      'delete_collection',
+                      'create_request',
+                      'execute_http_request',
+                      'run_collection',
+                      'list_flows',
+                      'create_flow',
+                      'run_flow',
+                      'set_environment_variable',
+                      'import_curl',
+                      'import_openapi',
+                      'export_openapi',
+                      'configure_mock_route',
+                      'stop_mock_server',
+                      'run_load_test',
+                    ].map((tool) => (
+                      <span
+                        key={tool}
+                        className="rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-zinc-300"
+                      >
+                        {tool}
+                      </span>
+                    ))}
+                  </div>
                 </div>
               </div>
             )}

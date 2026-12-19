@@ -62,7 +62,8 @@ interface SidebarProps {
     requestId: string,
     fromCollectionId: string,
     toCollectionId: string,
-    toFolderId?: string
+    toFolderId?: string,
+    beforeRequestId?: string
   ) => void;
   onRenameCollection: (collectionId: string) => void;
   onCreateFolder: (collectionId: string) => void;
@@ -618,7 +619,8 @@ function CollectionNode({
     requestId: string,
     fromCollectionId: string,
     toCollectionId: string,
-    toFolderId?: string
+    toFolderId?: string,
+    beforeRequestId?: string
   ) => void;
   onRenameCollection: (collectionId: string) => void;
   onCreateFolder: (collectionId: string) => void;
@@ -807,6 +809,9 @@ function CollectionNode({
                 onRename={() => onRenameRequest(collection.id, req)}
                 onDuplicate={() => onDuplicateRequest(collection.id, req)}
                 onDelete={() => onDeleteRequest(collection.id, req.id)}
+                onDropRequest={(draggedId, fromColId) =>
+                  onMoveRequest(draggedId, fromColId, collection.id, undefined, req.id)
+                }
               />
             ))}
         </div>
@@ -849,7 +854,8 @@ function FolderNode({
     requestId: string,
     fromCollectionId: string,
     toCollectionId: string,
-    toFolderId?: string
+    toFolderId?: string,
+    beforeRequestId?: string
   ) => void;
   onRenameFolder: (collectionId: string, folderId: string) => void;
   onDeleteFolder: (collectionId: string, folderId: string) => void;
@@ -992,6 +998,9 @@ function FolderNode({
                 onRename={() => onRenameRequest(collectionId, req)}
                 onDuplicate={() => onDuplicateRequest(collectionId, req)}
                 onDelete={() => onDeleteRequest(collectionId, req.id)}
+                onDropRequest={(draggedId, fromColId) =>
+                  onMoveRequest(draggedId, fromColId, collectionId, folder.id, req.id)
+                }
               />
             ))}
         </div>
@@ -1011,6 +1020,7 @@ function RequestRow({
   onRename,
   onDuplicate,
   onDelete,
+  onDropRequest,
 }: {
   req: HttpRequestItem;
   collectionId: string;
@@ -1022,7 +1032,10 @@ function RequestRow({
   onRename: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
+  onDropRequest: (draggedId: string, fromCollectionId: string) => void;
 }) {
+  const [dragOver, setDragOver] = useState(false);
+
   return (
     <div
       draggable
@@ -1033,7 +1046,34 @@ function RequestRow({
         );
         e.dataTransfer.effectAllowed = 'move';
       }}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('application/localpost-req')) {
+          e.preventDefault();
+          setDragOver(true);
+        }
+      }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setDragOver(false);
+        try {
+          const raw = e.dataTransfer.getData('application/localpost-req');
+          if (!raw) return;
+          const { requestId, fromCollectionId } = JSON.parse(raw) as {
+            requestId: string;
+            fromCollectionId: string;
+          };
+          if (requestId && requestId !== req.id) {
+            onDropRequest(requestId, fromCollectionId);
+          }
+        } catch {
+          // ignore
+        }
+      }}
       className={`group flex items-center justify-between rounded px-1.5 py-1 text-xs ${
+        dragOver ? 'border-t-2 border-indigo-400 ' : ''
+      }${
         checked
           ? 'bg-indigo-500/20 text-zinc-100 ring-1 ring-indigo-500/50'
           : active

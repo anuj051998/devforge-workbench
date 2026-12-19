@@ -708,7 +708,63 @@ export function App() {
       </nav>
 
       {/* Route Views */}
-      {page !== 'http' ? (
+      {(() => {
+        const f = appSettings.features;
+        const featureMap: Record<string, keyof NonNullable<typeof f> | undefined> = {
+          http: 'http',
+          flows: 'flows',
+          mcp: 'mcp',
+          ws: 'ws',
+          grpc: 'grpc',
+          runner: 'runner',
+          dashboard: 'runner',
+          monitors: 'monitors',
+          mock: 'mock',
+          'load-test': 'loadTest',
+          environments: 'environments',
+        };
+        const fKey = featureMap[page];
+        if (fKey && f && f[fKey] === false) {
+          return (
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 bg-zinc-950 p-6 text-center">
+              <div className="max-w-sm rounded-xl border border-zinc-800 bg-zinc-900/60 p-6">
+                <h2 className="text-sm font-semibold text-zinc-100">Feature Disabled</h2>
+                <p className="mt-1.5 text-xs text-zinc-400">
+                  This module is currently turned off in Settings &rarr; Features.
+                </p>
+                <div className="mt-4 flex justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const nextCfg = {
+                        ...config,
+                        settings: {
+                          ...appSettings,
+                          features: { ...f, [fKey]: true },
+                        },
+                      };
+                      setConfig(nextCfg);
+                      await api.saveConfig(nextCfg);
+                      notify('Feature enabled', 'success');
+                    }}
+                    className="rounded bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500"
+                  >
+                    Enable Feature
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate('settings')}
+                    className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800"
+                  >
+                    Open Settings
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        }
+        return null;
+      })() ?? (page !== 'http' ? (
         <Suspense
           fallback={
             <div className="flex flex-1 items-center justify-center bg-zinc-950 text-xs text-zinc-500">
@@ -878,7 +934,7 @@ export function App() {
             }
             onEditCollection={(collectionId) => openCollectionInTab(collectionId)}
             onEditFolder={(collectionId, folderId) => openFolderInTab(collectionId, folderId)}
-            onMoveRequest={async (requestId, fromCollectionId, toCollectionId, toFolderId) => {
+            onMoveRequest={async (requestId, fromCollectionId, toCollectionId, toFolderId, beforeRequestId) => {
               const fromCol = project.collections.find((c) => c.id === fromCollectionId);
               const toCol = project.collections.find((c) => c.id === toCollectionId);
               if (!fromCol || !toCol) return;
@@ -886,7 +942,7 @@ export function App() {
               if (!req) return;
               if (fromCollectionId === toCollectionId) {
                 const stripped = removeRequestFromCollection(fromCol, requestId);
-                const moved = addRequestToCollection(stripped, req, toFolderId);
+                const moved = addRequestToCollection(stripped, req, toFolderId, beforeRequestId);
                 await api.saveCollection(project.folderPath, moved);
                 setProject({
                   ...project,
@@ -896,7 +952,7 @@ export function App() {
                 });
               } else {
                 const updatedFrom = removeRequestFromCollection(fromCol, requestId);
-                const updatedTo = addRequestToCollection(toCol, req, toFolderId);
+                const updatedTo = addRequestToCollection(toCol, req, toFolderId, beforeRequestId);
                 await api.saveCollection(project.folderPath, updatedFrom);
                 await api.saveCollection(project.folderPath, updatedTo);
                 setProject({
@@ -1520,6 +1576,15 @@ export function App() {
                         isDirty: true,
                       });
                     }}
+                    onGenerateSchema={(schemaJson) => {
+                      updateActiveRequestTab({
+                        request: {
+                          ...activeTab.request,
+                          responseSchema: schemaJson,
+                        },
+                        isDirty: true,
+                      });
+                    }}
                     isSending={isSending}
                     previewCapKb={appSettings.previewCapKb}
                     fontSize={appSettings.editorFontSize}
@@ -1541,7 +1606,7 @@ export function App() {
             )}
           </main>
         </>
-      )}
+      ))}
 
       {showImportModal && (
         <ImportModal
@@ -1588,6 +1653,7 @@ export function App() {
       {showCommandPalette && (
         <CommandPalette
           project={project}
+          features={appSettings.features}
           onClose={() => setShowCommandPalette(false)}
           onNavigate={navigate}
           onSelectRequest={(req, colId) => openRequestInTab(req, colId)}
@@ -1747,14 +1813,23 @@ export function App() {
 function addRequestToCollection(
   col: Collection,
   req: HttpRequestItem,
-  folderId?: string
+  folderId?: string,
+  beforeRequestId?: string
 ): Collection {
+  const insertIntoList = (list: HttpRequestItem[]) => {
+    if (!beforeRequestId) return [...list, req];
+    const idx = list.findIndex((r) => r.id === beforeRequestId);
+    if (idx === -1) return [...list, req];
+    const copy = [...list];
+    copy.splice(idx, 0, req);
+    return copy;
+  };
   if (!folderId) {
-    return { ...col, requests: [...col.requests, req] };
+    return { ...col, requests: insertIntoList(col.requests) };
   }
   const addToFolder = (folder: CollectionFolder): CollectionFolder =>
     folder.id === folderId
-      ? { ...folder, requests: [...folder.requests, req] }
+      ? { ...folder, requests: insertIntoList(folder.requests) }
       : { ...folder, folders: folder.folders.map(addToFolder) };
   return { ...col, folders: col.folders.map(addToFolder) };
 }
