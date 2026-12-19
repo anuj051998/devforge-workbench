@@ -1,7 +1,21 @@
 import yaml from 'js-yaml';
-import { Braces, ChevronDown, ChevronRight, Copy, Search } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Braces, ChevronDown, ChevronRight, Copy, Search, Wand2 } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import { JsonHighlight } from '../../../components/JsonHighlight';
 import { useToast } from '../../../components/ToastProvider';
+
+type CSharpAttrMode = 'system-text-json' | 'newtonsoft' | 'none';
+type CSharpNamingMode = 'pascal' | 'camel' | 'original';
+
+interface CSharpOptions {
+  rootName: string;
+  attrMode: CSharpAttrMode;
+  naming: CSharpNamingMode;
+  useRecord: boolean;
+  useArray: boolean;
+  nullable: boolean;
+  useInit: boolean;
+}
 
 function evaluateSimplePath(data: unknown, expr: string): unknown {
   const clean = expr.trim().replace(/^\$\.?/, '');
@@ -49,7 +63,10 @@ function generateTsInterface(val: unknown, name = 'RootObject'): string {
       if (!seen.has(pascal)) {
         seen.add(pascal);
         const fields = Object.entries(v as Record<string, unknown>)
-          .map(([k, fv]) => `  ${/^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(k) ? k : JSON.stringify(k)}: ${inferType(fv, k)};`)
+          .map(
+            ([k, fv]) =>
+              `  ${/^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(k) ? k : JSON.stringify(k)}: ${inferType(fv, k)};`
+          )
           .join('\n');
         lines.push(`export interface ${pascal} {\n${fields}\n}`);
       }
@@ -62,54 +79,173 @@ function generateTsInterface(val: unknown, name = 'RootObject'): string {
   return lines.reverse().join('\n\n');
 }
 
-function toCSharpPascal(raw: string, fallback = 'Prop'): string {
-  const cleaned = raw
+function toCSharpIdentifier(
+  raw: string,
+  mode: CSharpNamingMode,
+  fallback = 'Prop'
+): string {
+  if (mode === 'original') {
+    const safe = raw.replace(/[^a-zA-Z0-9_]/g, '_');
+    return /^\d/.test(safe) ? `_${safe}` : safe || fallback;
+  }
+  const pascal = raw
     .replace(/[^a-zA-Z0-9]+(.)/g, (_m, ch: string) => ch.toUpperCase())
     .replace(/[^a-zA-Z0-9]/g, '');
-  if (!cleaned) return fallback;
-  const out = cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+  if (!pascal) return fallback;
+  const out =
+    mode === 'camel'
+      ? pascal.charAt(0).toLowerCase() + pascal.slice(1)
+      : pascal.charAt(0).toUpperCase() + pascal.slice(1);
   return /^\d/.test(out) ? `_${out}` : out;
 }
 
-function generateCSharpClasses(val: unknown, rootName = 'RootObject'): string {
+function generateCSharpClasses(val: unknown, opts: CSharpOptions): string {
   const classes: string[] = [];
   const seen = new Set<string>();
+  const q = opts.nullable ? '?' : '';
+  const setter = opts.useInit ? 'init' : 'set';
+  const keyword = opts.useRecord ? 'record' : 'class';
 
   const inferType = (v: unknown, hint: string): string => {
     if (v === null || v === undefined) return 'object?';
     if (Array.isArray(v)) {
-      if (v.length === 0) return 'List<object>';
+      if (v.length === 0) return opts.useArray ? 'object[]' : 'List<object>';
       const inner = inferType(v[0], `${hint}Item`);
-      return `List<${inner}>`;
+      return opts.useArray ? `${inner}[]` : `List<${inner}>`;
     }
     if (typeof v === 'object') {
-      const clsName = toCSharpPascal(hint, 'SubObject');
+      const clsName = toCSharpIdentifier(hint, 'pascal', 'SubObject');
       if (!seen.has(clsName)) {
         seen.add(clsName);
         const props = Object.entries(v as Record<string, unknown>)
           .map(([k, fv]) => {
-            const propName = toCSharpPascal(k);
-            const csType = inferType(fv, propName);
-            const attr =
-              propName !== k ? `    [JsonPropertyName(${JSON.stringify(k)})]\n` : '';
-            return `${attr}    public ${csType} ${propName} { get; set; }`;
+            const propName = toCSharpIdentifier(k, opts.naming);
+            const csType = inferType(fv, toCSharpIdentifier(k, 'pascal'));
+            const attrLine =
+              opts.attrMode === 'system-text-json'
+                ? `    [JsonPropertyName(${JSON.stringify(k)})]\n`
+                : opts.attrMode === 'newtonsoft'
+                  ? `    [JsonProperty(${JSON.stringify(k)})]\n`
+                  : '';
+            return `${attrLine}    public ${csType} ${propName} { get; ${setter}; }`;
           })
           .join('\n\n');
-        classes.push(`public class ${clsName}\n{\n${props}\n}`);
+        classes.push(`public ${keyword} ${clsName}\n{\n${props}\n}`);
       }
-      return clsName;
+      return `${clsName}${q}`;
     }
-    if (typeof v === 'boolean') return 'bool';
-    if (typeof v === 'number') return Number.isInteger(v) ? 'int' : 'double';
-    return 'string';
+    if (typeof v === 'boolean') return `bool${q}`;
+    if (typeof v === 'number') return `${Number.isInteger(v) ? 'int' : 'double'}${q}`;
+    return `string${q}`;
   };
 
+  const root = opts.rootName.trim() || 'RootObject';
   if (Array.isArray(val) && val.length > 0 && typeof val[0] === 'object') {
-    inferType(val[0], rootName);
+    inferType(val[0], root);
   } else {
-    inferType(val, rootName);
+    inferType(val, root);
   }
-  return `using System.Collections.Generic;\nusing System.Text.Json.Serialization;\n\n${classes.reverse().join('\n\n')}`;
+
+  const usings: string[] = [];
+  if (!opts.useArray) usings.push('using System.Collections.Generic;');
+  if (opts.attrMode === 'system-text-json') {
+    usings.push('using System.Text.Json.Serialization;');
+  } else if (opts.attrMode === 'newtonsoft') {
+    usings.push('using Newtonsoft.Json;');
+  }
+
+  return `${usings.length ? `${usings.join('\n')}\n\n` : ''}${classes.reverse().join('\n\n')}`;
+}
+
+const CODE_TOKEN_RE =
+  /(\/\/[^\n]*|"(?:\\.|[^"\\])*"|\b(?:using|public|private|protected|internal|class|record|struct|interface|export|type|get|set|init|string|int|double|bool|object|number|boolean|unknown|null|void|List)\b|\[[A-Za-z0-9_]+(?:\([^\]]*\))?\]|\b[A-Z][A-Za-z0-9_]*\b|-?\d+(?:\.\d+)?)/g;
+
+function CodeSyntaxHighlight({
+  code,
+  lang,
+}: {
+  code: string;
+  lang: 'csharp' | 'ts' | 'yaml';
+}) {
+  const nodes = useMemo(() => {
+    if (lang === 'yaml') {
+      return code.split('\n').map((line, i) => {
+        const idx = line.indexOf(':');
+        if (idx > 0 && !line.trimStart().startsWith('-')) {
+          return (
+            <div key={i}>
+              <span className="text-sky-400">{line.slice(0, idx + 1)}</span>
+              <span className="text-emerald-300">{line.slice(idx + 1)}</span>
+            </div>
+          );
+        }
+        return (
+          <div key={i} className="text-amber-300">
+            {line || ' '}
+          </div>
+        );
+      });
+    }
+
+    const parts: React.ReactNode[] = [];
+    let last = 0;
+    let m: RegExpExecArray | null;
+    CODE_TOKEN_RE.lastIndex = 0;
+
+    while ((m = CODE_TOKEN_RE.exec(code)) !== null) {
+      if (m.index > last) {
+        parts.push(
+          <span key={`t-${last}`} className="text-zinc-300">
+            {code.slice(last, m.index)}
+          </span>
+        );
+      }
+      const tok = m[0];
+      let cls = 'text-zinc-200';
+      if (tok.startsWith('//')) cls = 'text-zinc-500 italic';
+      else if (tok.startsWith('"')) cls = 'text-emerald-400';
+      else if (tok.startsWith('[')) cls = 'text-amber-300';
+      else if (
+        /^(using|public|private|protected|internal|class|record|struct|interface|export|type|get|set|init)$/.test(
+          tok
+        )
+      ) {
+        cls = 'text-violet-400 font-medium';
+      } else if (
+        /^(string|int|double|bool|object|number|boolean|unknown|null|void|List)$/.test(
+          tok
+        )
+      ) {
+        cls = 'text-sky-400';
+      } else if (/^-?\d/.test(tok)) {
+        cls = 'text-amber-300';
+      } else if (/^[A-Z]/.test(tok)) {
+        cls = 'text-cyan-300';
+      }
+
+      parts.push(
+        <span key={`k-${m.index}`} className={cls}>
+          {tok}
+        </span>
+      );
+      last = m.index + tok.length;
+    }
+
+    if (last < code.length) {
+      parts.push(
+        <span key={`e-${last}`} className="text-zinc-300">
+          {code.slice(last)}
+        </span>
+      );
+    }
+    return parts;
+  }, [code, lang]);
+
+  return (
+    <pre className="flex-1 overflow-auto rounded-lg border border-zinc-800 bg-zinc-900/40 p-3 font-mono text-xs leading-relaxed">
+      {nodes}
+    </pre>
+  );
 }
 
 function TreeNode({
@@ -179,7 +315,20 @@ export function JsonExplorer() {
     '{\n  "service": "orders-api",\n  "version": 2,\n  "items": [\n    { "id": 1, "sku": "PRO-1", "price": 49.99 },\n    { "id": 2, "sku": "ENT-9", "price": 199.0 }\n  ]\n}'
   );
   const [pathExpr, setPathExpr] = useState('$.items[*].sku');
-  const [viewMode, setViewMode] = useState<'csharp' | 'tree' | 'ts' | 'yaml'>('csharp');
+  const [viewMode, setViewMode] = useState<'csharp' | 'ts' | 'yaml' | 'tree'>(
+    'csharp'
+  );
+  const [csOpts, setCsOpts] = useState<CSharpOptions>({
+    rootName: 'RootObject',
+    attrMode: 'system-text-json',
+    naming: 'pascal',
+    useRecord: false,
+    useArray: false,
+    nullable: false,
+    useInit: false,
+  });
+
+  const highlightScrollRef = useRef<HTMLDivElement>(null);
 
   const { parsed, error } = useMemo(() => {
     try {
@@ -207,15 +356,16 @@ export function JsonExplorer() {
 
   const outputText = useMemo(() => {
     if (parsed === null || parsed === undefined) return '';
-    if (viewMode === 'csharp') return generateCSharpClasses(parsed);
-    if (viewMode === 'ts') return generateTsInterface(parsed);
+    if (viewMode === 'csharp') return generateCSharpClasses(parsed, csOpts);
+    if (viewMode === 'ts') return generateTsInterface(parsed, csOpts.rootName);
     if (viewMode === 'yaml') return yaml.dump(parsed);
     return JSON.stringify(queryResult, null, 2);
-  }, [parsed, viewMode, queryResult]);
+  }, [parsed, viewMode, queryResult, csOpts]);
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden bg-zinc-950">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 px-4 py-2.5">
+      {/* Primary Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 px-4 py-2">
         <div className="flex items-center gap-2">
           <Braces className="h-4 w-4 text-sky-400" />
           <div className="relative">
@@ -225,9 +375,20 @@ export function JsonExplorer() {
               value={pathExpr}
               onChange={(e) => setPathExpr(e.target.value)}
               placeholder="JSONPath e.g. $.items[*].sku"
-              className="w-72 rounded border border-zinc-800 bg-zinc-900 py-1 pl-8 pr-2.5 font-mono text-xs text-zinc-100 focus:border-indigo-500 focus:outline-none"
+              className="w-64 rounded border border-zinc-800 bg-zinc-900 py-1 pl-8 pr-2.5 font-mono text-xs text-zinc-100 focus:border-indigo-500 focus:outline-none"
             />
           </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (parsed !== null && parsed !== undefined) {
+                setInput(JSON.stringify(parsed, null, 2));
+              }
+            }}
+            className="flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300 hover:bg-zinc-800"
+          >
+            <Wand2 className="h-3.5 w-3.5 text-indigo-400" /> Format
+          </button>
         </div>
 
         <div className="flex items-center gap-2">
@@ -265,17 +426,130 @@ export function JsonExplorer() {
         </div>
       </div>
 
-      <div className="grid flex-1 grid-cols-1 overflow-hidden lg:grid-cols-2">
-        <div className="flex flex-col border-r border-zinc-800">
-          <div className="bg-zinc-900/50 px-3 py-1.5 text-[11px] font-medium text-zinc-400">
-            Input JSON or YAML
+      {/* C# Options Bar */}
+      {viewMode === 'csharp' && (
+        <div className="flex flex-wrap items-center gap-3 border-b border-zinc-800/80 bg-zinc-900/40 px-4 py-2 text-xs text-zinc-300">
+          <div className="flex items-center gap-1.5">
+            <span className="text-[11px] text-zinc-500">Root:</span>
+            <input
+              type="text"
+              value={csOpts.rootName}
+              onChange={(e) =>
+                setCsOpts((o) => ({ ...o, rootName: e.target.value }))
+              }
+              className="w-28 rounded border border-zinc-800 bg-zinc-950 px-2 py-0.5 font-mono text-[11px] text-zinc-100"
+            />
           </div>
-          <textarea
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            spellCheck={false}
-            className="flex-1 resize-none bg-zinc-950 p-3 font-mono text-xs text-zinc-200 focus:outline-none"
-          />
+
+          <div className="flex items-center gap-1.5">
+            <span className="text-[11px] text-zinc-500">Attribute:</span>
+            <select
+              value={csOpts.attrMode}
+              onChange={(e) =>
+                setCsOpts((o) => ({
+                  ...o,
+                  attrMode: e.target.value as CSharpAttrMode,
+                }))
+              }
+              className="rounded border border-zinc-800 bg-zinc-950 px-2 py-0.5 text-[11px] text-zinc-200"
+            >
+              <option value="system-text-json">[JsonPropertyName] (System.Text.Json)</option>
+              <option value="newtonsoft">[JsonProperty] (Newtonsoft.Json)</option>
+              <option value="none">No Attributes</option>
+            </select>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <span className="text-[11px] text-zinc-500">Naming:</span>
+            <select
+              value={csOpts.naming}
+              onChange={(e) =>
+                setCsOpts((o) => ({
+                  ...o,
+                  naming: e.target.value as CSharpNamingMode,
+                }))
+              }
+              className="rounded border border-zinc-800 bg-zinc-950 px-2 py-0.5 text-[11px] text-zinc-200"
+            >
+              <option value="pascal">PascalCase</option>
+              <option value="camel">camelCase</option>
+              <option value="original">Keep Original</option>
+            </select>
+          </div>
+
+          <label className="flex cursor-pointer items-center gap-1 text-[11px]">
+            <input
+              type="checkbox"
+              checked={csOpts.useRecord}
+              onChange={(e) =>
+                setCsOpts((o) => ({ ...o, useRecord: e.target.checked }))
+              }
+            />
+            <span>record</span>
+          </label>
+
+          <label className="flex cursor-pointer items-center gap-1 text-[11px]">
+            <input
+              type="checkbox"
+              checked={csOpts.useArray}
+              onChange={(e) =>
+                setCsOpts((o) => ({ ...o, useArray: e.target.checked }))
+              }
+            />
+            <span>T[] instead of List&lt;T&gt;</span>
+          </label>
+
+          <label className="flex cursor-pointer items-center gap-1 text-[11px]">
+            <input
+              type="checkbox"
+              checked={csOpts.nullable}
+              onChange={(e) =>
+                setCsOpts((o) => ({ ...o, nullable: e.target.checked }))
+              }
+            />
+            <span>Nullable (?)</span>
+          </label>
+
+          <label className="flex cursor-pointer items-center gap-1 text-[11px]">
+            <input
+              type="checkbox"
+              checked={csOpts.useInit}
+              onChange={(e) =>
+                setCsOpts((o) => ({ ...o, useInit: e.target.checked }))
+              }
+            />
+            <span>init setter</span>
+          </label>
+        </div>
+      )}
+
+      {/* Split Editor + Highlighted Output */}
+      <div className="grid flex-1 grid-cols-1 overflow-hidden lg:grid-cols-2">
+        <div className="flex flex-col overflow-hidden border-r border-zinc-800">
+          <div className="bg-zinc-900/50 px-3 py-1.5 text-[11px] font-medium text-zinc-400">
+            Input JSON / YAML (Syntax Highlighted)
+          </div>
+          <div className="relative flex-1 overflow-hidden bg-zinc-950">
+            <div
+              ref={highlightScrollRef}
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 overflow-hidden p-3"
+            >
+              <JsonHighlight code={input} fontSize={12} wordWrap={false} />
+            </div>
+            <textarea
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onScroll={(e) => {
+                if (highlightScrollRef.current) {
+                  highlightScrollRef.current.scrollTop = e.currentTarget.scrollTop;
+                  highlightScrollRef.current.scrollLeft = e.currentTarget.scrollLeft;
+                }
+              }}
+              spellCheck={false}
+              className="relative z-10 h-full w-full resize-none bg-transparent p-3 font-mono text-xs leading-relaxed text-transparent caret-zinc-100 focus:outline-none"
+            />
+          </div>
         </div>
 
         <div className="flex flex-col overflow-auto p-3">
@@ -290,9 +564,10 @@ export function JsonExplorer() {
                   <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
                     Path Query Result ({pathExpr})
                   </div>
-                  <pre className="max-h-40 overflow-auto font-mono text-xs text-emerald-300">
-                    {JSON.stringify(queryResult, null, 2)}
-                  </pre>
+                  <JsonHighlight
+                    code={JSON.stringify(queryResult, null, 2) ?? ''}
+                    fontSize={12}
+                  />
                 </div>
               )}
               <div className="rounded-lg border border-zinc-800 bg-zinc-900/30 p-3">
@@ -300,9 +575,10 @@ export function JsonExplorer() {
               </div>
             </div>
           ) : (
-            <pre className="flex-1 overflow-auto rounded-lg border border-zinc-800 bg-zinc-900/40 p-3 font-mono text-xs text-zinc-200">
-              {outputText}
-            </pre>
+            <CodeSyntaxHighlight
+              code={outputText}
+              lang={viewMode === 'csharp' ? 'csharp' : viewMode === 'ts' ? 'ts' : 'yaml'}
+            />
           )}
         </div>
       </div>
