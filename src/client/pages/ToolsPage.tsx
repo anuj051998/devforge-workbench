@@ -1,9 +1,13 @@
 import {
   Braces,
   Code2,
+  Eye,
+  FileText,
   GitCompare,
   KeyRound,
   RefreshCw,
+  Regex,
+  Table2,
   Workflow,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -11,12 +15,23 @@ import type { HttpRequestItem, ProjectData } from '../../shared/types';
 import type { ToolsSeed, WorkbenchTabId } from '../../shared/workbenchTypes';
 import { DevToolboxModal } from '../components/DevToolboxModal';
 import { CollapsibleSidePanel } from '../components/shared/CollapsibleSidePanel';
+import { DataFormatLab } from '../tools/workbench/components/DataFormatLab';
 import { DeepDiffStudio } from '../tools/workbench/components/DeepDiffStudio';
 import { DiagramStudio } from '../tools/workbench/components/DiagramStudio';
 import { JsonExplorer } from '../tools/workbench/components/JsonExplorer';
+import { JsonPreviewPanel } from '../tools/workbench/components/JsonPreviewPanel';
 import { JsonQueryPanel } from '../tools/workbench/components/JsonQueryPanel';
+import { MarkdownPreviewPanel } from '../tools/workbench/components/MarkdownPreviewPanel';
+import { RegexCronLab } from '../tools/workbench/components/RegexCronLab';
 
-type ToolSidebarItemId = WorkbenchTabId | 'toolbox-jwt' | 'toolbox-conv';
+type ToolSidebarItemId =
+  | WorkbenchTabId
+  | 'json-preview'
+  | 'md-preview'
+  | 'regex-cron'
+  | 'data-format'
+  | 'toolbox-jwt'
+  | 'toolbox-conv';
 
 interface ToolCategory {
   title: string;
@@ -30,7 +45,7 @@ interface ToolCategory {
 
 const CATEGORIES: ToolCategory[] = [
   {
-    title: 'Architecture & Flows',
+    title: 'Architecture & Docs',
     items: [
       {
         id: 'diagrams',
@@ -38,11 +53,23 @@ const CATEGORIES: ToolCategory[] = [
         desc: 'Sequence, Flowchart, ERD & State',
         icon: Workflow,
       },
+      {
+        id: 'md-preview',
+        label: 'Markdown Preview',
+        desc: 'GFM tables, code & PDF export',
+        icon: FileText,
+      },
     ],
   },
   {
     title: 'JSON & Code',
     items: [
+      {
+        id: 'json-preview',
+        label: 'JSON Preview',
+        desc: 'Tree viewer, search & copy path',
+        icon: Eye,
+      },
       {
         id: 'json-query',
         label: 'JSON Query',
@@ -61,11 +88,23 @@ const CATEGORIES: ToolCategory[] = [
         desc: 'JSON, .env & text compare',
         icon: GitCompare,
       },
+      {
+        id: 'data-format',
+        label: 'CSV / JSON / MD / SQL',
+        desc: 'Table converters & SQL format',
+        icon: Table2,
+      },
     ],
   },
   {
-    title: 'Security & Utilities',
+    title: 'Patterns & Security',
     items: [
+      {
+        id: 'regex-cron',
+        label: 'Regex & Cron Lab',
+        desc: 'Pattern tester & cron next runs',
+        icon: Regex,
+      },
       {
         id: 'toolbox-jwt',
         label: 'JWT Decoder',
@@ -151,6 +190,8 @@ export function ToolsPage({
             seedKey={seed?.key}
           />
         )}
+        {selected === 'md-preview' && <MarkdownPreviewPanel />}
+        {selected === 'json-preview' && <JsonPreviewPanel />}
         {selected === 'json-query' && (
           <JsonQueryPanel initialJson={seed?.jsonText} seedKey={seed?.key} />
         )}
@@ -164,6 +205,8 @@ export function ToolsPage({
         {selected === 'json' && (
           <JsonExplorer initialJson={seed?.jsonText} seedKey={seed?.key} />
         )}
+        {selected === 'data-format' && <DataFormatLab />}
+        {selected === 'regex-cron' && <RegexCronLab />}
         {(selected === 'toolbox' ||
           selected === 'toolbox-jwt' ||
           selected === 'toolbox-conv') && (
