@@ -10,12 +10,14 @@ import {
   Globe,
   LayoutGrid,
   ListChecks,
+  Moon,
   Plus,
   Radio,
   Replace,
   Search,
   Send,
   Settings,
+  Sun,
   Terminal,
   Trash2,
   Workflow,
@@ -740,11 +742,34 @@ export function App() {
       <nav className="flex w-16 shrink-0 flex-col items-center justify-between border-r border-zinc-800 bg-zinc-950 py-3">
         <div className="flex flex-col items-center gap-1.5">
           <div
-            className="mb-2 flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600 font-mono text-xs font-bold text-white shadow-sm"
+            className="mb-1 flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600 font-mono text-xs font-bold text-white shadow-sm"
             title="LocalPost — Local-First API Studio"
           >
             LP
           </div>
+          <button
+            type="button"
+            onClick={async () => {
+              const current = config.settings?.theme ?? config.theme ?? 'dark';
+              const nextTheme: 'dark' | 'light' = current === 'dark' ? 'light' : 'dark';
+              const nextCfg: GlobalConfig = {
+                ...config,
+                theme: nextTheme,
+                settings: { ...appSettings, theme: nextTheme },
+              };
+              setConfig(nextCfg);
+              await api.saveConfig(nextCfg);
+            }}
+            title={`Switch to ${(config.settings?.theme ?? config.theme ?? 'dark') === 'dark' ? 'Light' : 'Dark'} Mode`}
+            className="mb-1 flex h-7 w-12 items-center justify-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 text-[10px] text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100"
+          >
+            {(config.settings?.theme ?? config.theme ?? 'dark') === 'dark' ? (
+              <Sun className="h-3.5 w-3.5 text-amber-400" />
+            ) : (
+              <Moon className="h-3.5 w-3.5 text-indigo-400" />
+            )}
+            <span>{(config.settings?.theme ?? config.theme ?? 'dark') === 'dark' ? 'Light' : 'Dark'}</span>
+          </button>
           {(
             [
               ['http', 'HTTP', 'HTTP / REST APIs', Send, 'http'],

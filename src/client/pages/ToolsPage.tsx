@@ -1,23 +1,85 @@
-import { Braces, Code2, GitCompare, Workflow, Wrench } from 'lucide-react';
+import {
+  Braces,
+  Code2,
+  GitCompare,
+  KeyRound,
+  RefreshCw,
+  Workflow,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { HttpRequestItem, ProjectData } from '../../shared/types';
 import type { ToolsSeed, WorkbenchTabId } from '../../shared/workbenchTypes';
 import { DevToolboxModal } from '../components/DevToolboxModal';
+import { CollapsibleSidePanel } from '../components/shared/CollapsibleSidePanel';
 import { DeepDiffStudio } from '../tools/workbench/components/DeepDiffStudio';
 import { DiagramStudio } from '../tools/workbench/components/DiagramStudio';
 import { JsonExplorer } from '../tools/workbench/components/JsonExplorer';
 import { JsonQueryPanel } from '../tools/workbench/components/JsonQueryPanel';
 
-const TABS: Array<{
-  id: WorkbenchTabId;
-  label: string;
-  icon: typeof Workflow;
-}> = [
-  { id: 'diagrams', label: 'Diagrams (Mermaid)', icon: Workflow },
-  { id: 'json-query', label: 'JSON Query', icon: Braces },
-  { id: 'diff', label: 'Deep Diff', icon: GitCompare },
-  { id: 'json', label: 'JSON → C# / TS / Py / Go / SQL', icon: Code2 },
-  { id: 'toolbox', label: 'JWT & Converters', icon: Wrench },
+type ToolSidebarItemId = WorkbenchTabId | 'toolbox-jwt' | 'toolbox-conv';
+
+interface ToolCategory {
+  title: string;
+  items: Array<{
+    id: ToolSidebarItemId;
+    label: string;
+    desc: string;
+    icon: typeof Workflow;
+  }>;
+}
+
+const CATEGORIES: ToolCategory[] = [
+  {
+    title: 'Architecture & Flows',
+    items: [
+      {
+        id: 'diagrams',
+        label: 'Diagrams (Mermaid)',
+        desc: 'Sequence, Flowchart, ERD & State',
+        icon: Workflow,
+      },
+    ],
+  },
+  {
+    title: 'JSON & Code',
+    items: [
+      {
+        id: 'json-query',
+        label: 'JSON Query',
+        desc: 'SQL & JSONPath over JSON',
+        icon: Braces,
+      },
+      {
+        id: 'json',
+        label: 'JSON → C# / TS / Py / Go / SQL',
+        desc: 'Code & schema generator',
+        icon: Code2,
+      },
+      {
+        id: 'diff',
+        label: 'Deep Diff',
+        desc: 'JSON, .env & text compare',
+        icon: GitCompare,
+      },
+    ],
+  },
+  {
+    title: 'Security & Utilities',
+    items: [
+      {
+        id: 'toolbox-jwt',
+        label: 'JWT Decoder',
+        desc: 'Claims & expiry inspector',
+        icon: KeyRound,
+      },
+      {
+        id: 'toolbox-conv',
+        label: 'Quick Converters',
+        desc: 'Base64, URL, UUID & Epoch',
+        icon: RefreshCw,
+      },
+    ],
+  },
 ];
 
 export function ToolsPage({
@@ -29,60 +91,89 @@ export function ToolsPage({
   seed?: ToolsSeed | null;
   activeRequest?: HttpRequestItem | null;
 }) {
-  const [activeTab, setActiveTab] = useState<WorkbenchTabId>(seed?.tab ?? 'diagrams');
+  const [selected, setSelected] = useState<ToolSidebarItemId>(
+    seed?.tab === 'toolbox' ? 'toolbox-jwt' : seed?.tab ?? 'diagrams'
+  );
 
   useEffect(() => {
-    if (seed?.tab) setActiveTab(seed.tab);
+    if (seed?.tab) {
+      setSelected(seed.tab === 'toolbox' ? 'toolbox-jwt' : seed.tab);
+    }
   }, [seed?.key, seed?.tab]);
 
   return (
-    <div className="flex flex-1 flex-col overflow-hidden bg-zinc-950">
-      <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-950 px-4 pt-2">
-        <div className="flex items-center gap-1">
-          {TABS.map((t) => {
-            const Icon = t.icon;
-            const active = activeTab === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setActiveTab(t.id)}
-                className={`flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition ${
-                  active
-                    ? 'border-indigo-500 text-indigo-300'
-                    : 'border-transparent text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                <span>{t.label}</span>
-              </button>
-            );
-          })}
+    <div className="flex flex-1 overflow-hidden bg-zinc-950">
+      <CollapsibleSidePanel title="Developer Tools" widthClass="w-60">
+        <div className="flex-1 space-y-4 overflow-y-auto p-3">
+          {CATEGORIES.map((cat) => (
+            <div key={cat.title}>
+              <div className="mb-1.5 px-2 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                {cat.title}
+              </div>
+              <div className="space-y-1">
+                {cat.items.map((item) => {
+                  const Icon = item.icon;
+                  const active = selected === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setSelected(item.id)}
+                      className={`flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition ${
+                        active
+                          ? 'bg-indigo-500/20 text-indigo-300 ring-1 ring-indigo-500/40'
+                          : 'text-zinc-300 hover:bg-zinc-900 hover:text-white'
+                      }`}
+                    >
+                      <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-xs font-medium">
+                          {item.label}
+                        </div>
+                        <div className="truncate text-[10px] text-zinc-500">
+                          {item.desc}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </div>
-        <span className="pb-2 text-[10px] font-medium text-zinc-500">
-          LocalPost Developer Tools
-        </span>
-      </div>
+      </CollapsibleSidePanel>
 
-      {activeTab === 'diagrams' && (
-        <DiagramStudio project={project} initialFlowId={seed?.flowId} seedKey={seed?.key} />
-      )}
-      {activeTab === 'json-query' && (
-        <JsonQueryPanel initialJson={seed?.jsonText} seedKey={seed?.key} />
-      )}
-      {activeTab === 'diff' && (
-        <DeepDiffStudio
-          initialLeft={seed?.diffLeft}
-          initialRight={seed?.diffRight}
-          seedKey={seed?.key}
-        />
-      )}
-      {activeTab === 'json' && (
-        <JsonExplorer initialJson={seed?.jsonText} seedKey={seed?.key} />
-      )}
-      {activeTab === 'toolbox' && (
-        <DevToolboxModal inline activeRequest={activeRequest} />
-      )}
+      <div className="flex flex-1 flex-col overflow-hidden">
+        {selected === 'diagrams' && (
+          <DiagramStudio
+            project={project}
+            initialFlowId={seed?.flowId}
+            seedKey={seed?.key}
+          />
+        )}
+        {selected === 'json-query' && (
+          <JsonQueryPanel initialJson={seed?.jsonText} seedKey={seed?.key} />
+        )}
+        {selected === 'diff' && (
+          <DeepDiffStudio
+            initialLeft={seed?.diffLeft}
+            initialRight={seed?.diffRight}
+            seedKey={seed?.key}
+          />
+        )}
+        {selected === 'json' && (
+          <JsonExplorer initialJson={seed?.jsonText} seedKey={seed?.key} />
+        )}
+        {(selected === 'toolbox' ||
+          selected === 'toolbox-jwt' ||
+          selected === 'toolbox-conv') && (
+          <DevToolboxModal
+            inline
+            activeRequest={activeRequest}
+            initialTab={selected === 'toolbox-conv' ? 'converters' : 'jwt'}
+          />
+        )}
+      </div>
     </div>
   );
 }

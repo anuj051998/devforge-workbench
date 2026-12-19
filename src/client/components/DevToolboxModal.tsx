@@ -59,12 +59,18 @@ export function DevToolboxModal({
   activeRequest,
   onClose,
   inline = false,
+  initialTab = 'jwt',
 }: {
   activeRequest?: HttpRequestItem | null;
   onClose?: () => void;
   inline?: boolean;
+  initialTab?: 'jwt' | 'converters';
 }) {
-  const [tab, setTab] = useState<'jwt' | 'converters'>('jwt');
+  const [tab, setTab] = useState<'jwt' | 'converters'>(initialTab);
+
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
   const { notify } = useToast();
 
   // JWT state
