@@ -253,10 +253,13 @@ export function createLocalPostMcpServer(): McpServer {
         };
       }
 
+      const colEnv = targetCol?.environments?.find(
+        (e) => e.id === targetCol.activeEnvironmentId
+      );
       const vars = buildVariableMap(
         config.globalVariables,
         activeEnv?.variables ?? [],
-        targetCol?.variables ?? []
+        [...(targetCol?.variables ?? []), ...(colEnv?.variables ?? [])]
       );
       const pre = await runScriptAsync({
         code: reqItem.preRequestScript,

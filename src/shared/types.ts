@@ -102,6 +102,8 @@ export interface Collection {
   preRequestScript?: string;
   postResponseScript?: string;
   variables: KeyValuePair[];
+  environments?: Environment[];
+  activeEnvironmentId?: string | null;
   folders: CollectionFolder[];
   requests: HttpRequestItem[];
   mockRoutes?: MockRouteConfig[];

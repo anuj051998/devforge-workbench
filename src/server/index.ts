@@ -334,11 +334,14 @@ app.post<{ Body: ExecuteRequestPayload }>('/api/execute', async (req) => {
     (e) => e.id === project.activeEnvironmentId
   );
   const collection = project.collections.find((c) => c.id === req.body.collectionId);
+  const collectionEnv = collection?.environments?.find(
+    (e) => e.id === collection.activeEnvironmentId
+  );
 
   const vars = buildVariableMap(
     config.globalVariables,
     activeEnv?.variables ?? [],
-    collection?.variables ?? []
+    [...(collection?.variables ?? []), ...(collectionEnv?.variables ?? [])]
   );
 
   // 1. Pre-request scripts (Project -> Collection -> Request)
@@ -637,11 +640,14 @@ app.post<{ Body: LoadTestPayload & { runId?: string } }>('/api/load-test', async
     (e) => e.id === project.activeEnvironmentId
   );
   const collection = project.collections.find((c) => c.id === req.body.collectionId);
+  const collectionEnv = collection?.environments?.find(
+    (e) => e.id === collection.activeEnvironmentId
+  );
 
   const vars = buildVariableMap(
     config.globalVariables,
     activeEnv?.variables ?? [],
-    collection?.variables ?? []
+    [...(collection?.variables ?? []), ...(collectionEnv?.variables ?? [])]
   );
 
   const runId = req.body.runId ?? randomUUID();

@@ -469,21 +469,130 @@ export function CollectionEditor({
         )}
 
         {tab === 'variables' && (
-          <div className="w-full">
-            <p className="mb-3 text-zinc-400">
-              Collection variables are available via{' '}
-              <code className="rounded bg-zinc-900 px-1 py-0.5 text-zinc-200">
-                {'{{VAR_NAME}}'}
-              </code>{' '}
-              across all requests in this collection.
-            </p>
-            <KeyValueEditor
-              items={collection.variables}
-              onChange={(variables) => onChange({ ...collection, variables })}
-              keyPlaceholder="Collection Variable"
-              valuePlaceholder="Value"
-              showSecretToggle
-            />
+          <div className="flex w-full flex-col gap-5">
+            <div>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="font-semibold text-zinc-200">
+                    Collection-Specific Environments
+                  </div>
+                  <p className="text-[11px] text-zinc-500">
+                    Create Dev/Staging/Prod environments scoped strictly to {collection.name}.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <select
+                    value={collection.activeEnvironmentId ?? ''}
+                    onChange={(e) =>
+                      onChange({
+                        ...collection,
+                        activeEnvironmentId: e.target.value || null,
+                      })
+                    }
+                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-zinc-200"
+                  >
+                    <option value="">No Active Collection Env</option>
+                    {(collection.environments ?? []).map((env) => (
+                      <option key={env.id} value={env.id}>
+                        {env.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const list = collection.environments ?? [];
+                      const env = {
+                        id: crypto.randomUUID(),
+                        name: `Env ${list.length + 1}`,
+                        variables: [],
+                      };
+                      onChange({
+                        ...collection,
+                        environments: [...list, env],
+                        activeEnvironmentId: collection.activeEnvironmentId ?? env.id,
+                      });
+                    }}
+                    className="inline-flex items-center gap-1 rounded bg-indigo-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-indigo-500"
+                  >
+                    <Plus className="h-3 w-3" /> New Env
+                  </button>
+                </div>
+              </div>
+
+              {(() => {
+                const colEnvs = collection.environments ?? [];
+                const activeColEnv =
+                  colEnvs.find((e) => e.id === collection.activeEnvironmentId) ?? colEnvs[0];
+                if (!activeColEnv) return null;
+                return (
+                  <div className="rounded-lg border border-zinc-800 bg-zinc-900/30 p-3">
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <input
+                        type="text"
+                        value={activeColEnv.name}
+                        onChange={(e) =>
+                          onChange({
+                            ...collection,
+                            environments: colEnvs.map((x) =>
+                              x.id === activeColEnv.id ? { ...x, name: e.target.value } : x
+                            ),
+                          })
+                        }
+                        className="rounded border border-zinc-700 bg-zinc-950 px-2.5 py-1 font-medium text-zinc-100"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onChange({
+                            ...collection,
+                            environments: colEnvs.filter((x) => x.id !== activeColEnv.id),
+                            activeEnvironmentId:
+                              collection.activeEnvironmentId === activeColEnv.id
+                                ? null
+                                : collection.activeEnvironmentId,
+                          })
+                        }
+                        className="inline-flex items-center gap-1 rounded border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-[11px] text-rose-300 hover:bg-rose-500/20"
+                      >
+                        <Trash2 className="h-3 w-3" /> Delete Env
+                      </button>
+                    </div>
+                    <KeyValueEditor
+                      items={activeColEnv.variables}
+                      onChange={(variables) =>
+                        onChange({
+                          ...collection,
+                          environments: colEnvs.map((x) =>
+                            x.id === activeColEnv.id ? { ...x, variables } : x
+                          ),
+                        })
+                      }
+                      keyPlaceholder="Env Variable"
+                      valuePlaceholder="Value"
+                      showSecretToggle
+                    />
+                  </div>
+                );
+              })()}
+            </div>
+
+            <div>
+              <p className="mb-2 text-zinc-400">
+                Collection shared variables are available via{' '}
+                <code className="rounded bg-zinc-900 px-1 py-0.5 text-zinc-200">
+                  {'{{VAR_NAME}}'}
+                </code>{' '}
+                across all requests in this collection.
+              </p>
+              <KeyValueEditor
+                items={collection.variables}
+                onChange={(variables) => onChange({ ...collection, variables })}
+                keyPlaceholder="Collection Variable"
+                valuePlaceholder="Value"
+                showSecretToggle
+              />
+            </div>
           </div>
         )}
 

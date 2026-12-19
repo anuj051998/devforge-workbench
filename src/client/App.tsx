@@ -1581,10 +1581,14 @@ export function App() {
                         const col = project.collections.find(
                           (c) => c.id === activeTab.collectionId
                         );
+                        const colEnv = col?.environments?.find(
+                          (e) => e.id === col.activeEnvironmentId
+                        );
                         for (const list of [
                           config.globalVariables,
                           activeEnv?.variables ?? [],
                           col?.variables ?? [],
+                          colEnv?.variables ?? [],
                         ]) {
                           for (const item of list) {
                             if (item.enabled && item.key.trim()) {

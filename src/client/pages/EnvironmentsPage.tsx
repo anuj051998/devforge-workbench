@@ -1,4 +1,4 @@
-import { Copy, FolderGit2, Globe, Plus, Save, Trash2, Upload } from 'lucide-react';
+import { Check, Copy, FolderGit2, Globe, Plus, Save, Trash2, Upload } from 'lucide-react';
 import { useState } from 'react';
 import type { Collection, Environment, GlobalConfig, ProjectData } from '../../shared/types';
 import { api } from '../api';
@@ -37,6 +37,14 @@ export function EnvironmentsPage({
   const selectedCol = selectedId.startsWith('col:')
     ? collections.find((c) => `col:${c.id}` === selectedId)
     : undefined;
+  const selectedColEnvParts = selectedId.startsWith('colenv:') ? selectedId.split(':') : null;
+  const selectedColForEnv = selectedColEnvParts
+    ? collections.find((c) => c.id === selectedColEnvParts[1])
+    : undefined;
+  const selectedColEnv =
+    selectedColForEnv && selectedColEnvParts
+      ? (selectedColForEnv.environments ?? []).find((e) => e.id === selectedColEnvParts[2])
+      : undefined;
 
   const createEnv = async () => {
     const newEnv: Environment = {
@@ -50,6 +58,24 @@ export function EnvironmentsPage({
     notify(`Created "${newEnv.name}"`, 'success');
   };
 
+  const createColEnv = async (col: Collection) => {
+    const current = col.environments ?? [];
+    const newEnv: Environment = {
+      id: crypto.randomUUID(),
+      name: `Env ${current.length + 1}`,
+      variables: [],
+    };
+    const updatedCol: Collection = {
+      ...col,
+      environments: [...current, newEnv],
+      activeEnvironmentId: col.activeEnvironmentId ?? newEnv.id,
+    };
+    setCollections((prev) => prev.map((c) => (c.id === col.id ? updatedCol : c)));
+    setSelectedId(`colenv:${col.id}:${newEnv.id}`);
+    await onSaveCollection?.(updatedCol);
+    notify(`Created "${newEnv.name}" in ${col.name}`, 'success');
+  };
+
   const handleSave = async () => {
     setSaving(true);
     try {
@@ -57,6 +83,8 @@ export function EnvironmentsPage({
         await onSaveEnvironment(selectedEnv);
       } else if (selectedCol && onSaveCollection) {
         await onSaveCollection(selectedCol);
+      } else if (selectedColForEnv && onSaveCollection) {
+        await onSaveCollection(selectedColForEnv);
       }
       notify('Variables saved', 'success');
     } finally {
@@ -64,11 +92,12 @@ export function EnvironmentsPage({
     }
   };
 
-  const activeVars = selectedEnv?.variables ?? selectedCol?.variables ?? [];
+  const activeVars =
+    selectedEnv?.variables ?? selectedCol?.variables ?? selectedColEnv?.variables ?? [];
 
   return (
     <div className="flex h-full flex-1 overflow-hidden bg-zinc-950 text-xs">
-      <aside className="flex w-64 shrink-0 flex-col border-r border-zinc-800 p-3">
+      <aside className="flex w-68 shrink-0 flex-col border-r border-zinc-800 p-3">
         <div className="mb-1 flex items-center gap-2 font-semibold text-zinc-100">
           <Globe className="h-4 w-4 text-indigo-400" />
           <span>Environments</span>
@@ -178,31 +207,102 @@ export function EnvironmentsPage({
             ))}
 
           <div className="mb-1.5 mt-4 px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-            Collection Variables
+            Collection Variables &amp; Envs
           </div>
           {collections
             .filter(
               (c) =>
                 !envFilter.trim() ||
-                c.name.toLowerCase().includes(envFilter.trim().toLowerCase())
+                c.name.toLowerCase().includes(envFilter.trim().toLowerCase()) ||
+                (c.environments ?? []).some((e) =>
+                  e.name.toLowerCase().includes(envFilter.trim().toLowerCase())
+                )
             )
             .map((col) => {
               const key = `col:${col.id}`;
+              const colEnvs = col.environments ?? [];
               return (
-                <button
-                  key={col.id}
-                  type="button"
-                  onClick={() => setSelectedId(key)}
-                  className={`mb-1 flex w-full items-center gap-2 rounded px-2.5 py-2 text-left ${
-                    selectedId === key
-                      ? 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/40'
-                      : 'text-zinc-300 hover:bg-zinc-900'
-                  }`}
-                >
-                  <FolderGit2 className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-                  <span className="min-w-0 flex-1 truncate">{col.name}</span>
-                  <span className="text-[10px] text-zinc-500">{col.variables.length}</span>
-                </button>
+                <div key={col.id} className="mb-2">
+                  <div
+                    className={`flex items-center justify-between rounded px-2 py-1.5 ${
+                      selectedId === key
+                        ? 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/40'
+                        : 'text-zinc-300 hover:bg-zinc-900'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setSelectedId(key)}
+                      className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                    >
+                      <FolderGit2 className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                      <span className="min-w-0 flex-1 truncate font-medium">{col.name}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => createColEnv(col)}
+                      className="rounded p-0.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                      title={`New environment for ${col.name}`}
+                    >
+                      <Plus className="h-3 w-3" />
+                    </button>
+                  </div>
+
+                  {colEnvs.length > 0 && (
+                    <div className="ml-3 mt-0.5 border-l border-zinc-800 pl-2">
+                      {colEnvs.map((ce) => {
+                        const ceKey = `colenv:${col.id}:${ce.id}`;
+                        const isActive = col.activeEnvironmentId === ce.id;
+                        return (
+                          <div
+                            key={ce.id}
+                            className={`group mb-0.5 flex items-center justify-between rounded px-2 py-1 text-[11px] ${
+                              selectedId === ceKey
+                                ? 'bg-indigo-500/20 text-indigo-300 ring-1 ring-indigo-500/40'
+                                : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => setSelectedId(ceKey)}
+                              className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-left"
+                            >
+                              <span
+                                className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                                  isActive ? 'bg-emerald-400' : 'bg-zinc-600'
+                                }`}
+                              />
+                              <span className="truncate">{ce.name}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const updatedCol: Collection = {
+                                  ...col,
+                                  environments: colEnvs.filter((x) => x.id !== ce.id),
+                                  activeEnvironmentId:
+                                    col.activeEnvironmentId === ce.id
+                                      ? null
+                                      : col.activeEnvironmentId,
+                                };
+                                setCollections((prev) =>
+                                  prev.map((c) => (c.id === col.id ? updatedCol : c))
+                                );
+                                if (selectedId === ceKey) setSelectedId(`col:${col.id}`);
+                                await onSaveCollection?.(updatedCol);
+                                notify(`Deleted "${ce.name}"`, 'info');
+                              }}
+                              className="hidden text-zinc-500 hover:text-rose-400 group-hover:inline"
+                              title="Delete collection environment"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               );
             })}
         </div>
@@ -235,11 +335,69 @@ export function EnvironmentsPage({
                 Collection Variables: {selectedCol.name}
               </span>
             </div>
+          ) : selectedColForEnv && selectedColEnv ? (
+            <div className="flex flex-1 items-center gap-3 pr-4">
+              <span className="text-zinc-400">{selectedColForEnv.name} / Env:</span>
+              <input
+                type="text"
+                value={selectedColEnv.name}
+                onChange={(e) =>
+                  setCollections((prev) =>
+                    prev.map((c) =>
+                      c.id === selectedColForEnv.id
+                        ? {
+                            ...c,
+                            environments: (c.environments ?? []).map((ce) =>
+                              ce.id === selectedColEnv.id
+                                ? { ...ce, name: e.target.value }
+                                : ce
+                            ),
+                          }
+                        : c
+                    )
+                  )
+                }
+                className="max-w-xs flex-1 rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm font-semibold text-zinc-100 focus:border-indigo-500 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={async () => {
+                  const nextActive =
+                    selectedColForEnv.activeEnvironmentId === selectedColEnv.id
+                      ? null
+                      : selectedColEnv.id;
+                  const updated: Collection = {
+                    ...selectedColForEnv,
+                    activeEnvironmentId: nextActive,
+                  };
+                  setCollections((prev) =>
+                    prev.map((c) => (c.id === selectedColForEnv.id ? updated : c))
+                  );
+                  await onSaveCollection?.(updated);
+                  notify(
+                    nextActive
+                      ? `Activated "${selectedColEnv.name}" for ${selectedColForEnv.name}`
+                      : 'Deactivated collection environment',
+                    'info'
+                  );
+                }}
+                className={`inline-flex items-center gap-1 rounded border px-2.5 py-1 text-[11px] font-medium ${
+                  selectedColForEnv.activeEnvironmentId === selectedColEnv.id
+                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                    : 'border-zinc-700 bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
+                }`}
+              >
+                <Check className="h-3 w-3" />
+                {selectedColForEnv.activeEnvironmentId === selectedColEnv.id
+                  ? 'Active for Collection'
+                  : 'Set Active'}
+              </button>
+            </div>
           ) : (
-            <div className="text-zinc-500">Select or create a project environment.</div>
+            <div className="text-zinc-500">Select or create an environment.</div>
           )}
 
-          {(selectedEnv || selectedCol) && (
+          {(selectedEnv || selectedCol || selectedColEnv) && (
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -262,9 +420,10 @@ export function EnvironmentsPage({
         </div>
 
         <div className="flex-1 overflow-y-auto">
-          {!selectedEnv && !selectedCol ? (
+          {!selectedEnv && !selectedCol && !selectedColEnv ? (
             <div className="py-12 text-center text-zinc-500">
-              Create a Project Environment using <span className="text-zinc-300">+</span> or select a Collection on the left.
+              Create a Project Environment or Collection Environment using{' '}
+              <span className="text-zinc-300">+</span> on the left.
             </div>
           ) : bulkMode ? (
             <CodeEditor
@@ -293,6 +452,19 @@ export function EnvironmentsPage({
                     setCollections(
                       collections.map((c) =>
                         c.id === selectedCol.id ? { ...c, variables: next } : c
+                      )
+                    );
+                  } else if (selectedColForEnv && selectedColEnv) {
+                    setCollections(
+                      collections.map((c) =>
+                        c.id === selectedColForEnv.id
+                          ? {
+                              ...c,
+                              environments: (c.environments ?? []).map((ce) =>
+                                ce.id === selectedColEnv.id ? { ...ce, variables: next } : ce
+                              ),
+                            }
+                          : c
                       )
                     );
                   }
@@ -326,6 +498,27 @@ export function EnvironmentsPage({
                 )
               }
               keyPlaceholder="Collection Variable"
+              valuePlaceholder="Value"
+              showSecretToggle
+            />
+          ) : selectedColForEnv && selectedColEnv ? (
+            <KeyValueEditor
+              items={selectedColEnv.variables}
+              onChange={(variables) =>
+                setCollections(
+                  collections.map((c) =>
+                    c.id === selectedColForEnv.id
+                      ? {
+                          ...c,
+                          environments: (c.environments ?? []).map((ce) =>
+                            ce.id === selectedColEnv.id ? { ...ce, variables } : ce
+                          ),
+                        }
+                      : c
+                  )
+                )
+              }
+              keyPlaceholder="Collection Env Variable"
               valuePlaceholder="Value"
               showSecretToggle
             />
