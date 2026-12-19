@@ -122,6 +122,7 @@ export function RequestEditor({
   const [mockVars, setMockVars] = useState<Array<{ name: string; description: string }>>([]);
   const [fetchingOAuth, setFetchingOAuth] = useState(false);
   const [urlFocused, setUrlFocused] = useState(false);
+  const [autoIdx, setAutoIdx] = useState(0);
   const [hoveredSnippetDesc, setHoveredSnippetDesc] = useState<string>('');
   const [gqlSchema, setGqlSchema] = useState<{
     queries: Array<{ name: string }>;
@@ -160,6 +161,10 @@ export function RequestEditor({
       .filter((e) => e.name.toLowerCase().includes(urlVarQuery))
       .slice(0, 30);
   }, [urlVarQuery, availableVars, mockVars]);
+
+  useEffect(() => {
+    setAutoIdx(0);
+  }, [urlVarQuery, autocompleteItems.length]);
 
   const insertUrlVar = (varName: string) => {
     const replaced = request.url.replace(/\{\{[^}]*$/, `{{${varName}}}`);
@@ -513,6 +518,23 @@ export function RequestEditor({
               if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
                 e.preventDefault();
                 onSend();
+                return;
+              }
+              if (urlFocused && autocompleteItems.length > 0) {
+                if (e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  setAutoIdx((i) => (i + 1) % autocompleteItems.length);
+                } else if (e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  setAutoIdx((i) => (i - 1 + autocompleteItems.length) % autocompleteItems.length);
+                } else if (e.key === 'Enter' || e.key === 'Tab') {
+                  e.preventDefault();
+                  const picked = autocompleteItems[autoIdx];
+                  if (picked) insertUrlVar(picked.name);
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  setUrlFocused(false);
+                }
               }
             }}
             placeholder="https://api.example.com/v1/users or type {{ for variables..."
@@ -524,15 +546,20 @@ export function RequestEditor({
               <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
                 Insert Variable
               </div>
-              {autocompleteItems.map((item) => (
+              {autocompleteItems.map((item, idx) => (
                 <button
                   key={item.name}
                   type="button"
+                  onMouseEnter={() => setAutoIdx(idx)}
                   onMouseDown={(e) => {
                     e.preventDefault();
                     insertUrlVar(item.name);
                   }}
-                  className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs hover:bg-zinc-900"
+                  className={`flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs ${
+                    idx === autoIdx
+                      ? 'bg-indigo-500/20 ring-1 ring-indigo-500/40'
+                      : 'hover:bg-zinc-900'
+                  }`}
                 >
                   <code className={item.isCustom ? 'text-emerald-400' : 'text-indigo-400'}>
                     {`{{${item.name}}}`}
