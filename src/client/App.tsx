@@ -39,6 +39,7 @@ import type { WorkbenchTabId } from '../shared/workbenchTypes';
 import { api } from './api';
 import { CollectionEditor } from './components/CollectionEditor';
 import { CommandPalette } from './components/CommandPalette';
+import { ContextMenuProvider } from './components/ContextMenuProvider';
 import { CookieJarDrawer } from './components/CookieJarDrawer';
 import { ConfirmDialog, PromptDialog } from './components/Dialogs';
 import { DevToolboxModal } from './components/DevToolboxModal';
@@ -613,7 +614,20 @@ export function App() {
   };
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-zinc-950 text-zinc-100">
+    <ContextMenuProvider
+      handlers={{
+        onNewRequest: handleNewScratchTab,
+        onOpenCommandPalette: () => setShowCommandPalette(true),
+        onOpenFindReplace: () => setShowFindReplace(true),
+        onOpenDevToolbox: () => setShowDevToolbox(true),
+        onNavigate: (target) => navigate(target),
+        onSendJsonToTools: (tab, jsonText) => {
+          setToolsSeed({ tab, jsonText, key: Date.now() });
+          navigate('tools');
+        },
+      }}
+    >
+      <div className="flex h-screen w-screen overflow-hidden bg-zinc-950 text-zinc-100">
       {/* Multi-Page Activity Navigation Rail */}
       <nav className="flex w-16 shrink-0 flex-col items-center justify-between border-r border-zinc-800 bg-zinc-950 py-3">
         <div className="flex flex-col items-center gap-1.5">
@@ -1951,7 +1965,8 @@ export function App() {
           </div>
         </div>
       )}
-    </div>
+      </div>
+    </ContextMenuProvider>
   );
 }
 
