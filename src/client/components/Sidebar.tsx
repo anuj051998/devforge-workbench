@@ -56,6 +56,7 @@ interface SidebarProps {
   onOpenEnvModal: () => void;
   onOpenImportModal: () => void;
   onSelectEnvironment: (envId: string | null) => void;
+  onSelectCollectionEnvironment?: (collectionId: string, envId: string | null) => void;
   onCreateCollection: () => void;
   onEditCollection: (collectionId: string) => void;
   onEditFolder: (collectionId: string, folderId: string) => void;
@@ -105,6 +106,7 @@ export function Sidebar({
   onOpenEnvModal,
   onOpenImportModal,
   onSelectEnvironment,
+  onSelectCollectionEnvironment,
   onCreateCollection,
   onEditCollection,
   onEditFolder,
@@ -250,32 +252,62 @@ export function Sidebar({
         </button>
 
         {/* Active Environment Selector */}
-        <div className="mt-2 flex items-center gap-1.5">
-          <div className="relative flex-1">
-            <select
-              value={project.activeEnvironmentId ?? ''}
-              onChange={(e) =>
-                onSelectEnvironment(e.target.value ? e.target.value : null)
-              }
-              className="w-full appearance-none rounded border border-zinc-800 bg-zinc-900 px-2 py-1 pr-6 text-xs text-zinc-200 focus:border-indigo-500 focus:outline-none"
+        <div className="mt-2 flex flex-col gap-1.5">
+          <div className="flex items-center gap-1.5">
+            <div className="relative flex-1">
+              <select
+                value={project.activeEnvironmentId ?? ''}
+                onChange={(e) =>
+                  onSelectEnvironment(e.target.value ? e.target.value : null)
+                }
+                className="w-full appearance-none rounded border border-zinc-800 bg-zinc-900 px-2 py-1 pr-6 text-xs text-zinc-200 focus:border-indigo-500 focus:outline-none"
+                title="Active Project Environment"
+              >
+                <option value="">No Project Env</option>
+                {project.environments.map((env) => (
+                  <option key={env.id} value={env.id}>
+                    Project Env: {env.name}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-1.5 top-1.5 h-3.5 w-3.5 text-zinc-500" />
+            </div>
+            <button
+              type="button"
+              onClick={onOpenEnvModal}
+              className="rounded border border-zinc-800 bg-zinc-900 p-1.5 text-zinc-400 hover:border-zinc-700 hover:text-zinc-100"
+              title="Manage Project & Collection Environments"
             >
-              <option value="">No Environment</option>
-              {project.environments.map((env) => (
-                <option key={env.id} value={env.id}>
-                  Env: {env.name}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="pointer-events-none absolute right-1.5 top-1.5 h-3.5 w-3.5 text-zinc-500" />
+              <Globe className="h-3.5 w-3.5" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onOpenEnvModal}
-            className="rounded border border-zinc-800 bg-zinc-900 p-1.5 text-zinc-400 hover:border-zinc-700 hover:text-zinc-100"
-            title="Manage Environments & Global Variables"
-          >
-            <Globe className="h-3.5 w-3.5" />
-          </button>
+
+          {onSelectCollectionEnvironment &&
+            project.collections
+              .filter((c) => (c.environments?.length ?? 0) > 0)
+              .map((col) => (
+                <div key={col.id} className="relative">
+                  <select
+                    value={col.activeEnvironmentId ?? ''}
+                    onChange={(e) =>
+                      onSelectCollectionEnvironment(
+                        col.id,
+                        e.target.value ? e.target.value : null
+                      )
+                    }
+                    className="w-full appearance-none rounded border border-zinc-800/80 bg-zinc-900/70 px-2 py-1 pr-6 text-[11px] text-amber-200 focus:border-amber-500 focus:outline-none"
+                    title={`Active Environment for ${col.name}`}
+                  >
+                    <option value="">{col.name}: No Collection Env</option>
+                    {(col.environments ?? []).map((ce) => (
+                      <option key={ce.id} value={ce.id}>
+                        {col.name} / {ce.name}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-1.5 top-1.5 h-3 w-3 text-zinc-500" />
+                </div>
+              ))}
         </div>
       </div>
 

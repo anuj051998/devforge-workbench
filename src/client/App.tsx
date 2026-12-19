@@ -802,7 +802,20 @@ export function App() {
           {page === 'flows' ? (
             <FlowsPage project={project} />
           ) : page === 'mcp' ? (
-            <McpPage folderPath={project.folderPath} />
+            <McpPage
+              folderPath={project.folderPath}
+              project={project}
+              onSelectEnvironment={async (envId) => {
+                const meta: ProjectMeta = {
+                  id: project.id,
+                  name: project.name,
+                  settings: project.settings,
+                  activeEnvironmentId: envId,
+                };
+                await api.saveProjectMeta(project.folderPath, meta);
+                setProject({ ...project, activeEnvironmentId: envId });
+              }}
+            />
           ) : page === 'ws' ? (
             <WsPage folderPath={project.folderPath} />
           ) : page === 'grpc' ? (
@@ -950,6 +963,19 @@ export function App() {
               await api.saveProjectMeta(project.folderPath, meta);
               setProject({ ...project, activeEnvironmentId: envId });
               notify('Active environment updated', 'info');
+            }}
+            onSelectCollectionEnvironment={async (collectionId, envId) => {
+              const col = project.collections.find((c) => c.id === collectionId);
+              if (!col) return;
+              const updated = { ...col, activeEnvironmentId: envId };
+              await api.saveCollection(project.folderPath, updated);
+              setProject({
+                ...project,
+                collections: project.collections.map((c) =>
+                  c.id === collectionId ? updated : c
+                ),
+              });
+              notify('Collection environment updated', 'info');
             }}
             onCreateCollection={() =>
               setPromptState({

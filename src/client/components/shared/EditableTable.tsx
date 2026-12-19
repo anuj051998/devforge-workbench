@@ -78,12 +78,7 @@ export function EditableTable<T>({
 
     const patchRow = (patch: Partial<T>) => {
       if (isDraft) {
-        const merged = { ...row, ...patch } as T;
-        if (hasRowContent(merged)) {
-          commitDraft(patch, true);
-        } else {
-          setDraft(merged);
-        }
+        setDraft((prev) => ({ ...prev, ...patch } as T));
       } else {
         onChange(items.map((item) => (getRowId(item) === id ? applyPatch(item, patch) : item)));
       }

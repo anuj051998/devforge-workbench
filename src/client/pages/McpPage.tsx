@@ -17,6 +17,7 @@ import type {
   McpServerProfile,
   McpSessionInfo,
   McpToolInfo,
+  ProjectData,
 } from '../../shared/types';
 import { api } from '../api';
 import { CollapsibleSidePanel } from '../components/shared/CollapsibleSidePanel';
@@ -56,7 +57,15 @@ function seedArgsFromSchema(schema?: Record<string, unknown>): string {
   return JSON.stringify(out, null, 2);
 }
 
-export function McpPage({ folderPath }: { folderPath: string }) {
+export function McpPage({
+  folderPath,
+  project,
+  onSelectEnvironment,
+}: {
+  folderPath: string;
+  project?: ProjectData;
+  onSelectEnvironment?: (envId: string | null) => void;
+}) {
   const [profiles, setProfiles] = useState<McpServerProfile[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [session, setSession] = useState<McpSessionInfo | null>(null);
@@ -406,6 +415,31 @@ export function McpPage({ folderPath }: { folderPath: string }) {
                 <option value="stdio">Stdio (Local Process)</option>
                 <option value="http">Streamable HTTP / SSE</option>
               </select>
+
+              {project && (
+                <select
+                  value={project.activeEnvironmentId ?? ''}
+                  onChange={(e) =>
+                    onSelectEnvironment?.(e.target.value ? e.target.value : null)
+                  }
+                  title="Active Project Environment"
+                  className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-zinc-200 focus:border-indigo-500 focus:outline-none"
+                >
+                  <option value="">No Project Env</option>
+                  {project.environments.map((env) => (
+                    <option key={env.id} value={env.id}>
+                      Env: {env.name}
+                    </option>
+                  ))}
+                  {project.collections.flatMap((col) =>
+                    (col.environments ?? []).map((ce) => (
+                      <option key={`${col.id}:${ce.id}`} value={ce.id} disabled>
+                        {col.name} / {ce.name} ({ce.variables.length} vars)
+                      </option>
+                    ))
+                  )}
+                </select>
+              )}
 
               <button
                 type="button"
