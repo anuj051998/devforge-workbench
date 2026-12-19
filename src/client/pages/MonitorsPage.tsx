@@ -52,7 +52,7 @@ export function MonitorsPage({ project }: { project: ProjectData }) {
 
   return (
     <div className="flex flex-1 flex-col overflow-y-auto bg-zinc-950 p-6 text-xs">
-      <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
+      <div className="flex w-full flex-col gap-5">
         <div className="flex items-center justify-between border-b border-zinc-800 pb-4">
           <div className="flex items-center gap-2.5">
             <Activity className="h-5 w-5 text-emerald-400" />

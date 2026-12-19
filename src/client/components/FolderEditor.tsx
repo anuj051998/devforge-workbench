@@ -68,7 +68,7 @@ export function FolderEditor({
       </div>
 
       <div className="flex-1 overflow-y-auto p-5 text-xs">
-        <div className="mx-auto flex max-w-2xl flex-col gap-5">
+        <div className="flex w-full flex-col gap-5">
           <div>
             <label className="mb-1.5 block font-medium text-zinc-300">
               Folder Title

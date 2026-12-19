@@ -1,5 +1,16 @@
-import { Download, FolderOpen, FolderSearch, Plus, Trash2, Upload, X } from 'lucide-react';
-import { useState } from 'react';
+import {
+  ClipboardPaste,
+  Download,
+  FileCode2,
+  FolderOpen,
+  FolderSearch,
+  Plus,
+  Sparkles,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import { useMemo, useState } from 'react';
 import type {
   Collection,
   Environment,
@@ -484,14 +495,87 @@ export function ImportModal({
   );
   const [content, setContent] = useState('');
   const [specUrl, setSpecUrl] = useState('');
+  const [fileName, setFileName] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  const autoDetectKind = (text: string): typeof kind | null => {
+    const t = text.trim();
+    if (!t) return null;
+    if (/^curl\s+/i.test(t)) return 'curl';
+    if (t.startsWith('{')) {
+      try {
+        const obj = JSON.parse(t) as Record<string, unknown>;
+        if (obj.log && typeof obj.log === 'object' && Array.isArray((obj.log as { entries?: unknown }).entries)) {
+          return 'har';
+        }
+        if (obj.openapi || obj.swagger) return 'openapi';
+        if (obj._postman_variable_scope || (Array.isArray(obj.values) && obj.name)) return 'postman-env';
+        if (Array.isArray(obj.item) || (obj.info && typeof obj.info === 'object')) return 'postman-col';
+        if (Array.isArray(obj.collections)) return 'workspace';
+      } catch {
+        // ignore partial JSON
+      }
+    } else if (/^(openapi|swagger)\s*:/m.test(t)) {
+      return 'openapi';
+    }
+    return null;
+  };
+
+  const applyText = (text: string, fName?: string) => {
+    setContent(text);
+    if (fName) setFileName(fName);
+    const detected = autoDetectKind(text);
+    if (detected) setKind(detected);
+    setError('');
+  };
 
   const handleFile = async (file: File | undefined) => {
     if (!file) return;
     const text = await file.text();
-    setContent(text);
+    applyText(text, file.name);
   };
+
+  const previewInfo = useMemo(() => {
+    const t = content.trim();
+    if (!t) return null;
+    if (kind === 'curl' || /^curl\s+/i.test(t)) {
+      const m = t.match(/-X\s+([A-Z]+)/i)?.[1]?.toUpperCase() ?? 'GET';
+      const u = t.match(/https?:\/\/[^\s'"]+/i)?.[0] ?? '';
+      return {
+        badge: 'cURL',
+        summary: u ? `${m} ${u}` : 'cURL command ready to import',
+      };
+    }
+    try {
+      const obj = JSON.parse(t) as Record<string, unknown>;
+      if (kind === 'har' && obj.log && typeof obj.log === 'object') {
+        const entries = ((obj.log as { entries?: unknown[] }).entries ?? []).length;
+        return { badge: 'HAR 1.2', summary: `${entries} captured HTTP entries` };
+      }
+      if (kind === 'openapi' && (obj.openapi || obj.swagger)) {
+        const title = ((obj.info as { title?: string })?.title) ?? 'OpenAPI Spec';
+        const paths = Object.keys((obj.paths as Record<string, unknown>) ?? {}).length;
+        return { badge: `OpenAPI ${String(obj.openapi ?? obj.swagger)}`, summary: `${title} · ${paths} paths` };
+      }
+      if (kind === 'postman-col' && Array.isArray(obj.item)) {
+        const title = ((obj.info as { name?: string })?.name) ?? 'Postman Collection';
+        return { badge: 'Postman v2', summary: `${title} · ${obj.item.length} top-level items` };
+      }
+      if (kind === 'postman-env' && Array.isArray(obj.values)) {
+        return { badge: 'Postman Env', summary: `${String(obj.name ?? 'Environment')} · ${obj.values.length} variables` };
+      }
+      if (kind === 'workspace' && Array.isArray(obj.collections)) {
+        return { badge: 'Workspace', summary: `${obj.collections.length} collections` };
+      }
+    } catch {
+      if (kind === 'openapi' && /^(openapi|swagger)\s*:/m.test(t)) {
+        return { badge: 'OpenAPI YAML', summary: `${t.split('\n').length} lines` };
+      }
+    }
+    return null;
+  }, [content, kind]);
 
   const handleImport = async () => {
     setBusy(true);
@@ -525,19 +609,19 @@ export function ImportModal({
   };
 
   return (
-    <ModalShell title="Import Collection, Environment, or cURL" onClose={onClose}>
+    <ModalShell title="Import Collection, Spec, Environment, HAR, or cURL" onClose={onClose} wide>
       <div className="flex flex-col gap-3 text-xs">
-        <div className="flex flex-wrap gap-1.5">
+        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-6">
           {(
             [
-              ['openapi', 'Swagger / OpenAPI (JSON/YAML)'],
-              ['postman-col', 'Postman Collection (v2.0/2.1)'],
-              ['postman-env', 'Postman Environment'],
-              ['har', 'Browser HAR (.har)'],
-              ['workspace', 'LocalPost Workspace'],
-              ['curl', 'cURL Command'],
+              ['openapi', 'OpenAPI / Swagger', 'JSON or YAML'],
+              ['postman-col', 'Postman Col', 'v2.0 / v2.1'],
+              ['postman-env', 'Postman Env', 'Variables JSON'],
+              ['har', 'Browser HAR', '.har capture'],
+              ['workspace', 'Workspace', 'LocalPost bundle'],
+              ['curl', 'cURL', 'Shell command'],
             ] as const
-          ).map(([k, label]) => (
+          ).map(([k, label, sub]) => (
             <button
               key={k}
               type="button"
@@ -545,74 +629,147 @@ export function ImportModal({
                 setKind(k);
                 setError('');
               }}
-              className={`rounded-md border px-2.5 py-1.5 font-medium ${
+              className={`flex flex-col items-start rounded-lg border px-2.5 py-2 text-left transition ${
                 kind === k
-                  ? 'border-indigo-500 bg-indigo-500/15 text-indigo-300'
-                  : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
+                  ? 'border-indigo-500 bg-indigo-500/15 text-indigo-200 ring-1 ring-indigo-500/30'
+                  : 'border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
               }`}
             >
-              {label}
+              <span className="font-semibold">{label}</span>
+              <span className="text-[10px] text-zinc-500">{sub}</span>
             </button>
           ))}
         </div>
 
         {error && (
-          <div className="rounded border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-rose-300">
+          <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-rose-300">
             {error}
           </div>
         )}
 
         {kind === 'openapi' && (
-          <input
-            type="text"
-            value={specUrl}
-            onChange={(e) => setSpecUrl(e.target.value)}
-            placeholder="Optional: https://petstore3.swagger.io/api/v3/openapi.json"
-            className="w-full rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
-          />
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              value={specUrl}
+              onChange={(e) => setSpecUrl(e.target.value)}
+              placeholder="Fetch from URL: https://petstore3.swagger.io/api/v3/openapi.json"
+              className="flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
+            />
+          </div>
         )}
 
         {kind !== 'curl' && (
-          <label className="inline-flex w-fit cursor-pointer items-center gap-1.5 rounded border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-zinc-200 hover:bg-zinc-700">
-            <Upload className="h-3.5 w-3.5" />
-            Choose File (.json / .yaml)
-            <input
-              type="file"
-              accept=".json,.yaml,.yml"
-              onChange={(e) => handleFile(e.target.files?.[0])}
-              className="hidden"
-            />
-          </label>
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragOver(true);
+            }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragOver(false);
+              void handleFile(e.dataTransfer.files?.[0]);
+            }}
+            className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 border-dashed px-4 py-3 transition ${
+              dragOver
+                ? 'border-indigo-400 bg-indigo-500/10'
+                : 'border-zinc-800 bg-zinc-900/40 hover:border-zinc-700'
+            }`}
+          >
+            <div className="flex items-center gap-2.5 text-zinc-300">
+              <Upload className="h-4 w-4 text-indigo-400" />
+              <div>
+                <div className="font-medium">
+                  {fileName ? `Loaded: ${fileName}` : 'Drag & drop .json, .yaml, or .har file here'}
+                </div>
+                <div className="text-[11px] text-zinc-500">
+                  Format is auto-detected when you drop or paste
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const clip = await navigator.clipboard.readText();
+                    if (clip) applyText(clip);
+                  } catch {
+                    // ignore clipboard permission errors
+                  }
+                }}
+                className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-[11px] text-zinc-300 hover:bg-zinc-800"
+              >
+                <ClipboardPaste className="h-3.5 w-3.5" />
+                Paste
+              </button>
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-[11px] font-medium text-zinc-100 hover:bg-zinc-700">
+                <FileCode2 className="h-3.5 w-3.5" />
+                Browse File
+                <input
+                  type="file"
+                  accept=".json,.yaml,.yml,.har"
+                  onChange={(e) => void handleFile(e.target.files?.[0])}
+                  className="hidden"
+                />
+              </label>
+            </div>
+          </div>
         )}
 
         <textarea
-          rows={9}
+          rows={11}
           value={content}
-          onChange={(e) => setContent(e.target.value)}
+          onChange={(e) => applyText(e.target.value)}
           placeholder={
             kind === 'curl'
               ? 'curl -X POST https://httpbin.org/post -H "Content-Type: application/json" -d \'{"hello":"world"}\''
-              : 'Paste JSON or YAML content here...'
+              : 'Paste JSON, YAML, or HAR content here...'
           }
-          className="w-full rounded border border-zinc-800 bg-zinc-900/70 p-2.5 font-mono text-zinc-100 placeholder:text-zinc-600 focus:border-indigo-500 focus:outline-none"
+          className="w-full rounded-lg border border-zinc-800 bg-zinc-900/70 p-3 font-mono text-[11px] text-zinc-100 placeholder:text-zinc-600 focus:border-indigo-500 focus:outline-none"
         />
 
-        <div className="flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded border border-zinc-700 px-3 py-1.5 text-zinc-300 hover:bg-zinc-800"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            disabled={busy || (!content.trim() && !specUrl.trim())}
-            onClick={handleImport}
-            className="rounded bg-indigo-600 px-4 py-1.5 font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
-          >
-            {busy ? 'Importing...' : 'Import'}
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            {previewInfo && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] text-emerald-300">
+                <Sparkles className="h-3 w-3" />
+                <span className="font-semibold">{previewInfo.badge}:</span>
+                <span>{previewInfo.summary}</span>
+              </span>
+            )}
+            {content && (
+              <button
+                type="button"
+                onClick={() => {
+                  setContent('');
+                  setFileName(null);
+                  setError('');
+                }}
+                className="text-[11px] text-zinc-500 hover:text-zinc-300"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-zinc-700 px-3.5 py-1.5 text-zinc-300 hover:bg-zinc-800"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={busy || (!content.trim() && !specUrl.trim())}
+              onClick={handleImport}
+              className="rounded-lg bg-indigo-600 px-5 py-1.5 font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+            >
+              {busy ? 'Importing...' : 'Import'}
+            </button>
+          </div>
         </div>
       </div>
     </ModalShell>
@@ -622,15 +779,19 @@ export function ImportModal({
 function ModalShell({
   title,
   onClose,
+  wide = false,
   children,
 }: {
   title: string;
   onClose: () => void;
+  wide?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
-      <div className="flex w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 shadow-2xl">
+      <div
+        className={`flex w-full ${wide ? 'max-w-4xl' : 'max-w-2xl'} flex-col overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 shadow-2xl`}
+      >
         <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
           <h2 className="text-sm font-semibold text-zinc-100">{title}</h2>
           <button

@@ -107,7 +107,7 @@ export function DashboardPage({ project }: { project: ProjectData }) {
 
   return (
     <div className="flex flex-1 flex-col overflow-y-auto bg-zinc-950 p-6 text-xs">
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
+      <div className="flex w-full flex-col gap-5">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 pb-4">
           <div className="flex items-center gap-2.5">
             <BarChart3 className="h-5 w-5 text-indigo-400" />

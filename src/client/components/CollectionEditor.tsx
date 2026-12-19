@@ -229,7 +229,7 @@ export function CollectionEditor({
       {/* Tab Content */}
       <div className="flex-1 overflow-y-auto p-5 text-xs">
         {tab === 'overview' && (
-          <div className="mx-auto flex max-w-3xl flex-col gap-4">
+          <div className="flex w-full flex-col gap-4">
             <div>
               <label className="mb-1.5 block font-medium text-zinc-300">
                 Collection Title
@@ -351,7 +351,7 @@ export function CollectionEditor({
         )}
 
         {tab === 'headers' && (
-          <div className="mx-auto max-w-4xl">
+          <div className="w-full">
             <p className="mb-3 text-zinc-400">
               Shared headers are automatically attached to every request in this collection
               unless overridden on the request itself.
@@ -367,7 +367,7 @@ export function CollectionEditor({
         )}
 
         {tab === 'auth' && (
-          <div className="mx-auto flex max-w-2xl flex-col gap-4">
+          <div className="flex w-full flex-col gap-4">
             <p className="text-zinc-400">
               Requests set to <span className="text-zinc-200">Inherit Auth</span> will use
               this collection&apos;s authorization configuration.
@@ -467,7 +467,7 @@ export function CollectionEditor({
         )}
 
         {tab === 'variables' && (
-          <div className="mx-auto max-w-4xl">
+          <div className="w-full">
             <p className="mb-3 text-zinc-400">
               Collection variables are available via{' '}
               <code className="rounded bg-zinc-900 px-1 py-0.5 text-zinc-200">
@@ -486,7 +486,7 @@ export function CollectionEditor({
         )}
 
         {tab === 'scripts' && (
-          <div className="mx-auto flex max-w-4xl flex-col gap-5">
+          <div className="flex w-full flex-col gap-5">
             <ScriptEditorPanel
               phase="pre"
               title="Pre-Request Script"
@@ -515,7 +515,7 @@ export function CollectionEditor({
         )}
 
         {tab === 'mock' && (
-          <div className="mx-auto flex max-w-4xl flex-col gap-4">
+          <div className="flex w-full flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-900/40 p-3">
               <div>
                 <div className="font-semibold text-zinc-200">
@@ -718,7 +718,7 @@ export function CollectionEditor({
         )}
 
         {tab === 'docs' && (
-          <div className="mx-auto flex max-w-4xl flex-col gap-4">
+          <div className="flex w-full flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-900/40 p-3">
               <div className="flex items-center gap-2">
                 <FileText className="h-4 w-4 text-sky-400" />

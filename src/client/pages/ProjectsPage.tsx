@@ -87,7 +87,7 @@ export function ProjectsPage({
 
   return (
     <div className="flex flex-1 flex-col overflow-y-auto bg-zinc-950 p-6 text-xs">
-      <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
+      <div className="flex w-full flex-col gap-6">
         <div className="border-b border-zinc-800 pb-4">
           <h1 className="text-lg font-bold text-zinc-100">Projects & Folder Storage</h1>
           <p className="mt-0.5 text-zinc-500">

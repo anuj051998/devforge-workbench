@@ -203,7 +203,7 @@ export function SettingsPage({
         </div>
 
         <div className="flex-1 overflow-y-auto p-6">
-          <div className="mx-auto flex max-w-2xl flex-col gap-5">
+          <div className="flex w-full flex-col gap-5">
             {category === 'appearance' && (
               <div className="flex flex-col gap-4 rounded-lg border border-zinc-800 bg-zinc-900/30 p-4">
                 <div className="grid grid-cols-2 gap-4">
