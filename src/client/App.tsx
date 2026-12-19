@@ -95,6 +95,11 @@ const WorkbenchPage = lazy(() =>
     default: m.WorkbenchPage,
   }))
 );
+const DataStudioPage = lazy(() =>
+  import('./tools/data-studio/DataStudioPage').then((m) => ({
+    default: m.DataStudioPage,
+  }))
+);
 
 type AppPage =
   | 'launcher'
@@ -111,11 +116,13 @@ type AppPage =
   | 'environments'
   | 'projects'
   | 'settings'
-  | 'workbench';
+  | 'workbench'
+  | 'data-studio';
 
 function getPageFromHash(): AppPage {
   const h = window.location.hash.replace(/^#\/?/, '').toLowerCase();
   if (
+    h === 'http' ||
     h === 'launcher' ||
     h === 'flows' ||
     h === 'mcp' ||
@@ -129,11 +136,12 @@ function getPageFromHash(): AppPage {
     h === 'environments' ||
     h === 'projects' ||
     h === 'settings' ||
-    h === 'workbench'
+    h === 'workbench' ||
+    h === 'data-studio'
   ) {
     return h;
   }
-  return 'http';
+  return 'launcher';
 }
 
 type WorkspaceTab =
@@ -512,10 +520,7 @@ export function App() {
           navigate('workbench');
         } else if (e.key === '4') {
           e.preventDefault();
-          navigate('flows');
-        } else if (e.key === '5') {
-          e.preventDefault();
-          navigate('mcp');
+          navigate('data-studio');
         }
       }
     };
@@ -636,38 +641,79 @@ export function App() {
     previewCapKb: 200,
   };
 
+  if (page === 'launcher' || page === 'workbench' || page === 'data-studio') {
+    return (
+      <>
+        <Suspense
+          fallback={
+            <div className="flex h-screen w-screen items-center justify-center bg-zinc-950 text-xs text-zinc-400">
+              Loading tool...
+            </div>
+          }
+        >
+          {page === 'launcher' ? (
+            <ToolsLauncherPage
+              project={project}
+              onOpenTool={(tool, wbTab) => {
+                if (tool === 'localpost') {
+                  navigate('http');
+                } else if (tool === 'workbench') {
+                  if (wbTab) setWorkbenchTab(wbTab);
+                  navigate('workbench');
+                } else {
+                  navigate('data-studio');
+                }
+              }}
+              onOpenLocalPostSubPage={(sub) => navigate(sub)}
+              onOpenCommandPalette={() => setShowCommandPalette(true)}
+            />
+          ) : page === 'workbench' ? (
+            <WorkbenchPage
+              project={project}
+              initialTab={workbenchTab}
+              onBackToDashboard={() => navigate('launcher')}
+              onOpenCommandPalette={() => setShowCommandPalette(true)}
+            />
+          ) : (
+            <DataStudioPage
+              onBackToDashboard={() => navigate('launcher')}
+              onOpenCommandPalette={() => setShowCommandPalette(true)}
+            />
+          )}
+        </Suspense>
+
+        {showCommandPalette && (
+          <CommandPalette
+            project={project}
+            features={appSettings.features}
+            onClose={() => setShowCommandPalette(false)}
+            onNavigate={navigate}
+            onSelectRequest={(req, colId) => openRequestInTab(req, colId)}
+          />
+        )}
+      </>
+    );
+  }
+
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-zinc-950 text-zinc-100">
-      {/* Multi-Page Activity Navigation Rail */}
+      {/* LocalPost Navigation Rail (shown only inside LocalPost) */}
       <nav className="flex w-16 shrink-0 flex-col items-center justify-between border-r border-zinc-800 bg-zinc-950 py-3">
         <div className="flex flex-col items-center gap-1.5">
           <button
             type="button"
             onClick={() => navigate('launcher')}
-            className="mb-1 flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600 font-mono text-xs font-bold text-white shadow-sm hover:bg-indigo-500"
-            title="Tools Cockpit Home (Alt+1)"
-          >
-            LP
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate('launcher')}
             title="All Tools Dashboard (Alt+1)"
-            className={`flex h-10 w-12 flex-col items-center justify-center rounded-lg text-[10px] transition ${
-              page === 'launcher'
-                ? 'bg-indigo-500/20 text-indigo-400 ring-1 ring-indigo-500/40'
-                : 'text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200'
-            }`}
+            className="mb-1 flex h-9 w-12 flex-col items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 text-[10px] text-zinc-300 hover:border-indigo-500/50 hover:text-white"
           >
-            <LayoutGrid className="h-4 w-4" />
-            <span className="mt-0.5 font-medium">Home</span>
+            <LayoutGrid className="h-3.5 w-3.5" />
+            <span className="mt-0.5 font-medium">Tools</span>
           </button>
           {(
             [
-              ['http', 'HTTP', 'HTTP / REST APIs (Alt+2)', Send, 'http'],
-              ['workbench', 'Work', 'Air-Gapped Dev Workbench & Diagrams (Alt+3)', Workflow, 'workbench'],
-              ['flows', 'Flows', 'API Flow Sequence Builder (Alt+4)', GitBranch, 'flows'],
-              ['mcp', 'MCP', 'MCP Studio (Alt+5)', Cpu, 'mcp'],
+              ['http', 'HTTP', 'HTTP / REST APIs', Send, 'http'],
+              ['flows', 'Flows', 'API Flow Sequence Builder', GitBranch, 'flows'],
+              ['mcp', 'MCP', 'MCP Studio', Cpu, 'mcp'],
               ['ws', 'WS/SSE', 'WebSocket & SSE Tester', Radio, 'ws'],
               ['grpc', 'gRPC', 'gRPC Studio', FileCode2, 'grpc'],
               ['runner', 'Runner', 'Collection Runner & Performance Stats', ListChecks, 'runner'],
@@ -689,9 +735,7 @@ export function App() {
                 mock: false,
                 loadTest: false,
                 environments: false,
-                workbench: true,
               };
-              if (toggleKey === 'workbench') return features.workbench !== false;
               return features[toggleKey];
             })
             .map(([key, shortLabel, title, Icon]) => {
@@ -860,19 +904,7 @@ export function App() {
             </div>
           }
         >
-          {page === 'launcher' ? (
-            <ToolsLauncherPage
-              project={project}
-              features={appSettings.features}
-              onNavigate={(target, wbTab) => {
-                if (wbTab) setWorkbenchTab(wbTab);
-                navigate(target);
-              }}
-              onOpenCommandPalette={() => setShowCommandPalette(true)}
-            />
-          ) : page === 'workbench' ? (
-            <WorkbenchPage project={project} initialTab={workbenchTab} />
-          ) : page === 'flows' ? (
+          {page === 'flows' ? (
             <FlowsPage project={project} />
           ) : page === 'mcp' ? (
             <McpPage
