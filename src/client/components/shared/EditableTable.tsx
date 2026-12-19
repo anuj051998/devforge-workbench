@@ -90,6 +90,21 @@ export function EditableTable<T>({
         onFocus={() => {
           if (!isDraft) setEditingId(id);
         }}
+        onBlur={(e) => {
+          if (
+            isDraft &&
+            !e.currentTarget.contains(e.relatedTarget as Node | null) &&
+            hasRowContent(row)
+          ) {
+            commitDraft({}, true);
+          }
+        }}
+        onKeyDown={(e) => {
+          if (isDraft && e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') {
+            e.preventDefault();
+            if (hasRowContent(row)) commitDraft({}, true);
+          }
+        }}
         className={`border-b border-zinc-800/80 last:border-b-0 ${
           isEditing ? 'bg-indigo-500/5' : 'hover:bg-zinc-800/30'
         }`}

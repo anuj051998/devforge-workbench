@@ -21,11 +21,21 @@ export function EnvironmentsPage({
   onDeleteEnvironment: (envId: string) => Promise<void>;
   onSaveCollection?: (col: Collection) => Promise<void>;
 }) {
-  const [selectedId, setSelectedId] = useState<string>(
-    project.activeEnvironmentId ??
-      project.environments[0]?.id ??
-      (project.collections[0] ? `col:${project.collections[0].id}` : '')
-  );
+  const [selectedId, setSelectedId] = useState<string>(() => {
+    if (project.activeEnvironmentId && project.environments.some((e) => e.id === project.activeEnvironmentId)) {
+      return project.activeEnvironmentId;
+    }
+    if (project.environments[0]?.id) return project.environments[0].id;
+    const colWithActive = project.collections.find((c) => c.activeEnvironmentId);
+    if (colWithActive?.activeEnvironmentId) {
+      return `colenv:${colWithActive.id}:${colWithActive.activeEnvironmentId}`;
+    }
+    const colWithEnv = project.collections.find((c) => (c.environments?.length ?? 0) > 0);
+    if (colWithEnv?.environments?.[0]) {
+      return `colenv:${colWithEnv.id}:${colWithEnv.environments[0].id}`;
+    }
+    return project.collections[0] ? `col:${project.collections[0].id}` : '';
+  });
   const [envs, setEnvs] = useState<Environment[]>(project.environments);
   const [collections, setCollections] = useState<Collection[]>(project.collections);
   const [envFilter, setEnvFilter] = useState('');
