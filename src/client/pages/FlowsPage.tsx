@@ -441,7 +441,7 @@ export function FlowsPage({ project }: { project: ProjectData }) {
           </button>
         </div>
 
-        <div className="border-b border-zinc-800 p-2">
+        <div className="flex flex-col gap-1.5 border-b border-zinc-800 p-2">
           <input
             type="text"
             value={flowFilter}
@@ -449,6 +449,36 @@ export function FlowsPage({ project }: { project: ProjectData }) {
             placeholder="Filter flows..."
             className="w-full rounded border border-zinc-800 bg-zinc-900/60 px-2.5 py-1 text-[11px] text-zinc-200 placeholder:text-zinc-600"
           />
+          {project.collections.length > 0 && (
+            <select
+              value=""
+              onChange={async (e) => {
+                const colId = e.target.value;
+                if (!colId) return;
+                try {
+                  const { flow } = await api.autoWireFlow(project.folderPath, colId);
+                  setFlows((prev) => [...prev, flow]);
+                  setSelectedFlowId(flow.id);
+                  setSelectedStepId(flow.steps[0]?.id ?? null);
+                  setRunResult(null);
+                  notify(`Auto-wired "${flow.name}" (${flow.steps.length} steps)`, 'success');
+                } catch (err) {
+                  notify((err as Error).message, 'error');
+                }
+              }}
+              className="w-full rounded border border-indigo-500/40 bg-indigo-500/10 px-2 py-1 text-[11px] font-medium text-indigo-300 outline-none"
+              title="Automatically detect token/ID dependencies and wire a Flow from a Collection"
+            >
+              <option value="" className="bg-zinc-900 text-zinc-200">
+                ⚡ Auto-Wire from Collection...
+              </option>
+              {project.collections.map((c) => (
+                <option key={c.id} value={c.id} className="bg-zinc-900 text-zinc-100">
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
 
         <div className="flex-1 overflow-y-auto p-1.5">

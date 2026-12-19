@@ -161,6 +161,54 @@ export function CollectionEditor({
             type="button"
             onClick={async () => {
               try {
+                const { code } = await api.exportTypedSdk(folderPath, collection.id);
+                const blob = new Blob([code], { type: 'text/typescript' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `${collection.name.replace(/[^a-z0-9-_]+/gi, '_') || 'client'}.sdk.ts`;
+                a.click();
+                URL.revokeObjectURL(url);
+                notify('Exported Typed TypeScript SDK (.ts)', 'success');
+              } catch (err) {
+                notify((err as Error).message, 'error');
+              }
+            }}
+            title="Export collection as a zero-dependency Typed TypeScript SDK"
+            className="flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800"
+          >
+            <Download className="h-3.5 w-3.5 text-sky-400" />
+            Export SDK
+          </button>
+
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                const { code } = await api.exportBackendStub(folderPath, collection.id);
+                const blob = new Blob([code], { type: 'text/javascript' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `${collection.name.replace(/[^a-z0-9-_]+/gi, '_') || 'stub'}.server.mjs`;
+                a.click();
+                URL.revokeObjectURL(url);
+                notify('Exported runnable Node.js Stub Server (.mjs)', 'success');
+              } catch (err) {
+                notify((err as Error).message, 'error');
+              }
+            }}
+            title="Export collection as a runnable Node.js mock stub server"
+            className="flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800"
+          >
+            <Download className="h-3.5 w-3.5 text-emerald-400" />
+            Export Stub
+          </button>
+
+          <button
+            type="button"
+            onClick={async () => {
+              try {
                 const { openapi } = await api.exportOpenApi(folderPath, collection.id);
                 const blob = new Blob([JSON.stringify(openapi, null, 2)], {
                   type: 'application/json',

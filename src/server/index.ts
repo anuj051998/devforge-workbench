@@ -35,8 +35,11 @@ import {
   stopDummyMcpServer,
 } from './dummyMcpServer.js';
 import { getCookies, saveCookies } from './cookieJar.js';
+import { exportCollectionAsBackendStub, exportCollectionAsTypedSdk } from './codeExporter.js';
 import { createLocalPostMcpServer } from './localpostMcpServer.js';
 import { exportCollectionAsOpenApi } from './openApiExporter.js';
+import { autoWireFlowFromCollection } from './flowAutoWirer.js';
+import { runRaceBarrierTest, runSecurityFuzzProbe } from './fuzzRunner.js';
 import { runApiFlow } from './flowRunner.js';
 import { pickNativeFolder } from './folderPicker.js';
 import { inspectProto, invokeGrpcUnary } from './grpcManager.js';
@@ -1409,6 +1412,107 @@ app.get<{ Params: { id: string }; Querystring: { folderPath?: string } }>(
     return { openapi: exportCollectionAsOpenApi(col) };
   }
 );
+
+app.get<{ Params: { id: string }; Querystring: { folderPath?: string } }>(
+  '/api/collections/:id/export-sdk',
+  async (req, reply) => {
+    const folderPath = req.query.folderPath;
+    if (!folderPath) {
+      return reply.code(400).send({ error: 'folderPath query parameter is required' });
+    }
+    const project = await ensureProjectFolder(folderPath);
+    const col = project.collections.find((c) => c.id === req.params.id);
+    if (!col) return reply.code(404).send({ error: 'Collection not found' });
+    return { code: exportCollectionAsTypedSdk(col) };
+  }
+);
+
+app.get<{ Params: { id: string }; Querystring: { folderPath?: string } }>(
+  '/api/collections/:id/export-stub',
+  async (req, reply) => {
+    const folderPath = req.query.folderPath;
+    if (!folderPath) {
+      return reply.code(400).send({ error: 'folderPath query parameter is required' });
+    }
+    const project = await ensureProjectFolder(folderPath);
+    const col = project.collections.find((c) => c.id === req.params.id);
+    if (!col) return reply.code(404).send({ error: 'Collection not found' });
+    return { code: exportCollectionAsBackendStub(col) };
+  }
+);
+
+app.post<{ Body: { folderPath: string; collectionId: string; name?: string } }>(
+  '/api/flows/auto-wire',
+  async (req, reply) => {
+    const project = await ensureProjectFolder(req.body.folderPath);
+    const col = project.collections.find((c) => c.id === req.body.collectionId);
+    if (!col) return reply.code(404).send({ error: 'Collection not found' });
+    const flow = autoWireFlowFromCollection(col, req.body.name);
+    const existing = await getFlows(project.folderPath);
+    await saveFlows(project.folderPath, [...existing, flow]);
+    return { flow };
+  }
+);
+
+app.post<{
+  Body: {
+    projectFolderPath?: string;
+    collectionId?: string;
+    request: ExecuteRequestPayload['request'];
+    concurrency?: number;
+  };
+}>('/api/fuzz/race', async (req) => {
+  const config = await getGlobalConfig();
+  const project = req.body.projectFolderPath
+    ? await ensureProjectFolder(req.body.projectFolderPath)
+    : await getActiveOrDefaultProject();
+  const activeEnv = project.environments.find((e) => e.id === project.activeEnvironmentId);
+  const col = project.collections.find((c) => c.id === req.body.collectionId);
+  const colEnv = col?.environments?.find((e) => e.id === col.activeEnvironmentId);
+  const vars = buildVariableMap(
+    config.globalVariables,
+    [...(project.variables ?? []), ...(activeEnv?.variables ?? [])],
+    [...(col?.variables ?? []), ...(colEnv?.variables ?? [])]
+  );
+  return runRaceBarrierTest({
+    request: req.body.request,
+    vars,
+    settings: project.settings,
+    inheritedAuth: col?.auth ?? project.auth,
+    appSettings: config.settings,
+    folderPath: project.folderPath,
+    concurrency: req.body.concurrency,
+  });
+});
+
+app.post<{
+  Body: {
+    projectFolderPath?: string;
+    collectionId?: string;
+    request: ExecuteRequestPayload['request'];
+  };
+}>('/api/fuzz/security', async (req) => {
+  const config = await getGlobalConfig();
+  const project = req.body.projectFolderPath
+    ? await ensureProjectFolder(req.body.projectFolderPath)
+    : await getActiveOrDefaultProject();
+  const activeEnv = project.environments.find((e) => e.id === project.activeEnvironmentId);
+  const col = project.collections.find((c) => c.id === req.body.collectionId);
+  const colEnv = col?.environments?.find((e) => e.id === col.activeEnvironmentId);
+  const vars = buildVariableMap(
+    config.globalVariables,
+    [...(project.variables ?? []), ...(activeEnv?.variables ?? [])],
+    [...(col?.variables ?? []), ...(colEnv?.variables ?? [])]
+  );
+  return runSecurityFuzzProbe({
+    request: req.body.request,
+    vars,
+    settings: project.settings,
+    inheritedAuth: col?.auth ?? project.auth,
+    appSettings: config.settings,
+    folderPath: project.folderPath,
+  });
+});
 
 const mcpServerTransports = new Map<string, StreamableHTTPServerTransport>();
 

@@ -1,4 +1,4 @@
-import { Download, Gauge, Play, Square } from 'lucide-react';
+import { Download, Gauge, Play, ShieldAlert, Square, Zap } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   CollectionFolder,
@@ -79,6 +79,25 @@ export function LoadTestPage({
   const [durationSeconds, setDurationSeconds] = useState(10);
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<LoadTestResult | null>(null);
+  const [raceResult, setRaceResult] = useState<{
+    total: number;
+    durationMs: number;
+    statusCounts: Record<string, number>;
+    uniqueBodiesCount: number;
+    multipleSuccesses: boolean;
+    results: Array<{ index: number; status: number; durationMs: number; bodySnippet: string }>;
+  } | null>(null);
+  const [fuzzProbes, setFuzzProbes] = useState<
+    Array<{
+      name: string;
+      category: string;
+      status: number;
+      durationMs: number;
+      severity: 'ok' | 'warn' | 'critical';
+      finding: string;
+    }> | null
+  >(null);
+  const [probing, setProbing] = useState(false);
   const [liveTick, setLiveTick] = useState<{
     completed: number;
     total: number;
@@ -409,7 +428,90 @@ export function LoadTestPage({
             )}
           </div>
 
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
+            <button
+              type="button"
+              disabled={running || probing}
+              onClick={async () => {
+                const req: HttpRequestItem = chosen
+                  ? { ...chosen.request, method, url }
+                  : {
+                      id: 'adhoc-race',
+                      kind: 'http',
+                      name: 'Race Probe',
+                      method,
+                      url,
+                      params: [],
+                      pathParams: [],
+                      headers: [],
+                      auth: { type: 'none' },
+                      body: { mode: 'none' },
+                    };
+                if (!req.url.trim()) return;
+                setProbing(true);
+                try {
+                  const res = await api.runRaceBarrier({
+                    projectFolderPath: project.folderPath,
+                    collectionId: chosen?.collectionId,
+                    request: req,
+                    concurrency: Math.min(50, Math.max(2, concurrency)),
+                  });
+                  setRaceResult(res);
+                  notify(`Race barrier finished (${res.total} simultaneous calls)`, 'info');
+                } catch (err) {
+                  notify((err as Error).message, 'error');
+                } finally {
+                  setProbing(false);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded border border-sky-500/40 bg-sky-500/10 px-3 py-2 font-semibold text-sky-300 hover:bg-sky-500/20 disabled:opacity-50"
+              title="Fire N requests at the exact same millisecond to test race conditions / idempotency"
+            >
+              <Zap className="h-3.5 w-3.5" />
+              Race Barrier ({Math.min(50, Math.max(2, concurrency))}x)
+            </button>
+
+            <button
+              type="button"
+              disabled={running || probing}
+              onClick={async () => {
+                const req: HttpRequestItem = chosen
+                  ? { ...chosen.request, method, url }
+                  : {
+                      id: 'adhoc-fuzz',
+                      kind: 'http',
+                      name: 'Security Fuzz',
+                      method,
+                      url,
+                      params: [],
+                      pathParams: [],
+                      headers: [],
+                      auth: { type: 'none' },
+                      body: { mode: 'none' },
+                    };
+                if (!req.url.trim()) return;
+                setProbing(true);
+                try {
+                  const res = await api.runSecurityFuzz({
+                    projectFolderPath: project.folderPath,
+                    collectionId: chosen?.collectionId,
+                    request: req,
+                  });
+                  setFuzzProbes(res.probes);
+                  notify(`Completed ${res.probes.length} security/boundary probes`, 'info');
+                } catch (err) {
+                  notify((err as Error).message, 'error');
+                } finally {
+                  setProbing(false);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded border border-rose-500/40 bg-rose-500/10 px-3 py-2 font-semibold text-rose-300 hover:bg-rose-500/20 disabled:opacity-50"
+              title="Test stripped auth, malformed JSON, null fields, SQLi & boundary values"
+            >
+              <ShieldAlert className="h-3.5 w-3.5" />
+              Security Fuzz
+            </button>
+
             {running ? (
               <button
                 type="button"
@@ -573,6 +675,77 @@ export function LoadTestPage({
                 >
                   {code}: {cnt}
                 </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {raceResult && (
+          <div className="rounded-lg border border-sky-500/30 bg-sky-500/5 p-4">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 font-semibold text-sky-300">
+                <Zap className="h-4 w-4" />
+                <span>
+                  Race-Condition Barrier ({raceResult.total} simultaneous requests in{' '}
+                  {raceResult.durationMs} ms)
+                </span>
+              </div>
+              <span
+                className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
+                  raceResult.multipleSuccesses
+                    ? 'bg-amber-500/20 text-amber-300'
+                    : 'bg-emerald-500/20 text-emerald-300'
+                }`}
+              >
+                {raceResult.multipleSuccesses
+                  ? `Multiple 2xx (${raceResult.uniqueBodiesCount} unique bodies)`
+                  : 'Single/guarded success'}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2 text-[11px]">
+              {Object.entries(raceResult.statusCounts).map(([code, cnt]) => (
+                <span
+                  key={code}
+                  className="rounded border border-zinc-700 bg-zinc-950 px-2 py-0.5 font-mono text-zinc-200"
+                >
+                  HTTP {code}: {cnt}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {fuzzProbes && (
+          <div className="rounded-lg border border-rose-500/30 bg-rose-500/5 p-4">
+            <div className="mb-3 flex items-center gap-2 font-semibold text-rose-300">
+              <ShieldAlert className="h-4 w-4" />
+              <span>Security &amp; Boundary Fuzz Report ({fuzzProbes.length} probes)</span>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              {fuzzProbes.map((p, i) => (
+                <div
+                  key={i}
+                  className="flex items-center justify-between gap-3 rounded border border-zinc-800 bg-zinc-950/70 px-3 py-2 text-[11px]"
+                >
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`rounded px-1.5 py-0.5 font-bold uppercase ${
+                        p.severity === 'critical'
+                          ? 'bg-rose-500/20 text-rose-300'
+                          : p.severity === 'warn'
+                            ? 'bg-amber-500/20 text-amber-300'
+                            : 'bg-emerald-500/20 text-emerald-300'
+                      }`}
+                    >
+                      {p.severity}
+                    </span>
+                    <span className="font-medium text-zinc-200">{p.name}</span>
+                  </div>
+                  <div className="flex items-center gap-3 font-mono">
+                    <span className="text-zinc-400">{p.finding}</span>
+                    <span className="text-zinc-500">{p.durationMs}ms</span>
+                  </div>
+                </div>
               ))}
             </div>
           </div>

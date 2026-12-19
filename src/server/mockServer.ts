@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import http from 'node:http';
 import vm from 'node:vm';
 import type {
@@ -168,6 +169,10 @@ export async function startMockServer(
   activeRoutes = collectRoutes(collection);
   activeCollectionName = collection.name;
   activePort = port;
+  const mockDb: Record<string, unknown> = {};
+  const resetDb = () => {
+    for (const k of Object.keys(mockDb)) delete mockDb[k];
+  };
 
   server = http.createServer(async (req, res) => {
     const reqMethod = (req.method ?? 'GET').toUpperCase();
@@ -295,6 +300,9 @@ export async function startMockServer(
           rawBody,
         },
         res: sandboxRes,
+        db: mockDb,
+        resetDb,
+        uuid: () => randomUUID(),
         assert: (cond: unknown, message = 'Validation failed') => {
           if (!cond) {
             rejected = { status: 400, message };

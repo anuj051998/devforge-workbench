@@ -98,6 +98,54 @@ export const api = {
     jsonFetch<{ openapi: Record<string, unknown> }>(
       `/api/collections/${encodeURIComponent(collectionId)}/export-openapi?folderPath=${encodeURIComponent(folderPath)}`
     ),
+  exportTypedSdk: (folderPath: string, collectionId: string) =>
+    jsonFetch<{ code: string }>(
+      `/api/collections/${encodeURIComponent(collectionId)}/export-sdk?folderPath=${encodeURIComponent(folderPath)}`
+    ),
+  exportBackendStub: (folderPath: string, collectionId: string) =>
+    jsonFetch<{ code: string }>(
+      `/api/collections/${encodeURIComponent(collectionId)}/export-stub?folderPath=${encodeURIComponent(folderPath)}`
+    ),
+  autoWireFlow: (folderPath: string, collectionId: string, name?: string) =>
+    jsonFetch<{ flow: import('../shared/types').ApiFlow }>('/api/flows/auto-wire', {
+      method: 'POST',
+      body: JSON.stringify({ folderPath, collectionId, name }),
+    }),
+  runRaceBarrier: (payload: {
+    projectFolderPath?: string;
+    collectionId?: string;
+    request: HttpRequestItem;
+    concurrency?: number;
+  }) =>
+    jsonFetch<{
+      total: number;
+      durationMs: number;
+      statusCounts: Record<string, number>;
+      uniqueBodiesCount: number;
+      multipleSuccesses: boolean;
+      results: Array<{ index: number; status: number; durationMs: number; bodySnippet: string }>;
+    }>('/api/fuzz/race', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  runSecurityFuzz: (payload: {
+    projectFolderPath?: string;
+    collectionId?: string;
+    request: HttpRequestItem;
+  }) =>
+    jsonFetch<{
+      probes: Array<{
+        name: string;
+        category: string;
+        status: number;
+        durationMs: number;
+        severity: 'ok' | 'warn' | 'critical';
+        finding: string;
+      }>;
+    }>('/api/fuzz/security', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   saveEnvironment: (folderPath: string, environment: Environment) =>
     jsonFetch<Environment>(`/api/environments/${encodeURIComponent(environment.id)}`, {
       method: 'PUT',

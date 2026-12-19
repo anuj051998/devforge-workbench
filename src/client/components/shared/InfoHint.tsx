@@ -102,4 +102,12 @@ export const MOCK_VALIDATION_SNIPPETS: Array<{ label: string; code: string }> = 
     label: '+ Dynamic Body',
     code: 'if (req.query.role === "admin") {\n  res.status = 200;\n  res.body = JSON.stringify({ ok: true, role: "admin" });\n} else {\n  res.status = 403;\n  res.body = JSON.stringify({ ok: false, error: "Forbidden" });\n}',
   },
+  {
+    label: '+ CRUD List (db)',
+    code: 'db.items = db.items || [];\nres.body = JSON.stringify({ items: db.items, count: db.items.length });',
+  },
+  {
+    label: '+ CRUD Create (db)',
+    code: 'assert(req.body && typeof req.body === "object", "JSON body required");\ndb.items = db.items || [];\nconst created = { id: uuid(), ...req.body };\ndb.items.push(created);\nres.status = 201;\nres.body = JSON.stringify(created);',
+  },
 ];
