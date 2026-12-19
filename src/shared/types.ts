@@ -87,6 +87,7 @@ export interface CollectionFolder {
   name: string;
   auth?: AuthConfig;
   headers?: KeyValuePair[];
+  variables?: KeyValuePair[];
   preRequestScript?: string;
   postResponseScript?: string;
   folders: CollectionFolder[];
@@ -132,6 +133,7 @@ export interface ProjectMeta {
   activeEnvironmentId: string | null;
   auth?: AuthConfig;
   headers?: KeyValuePair[];
+  variables?: KeyValuePair[];
   preRequestScript?: string;
   postResponseScript?: string;
   mockRoutes?: MockRouteConfig[];
@@ -162,6 +164,7 @@ export interface ProjectData {
   activeEnvironmentId: string | null;
   auth?: AuthConfig;
   headers?: KeyValuePair[];
+  variables?: KeyValuePair[];
   preRequestScript?: string;
   postResponseScript?: string;
   mockRoutes?: MockRouteConfig[];

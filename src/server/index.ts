@@ -340,7 +340,7 @@ app.post<{ Body: ExecuteRequestPayload }>('/api/execute', async (req) => {
 
   const vars = buildVariableMap(
     config.globalVariables,
-    activeEnv?.variables ?? [],
+    [...(project.variables ?? []), ...(activeEnv?.variables ?? [])],
     [...(collection?.variables ?? []), ...(collectionEnv?.variables ?? [])]
   );
 
@@ -646,7 +646,7 @@ app.post<{ Body: LoadTestPayload & { runId?: string } }>('/api/load-test', async
 
   const vars = buildVariableMap(
     config.globalVariables,
-    activeEnv?.variables ?? [],
+    [...(project.variables ?? []), ...(activeEnv?.variables ?? [])],
     [...(collection?.variables ?? []), ...(collectionEnv?.variables ?? [])]
   );
 

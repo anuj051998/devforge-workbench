@@ -233,6 +233,7 @@ export async function ensureProjectFolder(
     activeEnvironmentId: meta.activeEnvironmentId,
     auth: meta.auth,
     headers: meta.headers,
+    variables: meta.variables ?? [],
     preRequestScript: meta.preRequestScript,
     postResponseScript: meta.postResponseScript,
   };

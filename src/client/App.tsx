@@ -853,6 +853,21 @@ export function App() {
                 const saved = await api.saveConfig(updated);
                 setConfig(saved);
               }}
+              onSaveProjectVariables={async (variables) => {
+                const meta: ProjectMeta = {
+                  id: project.id,
+                  name: project.name,
+                  settings: project.settings,
+                  activeEnvironmentId: project.activeEnvironmentId,
+                  auth: project.auth,
+                  headers: project.headers,
+                  variables,
+                  preRequestScript: project.preRequestScript,
+                  postResponseScript: project.postResponseScript,
+                };
+                await api.saveProjectMeta(project.folderPath, meta);
+                setProject((prev) => (prev ? { ...prev, variables } : prev));
+              }}
               onSaveCollection={async (updatedCol) => {
                 await api.saveCollection(project.folderPath, updatedCol);
                 setProject((prev) =>
@@ -1614,6 +1629,7 @@ export function App() {
                         );
                         for (const list of [
                           config.globalVariables,
+                          project.variables ?? [],
                           activeEnv?.variables ?? [],
                           col?.variables ?? [],
                           colEnv?.variables ?? [],

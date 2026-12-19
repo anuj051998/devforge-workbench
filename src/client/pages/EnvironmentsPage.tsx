@@ -1,31 +1,25 @@
-import { Check, Copy, FolderGit2, Globe, Plus, Save, Trash2, Upload } from 'lucide-react';
+import { Check, FolderGit2, Globe, Layers, Plus, Save, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import type { Collection, Environment, GlobalConfig, ProjectData } from '../../shared/types';
-import { api } from '../api';
+import type { Collection, Environment, GlobalConfig, KeyValuePair, ProjectData } from '../../shared/types';
 import { CodeEditor } from '../components/CodeEditor';
-import { ConfirmDialog } from '../components/Dialogs';
 import { KeyValueEditor } from '../components/KeyValueEditor';
 import { CollapsibleSidePanel } from '../components/shared/CollapsibleSidePanel';
 import { useToast } from '../components/ToastProvider';
 
 export function EnvironmentsPage({
   project,
-  onSaveEnvironment,
-  onDeleteEnvironment,
+  onSaveProjectVariables,
   onSaveCollection,
 }: {
   config?: GlobalConfig;
   project: ProjectData;
   onSaveGlobalConfig?: (updated: GlobalConfig) => Promise<void>;
-  onSaveEnvironment: (env: Environment) => Promise<void>;
-  onDeleteEnvironment: (envId: string) => Promise<void>;
+  onSaveProjectVariables?: (variables: KeyValuePair[]) => Promise<void>;
+  onSaveEnvironment?: (env: Environment) => Promise<void>;
+  onDeleteEnvironment?: (envId: string) => Promise<void>;
   onSaveCollection?: (col: Collection) => Promise<void>;
 }) {
   const [selectedId, setSelectedId] = useState<string>(() => {
-    if (project.activeEnvironmentId && project.environments.some((e) => e.id === project.activeEnvironmentId)) {
-      return project.activeEnvironmentId;
-    }
-    if (project.environments[0]?.id) return project.environments[0].id;
     const colWithActive = project.collections.find((c) => c.activeEnvironmentId);
     if (colWithActive?.activeEnvironmentId) {
       return `colenv:${colWithActive.id}:${colWithActive.activeEnvironmentId}`;
@@ -34,18 +28,17 @@ export function EnvironmentsPage({
     if (colWithEnv?.environments?.[0]) {
       return `colenv:${colWithEnv.id}:${colWithEnv.environments[0].id}`;
     }
-    return project.collections[0] ? `col:${project.collections[0].id}` : '';
+    return 'project-vars';
   });
-  const [envs, setEnvs] = useState<Environment[]>(project.environments);
+  const [projectVars, setProjectVars] = useState<KeyValuePair[]>(project.variables ?? []);
   const [collections, setCollections] = useState<Collection[]>(project.collections);
   const [envFilter, setEnvFilter] = useState('');
   const [bulkMode, setBulkMode] = useState(false);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [pendingCtrlSave, setPendingCtrlSave] = useState(false);
   const { notify } = useToast();
 
-  const selectedEnv = envs.find((e) => e.id === selectedId);
+  const isProjectVars = selectedId === 'project-vars';
   const selectedCol = selectedId.startsWith('col:')
     ? collections.find((c) => `col:${c.id}` === selectedId)
     : undefined;
@@ -57,18 +50,6 @@ export function EnvironmentsPage({
     selectedColForEnv && selectedColEnvParts
       ? (selectedColForEnv.environments ?? []).find((e) => e.id === selectedColEnvParts[2])
       : undefined;
-
-  const createEnv = async () => {
-    const newEnv: Environment = {
-      id: crypto.randomUUID(),
-      name: `Environment ${envs.length + 1}`,
-      variables: [],
-    };
-    setEnvs([...envs, newEnv]);
-    setSelectedId(newEnv.id);
-    await onSaveEnvironment(newEnv);
-    notify(`Created "${newEnv.name}"`, 'success');
-  };
 
   const createColEnv = async (col: Collection) => {
     const current = col.environments ?? [];
@@ -91,8 +72,8 @@ export function EnvironmentsPage({
   const handleSave = useCallback(async () => {
     setSaving(true);
     try {
-      if (selectedEnv) {
-        await onSaveEnvironment(selectedEnv);
+      if (isProjectVars && onSaveProjectVariables) {
+        await onSaveProjectVariables(projectVars);
       } else if (selectedCol && onSaveCollection) {
         await onSaveCollection(selectedCol);
       } else if (selectedColForEnv && onSaveCollection) {
@@ -102,7 +83,7 @@ export function EnvironmentsPage({
     } finally {
       setSaving(false);
     }
-  }, [selectedEnv, selectedCol, selectedColForEnv, onSaveEnvironment, onSaveCollection, notify]);
+  }, [isProjectVars, projectVars, selectedCol, selectedColForEnv, onSaveProjectVariables, onSaveCollection, notify]);
 
   useEffect(() => {
     if (!pendingCtrlSave) return;
@@ -124,121 +105,47 @@ export function EnvironmentsPage({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const activeVars =
-    selectedEnv?.variables ?? selectedCol?.variables ?? selectedColEnv?.variables ?? [];
+  const activeVars = isProjectVars
+    ? projectVars
+    : selectedCol?.variables ?? selectedColEnv?.variables ?? [];
 
   return (
     <div className="flex h-full flex-1 overflow-hidden bg-zinc-950 text-xs">
       <CollapsibleSidePanel title="Environments" widthClass="w-68" className="p-3">
         <div className="mb-1 flex items-center gap-2 font-semibold text-zinc-100">
           <Globe className="h-4 w-4 text-indigo-400" />
-          <span>Environments</span>
+          <span>Vars &amp; Collection Envs</span>
         </div>
         <p className="mb-3 truncate text-[10px] text-zinc-500" title={project.name}>
-          Scoped to project: {project.name}
+          Project: {project.name}
         </p>
 
-        <div className="mb-1.5 flex items-center justify-between px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-          <span>Project Environments</span>
-          <div className="flex items-center gap-1">
-            <label
-              className="cursor-pointer rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
-              title="Import .env file"
-            >
-              <Upload className="h-3.5 w-3.5" />
-              <input
-                type="file"
-                accept=".env,.txt"
-                className="hidden"
-                onChange={async (e) => {
-                  const f = e.target.files?.[0];
-                  if (!f) return;
-                  const content = await f.text();
-                  const res = await api.importDotenv(
-                    project.folderPath,
-                    f.name.replace(/^\./, '') || 'Imported .env',
-                    content
-                  );
-                  setEnvs((prev) => [...prev, res.environment]);
-                  setSelectedId(res.environment.id);
-                  await onSaveEnvironment(res.environment);
-                  notify(`Imported ${res.environment.variables.length} vars from ${f.name}`, 'success');
-                }}
-              />
-            </label>
-            <button
-              type="button"
-              onClick={createEnv}
-              className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
-              title="New Project Environment"
-            >
-              <Plus className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
+        <button
+          type="button"
+          onClick={() => setSelectedId('project-vars')}
+          className={`mb-3 flex w-full items-center justify-between rounded px-2.5 py-2 text-left font-medium ${
+            isProjectVars
+              ? 'bg-indigo-500/20 text-indigo-300 ring-1 ring-indigo-500/40'
+              : 'text-zinc-300 hover:bg-zinc-900'
+          }`}
+        >
+          <span className="flex items-center gap-2">
+            <Layers className="h-3.5 w-3.5 text-indigo-400" />
+            Project Variables
+          </span>
+          <span className="text-[10px] text-zinc-500">{projectVars.length}</span>
+        </button>
 
         <input
           type="text"
           value={envFilter}
           onChange={(e) => setEnvFilter(e.target.value)}
-          placeholder="Filter envs & collections..."
+          placeholder="Filter collections & envs..."
           className="mb-2 rounded border border-zinc-800 bg-zinc-900/60 px-2.5 py-1 text-[11px] text-zinc-200 placeholder:text-zinc-600"
         />
 
         <div className="flex-1 overflow-y-auto">
-          {envs
-            .filter(
-              (e) =>
-                !envFilter.trim() ||
-                e.name.toLowerCase().includes(envFilter.trim().toLowerCase())
-            )
-            .map((env) => (
-              <div
-                key={env.id}
-                className={`group mb-1 flex items-center justify-between rounded px-2.5 py-2 ${
-                  selectedId === env.id
-                    ? 'bg-indigo-500/20 text-indigo-300 ring-1 ring-indigo-500/40'
-                    : 'text-zinc-300 hover:bg-zinc-900'
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => setSelectedId(env.id)}
-                  className="min-w-0 flex-1 truncate text-left"
-                >
-                  {env.name}
-                </button>
-                <div className="hidden items-center gap-1 group-hover:flex">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const dup: Environment = {
-                        id: crypto.randomUUID(),
-                        name: `${env.name} (Copy)`,
-                        variables: structuredClone(env.variables),
-                      };
-                      setEnvs([...envs, dup]);
-                      setSelectedId(dup.id);
-                      await onSaveEnvironment(dup);
-                      notify(`Duplicated "${env.name}"`, 'success');
-                    }}
-                    className="text-zinc-500 hover:text-zinc-200"
-                    title="Duplicate Environment"
-                  >
-                    <Copy className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDeleteId(env.id)}
-                    className="text-zinc-500 hover:text-rose-400"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
-
-          <div className="mb-1.5 mt-4 px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+          <div className="mb-1.5 px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
             Collection Variables &amp; Envs
           </div>
           {collections
@@ -342,23 +249,12 @@ export function EnvironmentsPage({
 
       <div className="flex flex-1 flex-col overflow-hidden p-6">
         <div className="mb-4 flex items-center justify-between border-b border-zinc-800 pb-3">
-          {selectedEnv ? (
-            <div className="flex flex-1 items-center gap-3 pr-4">
-              <span className="text-zinc-400">Project Environment:</span>
-              <input
-                type="text"
-                value={selectedEnv.name}
-                onChange={(e) =>
-                  setEnvs(
-                    envs.map((item) =>
-                      item.id === selectedEnv.id
-                        ? { ...item, name: e.target.value }
-                        : item
-                    )
-                  )
-                }
-                className="max-w-sm flex-1 rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm font-semibold text-zinc-100 focus:border-indigo-500 focus:outline-none"
-              />
+          {isProjectVars ? (
+            <div className="flex flex-1 items-center gap-2 pr-4">
+              <Layers className="h-4 w-4 text-indigo-400" />
+              <span className="text-sm font-semibold text-zinc-100">
+                Project Variables ({project.name})
+              </span>
             </div>
           ) : selectedCol ? (
             <div className="flex flex-1 items-center gap-2 pr-4">
@@ -426,10 +322,10 @@ export function EnvironmentsPage({
               </button>
             </div>
           ) : (
-            <div className="text-zinc-500">Select or create an environment.</div>
+            <div className="text-zinc-500">Select Project Variables or a Collection Environment.</div>
           )}
 
-          {(selectedEnv || selectedCol || selectedColEnv) && (
+          {(isProjectVars || selectedCol || selectedColEnv) && (
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -452,12 +348,7 @@ export function EnvironmentsPage({
         </div>
 
         <div className="flex-1 overflow-y-auto">
-          {!selectedEnv && !selectedCol && !selectedColEnv ? (
-            <div className="py-12 text-center text-zinc-500">
-              Create a Project Environment or Collection Environment using{' '}
-              <span className="text-zinc-300">+</span> on the left.
-            </div>
-          ) : bulkMode ? (
+          {bulkMode ? (
             <CodeEditor
               rows={14}
               value={JSON.stringify(
@@ -474,12 +365,8 @@ export function EnvironmentsPage({
                     value: String(v ?? ''),
                     enabled: true,
                   }));
-                  if (selectedEnv) {
-                    setEnvs(
-                      envs.map((item) =>
-                        item.id === selectedEnv.id ? { ...item, variables: next } : item
-                      )
-                    );
+                  if (isProjectVars) {
+                    setProjectVars(next);
                   } else if (selectedCol) {
                     setCollections(
                       collections.map((c) =>
@@ -505,17 +392,11 @@ export function EnvironmentsPage({
                 }
               }}
             />
-          ) : selectedEnv ? (
+          ) : isProjectVars ? (
             <KeyValueEditor
-              items={selectedEnv.variables}
-              onChange={(variables) =>
-                setEnvs(
-                  envs.map((item) =>
-                    item.id === selectedEnv.id ? { ...item, variables } : item
-                  )
-                )
-              }
-              keyPlaceholder="Variable Name"
+              items={projectVars}
+              onChange={setProjectVars}
+              keyPlaceholder="Project Variable"
               valuePlaceholder="Value"
               showSecretToggle
             />
@@ -543,7 +424,7 @@ export function EnvironmentsPage({
                       ? {
                           ...c,
                           environments: (c.environments ?? []).map((ce) =>
-                            ce.id === selectedColEnv.id ? { ...ce, variables } : ce
+                            ce.id === selectedColForEnv.id ? { ...ce, variables } : ce
                           ),
                         }
                       : c
@@ -557,24 +438,6 @@ export function EnvironmentsPage({
           ) : null}
         </div>
       </div>
-
-      {confirmDeleteId && (
-        <ConfirmDialog
-          title="Delete Environment"
-          message="Remove this environment JSON file from the project folder?"
-          onCancel={() => setConfirmDeleteId(null)}
-          onConfirm={async () => {
-            await onDeleteEnvironment(confirmDeleteId);
-            const remaining = envs.filter((e) => e.id !== confirmDeleteId);
-            setEnvs(remaining);
-            setSelectedId(
-              remaining[0]?.id ?? (collections[0] ? `col:${collections[0].id}` : '')
-            );
-            setConfirmDeleteId(null);
-            notify('Environment deleted', 'info');
-          }}
-        />
-      )}
     </div>
   );
 }

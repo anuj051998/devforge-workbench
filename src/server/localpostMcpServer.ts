@@ -258,7 +258,7 @@ export function createLocalPostMcpServer(): McpServer {
       );
       const vars = buildVariableMap(
         config.globalVariables,
-        activeEnv?.variables ?? [],
+        [...(project.variables ?? []), ...(activeEnv?.variables ?? [])],
         [...(targetCol?.variables ?? []), ...(colEnv?.variables ?? [])]
       );
       const pre = await runScriptAsync({

@@ -416,29 +416,20 @@ export function McpPage({
                 <option value="http">Streamable HTTP / SSE</option>
               </select>
 
-              {project && (
-                <select
-                  value={project.activeEnvironmentId ?? ''}
-                  onChange={(e) =>
-                    onSelectEnvironment?.(e.target.value ? e.target.value : null)
-                  }
-                  title="Active Project Environment"
-                  className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-zinc-200 focus:border-indigo-500 focus:outline-none"
-                >
-                  <option value="">No Project Env</option>
-                  {project.environments.map((env) => (
-                    <option key={env.id} value={env.id}>
-                      Env: {env.name}
-                    </option>
-                  ))}
-                  {project.collections.flatMap((col) =>
-                    (col.environments ?? []).map((ce) => (
-                      <option key={`${col.id}:${ce.id}`} value={ce.id} disabled>
-                        {col.name} / {ce.name} ({ce.variables.length} vars)
-                      </option>
-                    ))
-                  )}
-                </select>
+              {project && project.collections.some((c) => (c.environments?.length ?? 0) > 0) && (
+                <div className="rounded border border-zinc-800 bg-zinc-900/70 px-2.5 py-1.5 text-[11px] text-zinc-300">
+                  Active Collection Envs:{' '}
+                  {project.collections
+                    .filter((c) => c.activeEnvironmentId)
+                    .map((c) => {
+                      const ce = (c.environments ?? []).find(
+                        (e) => e.id === c.activeEnvironmentId
+                      );
+                      return ce ? `${c.name}/${ce.name}` : null;
+                    })
+                    .filter(Boolean)
+                    .join(', ') || 'None'}
+                </div>
               )}
 
               <button
