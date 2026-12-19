@@ -416,15 +416,16 @@ export function EnvironmentsPage({
             />
           ) : selectedColForEnv && selectedColEnv ? (
             <KeyValueEditor
+              key={selectedId}
               items={selectedColEnv.variables}
               onChange={(variables) =>
-                setCollections(
-                  collections.map((c) =>
+                setCollections((prev) =>
+                  prev.map((c) =>
                     c.id === selectedColForEnv.id
                       ? {
                           ...c,
                           environments: (c.environments ?? []).map((ce) =>
-                            ce.id === selectedColForEnv.id ? { ...ce, variables } : ce
+                            ce.id === selectedColEnv.id ? { ...ce, variables } : ce
                           ),
                         }
                       : c
