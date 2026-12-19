@@ -107,7 +107,7 @@ export function EditableTable<T>({
             checked={enabled}
             onChange={(e) => {
               if (isDraft) {
-                if (e.target.checked) commitDraft({}, true);
+                setDraft((prev) => ({ ...prev, enabled: e.target.checked }));
               } else {
                 patchRow({ enabled: e.target.checked } as unknown as Partial<T>);
               }
