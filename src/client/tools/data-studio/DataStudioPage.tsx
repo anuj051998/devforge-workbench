@@ -89,13 +89,23 @@ export function DataStudioPage({
   });
   const [savedQueries, setSavedQueries] = useState<SavedSqlQuery[]>([]);
 
-  // Object Explorer expand state
+  // Object Explorer expand & filter state
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+    databases: true,
     tables: true,
     views: false,
     procedures: false,
     functions: false,
     saved: false,
+  });
+  const [objFilter, setObjFilter] = useState('');
+  const [sectionFilters, setSectionFilters] = useState<Record<string, string>>({
+    databases: '',
+    tables: '',
+    views: '',
+    procedures: '',
+    functions: '',
+    saved: '',
   });
 
   // Multi-tab SQL Query Editor
@@ -812,85 +822,181 @@ export function DataStudioPage({
         ) : (
           <div className="flex flex-1 overflow-hidden">
             {/* SSMS Object Explorer */}
-            <aside className="w-64 shrink-0 overflow-y-auto border-r border-zinc-800 bg-zinc-950 p-3">
-              <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                Object Explorer
+            <aside className="flex w-72 shrink-0 flex-col overflow-y-auto border-r border-zinc-800 bg-zinc-950 p-3">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                  Object Explorer
+                </span>
               </div>
 
-              {/* Tables */}
-              <div className="mb-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setOpenGroups((g) => ({ ...g, tables: !g.tables }))
-                  }
-                  className="flex w-full items-center gap-1.5 py-1 text-xs font-semibold text-zinc-200"
-                >
-                  {openGroups.tables ? (
-                    <ChevronDown className="h-3.5 w-3.5" />
-                  ) : (
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  )}
-                  <span>Tables ({schemaTree.tables.length})</span>
-                </button>
-                {openGroups.tables && (
-                  <div className="mt-1 space-y-1.5 pl-2">
-                    {schemaTree.tables.map((t) => (
-                      <div
-                        key={`${t.schema}.${t.name}`}
-                        className="rounded border border-zinc-800/80 bg-zinc-900/40 p-2"
-                      >
-                        <div className="flex items-center justify-between gap-1">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleSelectTop(t.schema || 'dbo', t.name)
-                            }
-                            className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-xs font-semibold text-emerald-300 hover:underline"
-                          >
-                            <Table2 className="h-3.5 w-3.5 shrink-0" />
-                            <span className="truncate">
-                              {t.schema && t.schema !== 'main'
-                                ? `${t.schema}.${t.name}`
-                                : t.name}
-                            </span>
-                          </button>
-                          <button
-                            type="button"
-                            title="Script CREATE TABLE"
-                            onClick={() =>
-                              handleScriptObject(
-                                t.schema || 'dbo',
-                                t.name,
-                                'table'
-                              )
-                            }
-                            className="rounded p-0.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
-                          >
-                            <Code2 className="h-3 w-3" />
-                          </button>
-                        </div>
-                        <div className="mt-1 space-y-0.5 border-t border-zinc-800/60 pt-1">
-                          {t.columns.map((c) => (
-                            <div
-                              key={c.name}
-                              className="flex items-center justify-between font-mono text-[10px] text-zinc-400"
-                            >
-                              <span className="flex items-center gap-1 truncate">
-                                {c.pk && (
-                                  <KeyRound className="h-2.5 w-2.5 text-amber-400" />
-                                )}
-                                {c.name}
-                              </span>
-                              <span className="text-zinc-600">{c.type}</span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
+              {/* Global Object Search */}
+              <div className="relative mb-3">
+                <Search className="pointer-events-none absolute left-2 top-1.5 h-3 w-3 text-zinc-500" />
+                <input
+                  type="text"
+                  value={objFilter}
+                  onChange={(e) => setObjFilter(e.target.value)}
+                  placeholder="Search all objects..."
+                  className="w-full rounded border border-zinc-800 bg-zinc-900 py-1 pl-6 pr-2 text-[11px] text-zinc-200 placeholder-zinc-500 focus:border-emerald-500 focus:outline-none"
+                />
               </div>
+
+              {/* Databases */}
+              {(() => {
+                const gq = objFilter.trim().toLowerCase();
+                const dq = (sectionFilters.databases || '').trim().toLowerCase();
+                const filteredDbs = schemaTree.databases.filter((db) => {
+                  const l = db.toLowerCase();
+                  return (!gq || l.includes(gq)) && (!dq || l.includes(dq));
+                });
+                return (
+                  <div className="mb-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOpenGroups((g) => ({ ...g, databases: !g.databases }))
+                      }
+                      className="flex w-full items-center gap-1.5 py-1 text-xs font-semibold text-zinc-200"
+                    >
+                      {openGroups.databases ? (
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      ) : (
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      )}
+                      <span>Databases ({filteredDbs.length})</span>
+                    </button>
+                    {openGroups.databases && (
+                      <div className="mt-1 space-y-1 pl-2">
+                        <input
+                          type="text"
+                          value={sectionFilters.databases || ''}
+                          onChange={(e) =>
+                            setSectionFilters((f) => ({ ...f, databases: e.target.value }))
+                          }
+                          placeholder="Filter databases..."
+                          className="mb-1 w-full rounded border border-zinc-800/80 bg-zinc-900/70 px-2 py-0.5 text-[10px] text-zinc-200 placeholder-zinc-500 focus:border-emerald-500 focus:outline-none"
+                        />
+                        {filteredDbs.map((db) => {
+                          const isActive =
+                            db === (selectedDatabase || schemaTree.currentDatabase);
+                          return (
+                            <button
+                              key={db}
+                              type="button"
+                              onClick={() => {
+                                setSelectedDatabase(db);
+                                void refreshSchema(activeConn, db);
+                              }}
+                              className={`flex w-full items-center gap-1.5 rounded px-2 py-1 text-left font-mono text-[11px] transition ${
+                                isActive
+                                  ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30'
+                                  : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
+                              }`}
+                            >
+                              <Database className="h-3 w-3 shrink-0" />
+                              <span className="truncate">{db}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {/* Tables */}
+              {(() => {
+                const gq = objFilter.trim().toLowerCase();
+                const tq = (sectionFilters.tables || '').trim().toLowerCase();
+                const filteredTables = schemaTree.tables.filter((t) => {
+                  const full = `${t.schema ?? ''}.${t.name}`.toLowerCase();
+                  return (!gq || full.includes(gq)) && (!tq || full.includes(tq));
+                });
+                return (
+                  <div className="mb-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOpenGroups((g) => ({ ...g, tables: !g.tables }))
+                      }
+                      className="flex w-full items-center gap-1.5 py-1 text-xs font-semibold text-zinc-200"
+                    >
+                      {openGroups.tables ? (
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      ) : (
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      )}
+                      <span>Tables ({filteredTables.length})</span>
+                    </button>
+                    {openGroups.tables && (
+                      <div className="mt-1 space-y-1.5 pl-2">
+                        <input
+                          type="text"
+                          value={sectionFilters.tables || ''}
+                          onChange={(e) =>
+                            setSectionFilters((f) => ({ ...f, tables: e.target.value }))
+                          }
+                          placeholder="Filter tables..."
+                          className="w-full rounded border border-zinc-800/80 bg-zinc-900/70 px-2 py-0.5 text-[10px] text-zinc-200 placeholder-zinc-500 focus:border-emerald-500 focus:outline-none"
+                        />
+                        {filteredTables.map((t) => (
+                          <div
+                            key={`${t.schema}.${t.name}`}
+                            className="rounded border border-zinc-800/80 bg-zinc-900/40 p-2"
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleSelectTop(t.schema || 'dbo', t.name)
+                                }
+                                className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-xs font-semibold text-emerald-300 hover:underline"
+                              >
+                                <Table2 className="h-3.5 w-3.5 shrink-0" />
+                                <span className="truncate">
+                                  {t.schema && t.schema !== 'main'
+                                    ? `${t.schema}.${t.name}`
+                                    : t.name}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                title="Script CREATE TABLE"
+                                onClick={() =>
+                                  handleScriptObject(
+                                    t.schema || 'dbo',
+                                    t.name,
+                                    'table'
+                                  )
+                                }
+                                className="rounded p-0.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+                              >
+                                <Code2 className="h-3 w-3" />
+                              </button>
+                            </div>
+                            <div className="mt-1 space-y-0.5 border-t border-zinc-800/60 pt-1">
+                              {t.columns.map((c) => (
+                                <div
+                                  key={c.name}
+                                  className="flex items-center justify-between font-mono text-[10px] text-zinc-400"
+                                >
+                                  <span className="flex items-center gap-1 truncate">
+                                    {c.pk && (
+                                      <KeyRound className="h-2.5 w-2.5 text-amber-400" />
+                                    )}
+                                    {c.name}
+                                  </span>
+                                  <span className="text-zinc-600">{c.type}</span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Views, Procedures, Functions */}
               {(
@@ -899,73 +1005,113 @@ export function DataStudioPage({
                   ['procedures', 'Stored Procedures', schemaTree.procedures, FileCode],
                   ['functions', 'Functions', schemaTree.functions, Code2],
                 ] as const
-              ).map(([key, label, items, Icon]) => (
-                <div key={key} className="mb-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setOpenGroups((g) => ({ ...g, [key]: !g[key] }))
-                    }
-                    className="flex w-full items-center gap-1.5 py-1 text-xs font-semibold text-zinc-200"
-                  >
-                    {openGroups[key] ? (
-                      <ChevronDown className="h-3.5 w-3.5" />
-                    ) : (
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    )}
-                    <span>
-                      {label} ({items.length})
-                    </span>
-                  </button>
-                  {openGroups[key] && (
-                    <div className="mt-1 space-y-1 pl-3">
-                      {items.map((o) => (
-                        <div
-                          key={`${o.schema}.${o.name}`}
-                          className="flex items-center justify-between rounded px-1.5 py-1 text-xs text-zinc-300 hover:bg-zinc-900"
-                        >
-                          <span className="flex items-center gap-1.5 truncate">
-                            <Icon className="h-3 w-3 shrink-0 text-sky-400" />
-                            <span className="truncate">
-                              {o.schema}.{o.name}
-                            </span>
-                          </span>
-                          <button
-                            type="button"
-                            title="View Definition / Script"
-                            onClick={() =>
-                              handleScriptObject(o.schema, o.name, o.kind)
-                            }
-                            className="rounded px-1 text-[10px] text-indigo-400 hover:bg-zinc-800"
+              ).map(([key, label, items, Icon]) => {
+                const gq = objFilter.trim().toLowerCase();
+                const sq = (sectionFilters[key] || '').trim().toLowerCase();
+                const filtered = items.filter((o) => {
+                  const full = `${o.schema}.${o.name}`.toLowerCase();
+                  return (!gq || full.includes(gq)) && (!sq || full.includes(sq));
+                });
+                return (
+                  <div key={key} className="mb-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOpenGroups((g) => ({ ...g, [key]: !g[key] }))
+                      }
+                      className="flex w-full items-center gap-1.5 py-1 text-xs font-semibold text-zinc-200"
+                    >
+                      {openGroups[key] ? (
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      ) : (
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      )}
+                      <span>
+                        {label} ({filtered.length})
+                      </span>
+                    </button>
+                    {openGroups[key] && (
+                      <div className="mt-1 space-y-1 pl-2">
+                        <input
+                          type="text"
+                          value={sectionFilters[key] || ''}
+                          onChange={(e) =>
+                            setSectionFilters((f) => ({
+                              ...f,
+                              [key]: e.target.value,
+                            }))
+                          }
+                          placeholder={`Filter ${label.toLowerCase()}...`}
+                          className="w-full rounded border border-zinc-800/80 bg-zinc-900/70 px-2 py-0.5 text-[10px] text-zinc-200 placeholder-zinc-500 focus:border-emerald-500 focus:outline-none"
+                        />
+                        {filtered.map((o) => (
+                          <div
+                            key={`${o.schema}.${o.name}`}
+                            className="flex items-center justify-between rounded px-1.5 py-1 text-xs text-zinc-300 hover:bg-zinc-900"
                           >
-                            DDL
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ))}
+                            <span className="flex items-center gap-1.5 truncate">
+                              <Icon className="h-3 w-3 shrink-0 text-sky-400" />
+                              <span className="truncate">
+                                {o.schema}.{o.name}
+                              </span>
+                            </span>
+                            <button
+                              type="button"
+                              title="View Definition / Script"
+                              onClick={() =>
+                                handleScriptObject(o.schema, o.name, o.kind)
+                              }
+                              className="rounded px-1 text-[10px] text-indigo-400 hover:bg-zinc-800"
+                            >
+                              DDL
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
 
               {/* Saved Queries */}
-              <div className="mt-3 border-t border-zinc-800 pt-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setOpenGroups((g) => ({ ...g, saved: !g.saved }))
-                  }
-                  className="flex w-full items-center gap-1.5 py-1 text-xs font-semibold text-zinc-200"
-                >
-                  {openGroups.saved ? (
-                    <ChevronDown className="h-3.5 w-3.5" />
-                  ) : (
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  )}
-                  <span>Saved Queries ({savedQueries.length})</span>
-                </button>
-                {openGroups.saved && (
-                  <div className="mt-1 space-y-1 pl-2">
-                    {savedQueries.map((sq) => (
+              {(() => {
+                const gq = objFilter.trim().toLowerCase();
+                const qf = (sectionFilters.saved || '').trim().toLowerCase();
+                const filteredSaved = savedQueries.filter((sq) => {
+                  const l = sq.name.toLowerCase();
+                  return (!gq || l.includes(gq)) && (!qf || l.includes(qf));
+                });
+                return (
+                  <div className="mt-3 border-t border-zinc-800 pt-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOpenGroups((g) => ({ ...g, saved: !g.saved }))
+                      }
+                      className="flex w-full items-center gap-1.5 py-1 text-xs font-semibold text-zinc-200"
+                    >
+                      {openGroups.saved ? (
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      ) : (
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      )}
+                      <span>Saved Queries ({filteredSaved.length})</span>
+                    </button>
+                    {openGroups.saved && (
+                      <div className="mt-1 space-y-1 pl-2">
+                        <input
+                          type="text"
+                          value={sectionFilters.saved || ''}
+                          onChange={(e) =>
+                            setSectionFilters((f) => ({
+                              ...f,
+                              saved: e.target.value,
+                            }))
+                          }
+                          placeholder="Filter saved queries..."
+                          className="w-full rounded border border-zinc-800/80 bg-zinc-900/70 px-2 py-0.5 text-[10px] text-zinc-200 placeholder-zinc-500 focus:border-emerald-500 focus:outline-none"
+                        />
+                        {filteredSaved.map((sq) => (
                       <div
                         key={sq.id}
                         className="flex items-center justify-between rounded px-1.5 py-1 text-xs text-zinc-300 hover:bg-zinc-900"
@@ -991,9 +1137,11 @@ export function DataStudioPage({
                         </button>
                       </div>
                     ))}
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
+                );
+              })()}
             </aside>
 
             {/* Multi-Tab SQL Editor + Results / Messages */}
