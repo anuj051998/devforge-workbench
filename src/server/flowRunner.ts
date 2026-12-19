@@ -7,7 +7,7 @@ import type {
   ProjectSettings,
 } from '../shared/types.js';
 import { executeHttpRequest } from './httpRunner.js';
-import { runScript } from './scriptRunner.js';
+import { runScriptAsync } from './scriptRunner.js';
 import { interpolateString } from './variables.js';
 
 export function evaluateCondition(
@@ -77,7 +77,7 @@ async function executeSingleRequestStep(
   workingVars: Record<string, string>,
   settings: ProjectSettings
 ): Promise<FlowStepResult> {
-  const pre = runScript({
+  const pre = await runScriptAsync({
     code: step.request.preRequestScript,
     phase: 'pre',
     vars: workingVars,
@@ -87,7 +87,7 @@ async function executeSingleRequestStep(
 
   const res = await executeHttpRequest(step.request, workingVars, settings);
 
-  const post = runScript({
+  const post = await runScriptAsync({
     code: step.request.postResponseScript,
     phase: 'post',
     vars: workingVars,

@@ -479,7 +479,7 @@ export function ImportModal({
   onImportedWorkspace: (project: ProjectData) => void;
   onImportedCurl: (req: HttpRequestItem) => void;
 }) {
-  const [kind, setKind] = useState<'openapi' | 'postman-col' | 'postman-env' | 'workspace' | 'curl'>(
+  const [kind, setKind] = useState<'openapi' | 'postman-col' | 'postman-env' | 'har' | 'workspace' | 'curl'>(
     'openapi'
   );
   const [content, setContent] = useState('');
@@ -506,6 +506,9 @@ export function ImportModal({
       } else if (kind === 'openapi') {
         const res = await api.importOpenApi(folderPath, content, specUrl);
         onImportedCollection(res.collection);
+      } else if (kind === 'har') {
+        const res = await api.importHar(folderPath, content);
+        onImportedCollection(res.collection);
       } else if (kind === 'workspace') {
         const res = await api.importWorkspace(folderPath, content);
         onImportedWorkspace(res.project);
@@ -530,6 +533,7 @@ export function ImportModal({
               ['openapi', 'Swagger / OpenAPI (JSON/YAML)'],
               ['postman-col', 'Postman Collection (v2.0/2.1)'],
               ['postman-env', 'Postman Environment'],
+              ['har', 'Browser HAR (.har)'],
               ['workspace', 'LocalPost Workspace'],
               ['curl', 'cURL Command'],
             ] as const

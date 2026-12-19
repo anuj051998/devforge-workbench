@@ -610,3 +610,110 @@ function tokenizeShell(input: string): string[] {
   if (cur.length > 0) tokens.push(cur);
   return tokens;
 }
+
+export function parseHarArchive(rawText: string, fallbackName = 'HAR Capture'): Collection {
+  const parsed = JSON.parse(rawText) as {
+    log?: {
+      entries?: Array<{
+        request?: {
+          method?: string;
+          url?: string;
+          headers?: Array<{ name?: string; value?: string }>;
+          queryString?: Array<{ name?: string; value?: string }>;
+          postData?: {
+            mimeType?: string;
+            text?: string;
+            params?: Array<{ name?: string; value?: string }>;
+          };
+        };
+      }>;
+    };
+  };
+
+  const entries = parsed?.log?.entries;
+  if (!Array.isArray(entries)) {
+    throw new Error('Invalid HAR archive: missing log.entries array');
+  }
+
+  const requests: HttpRequestItem[] = [];
+  for (const entry of entries) {
+    const req = entry.request;
+    if (!req?.url) continue;
+    const method = (req.method ?? 'GET').toUpperCase() as HttpMethod;
+
+    let cleanUrl = req.url;
+    const params: KeyValuePair[] = [];
+    try {
+      const u = new URL(req.url);
+      cleanUrl = `${u.origin}${u.pathname}`;
+      u.searchParams.forEach((v, k) => {
+        params.push({ id: randomUUID(), key: k, value: v, enabled: true });
+      });
+    } catch {
+      if (Array.isArray(req.queryString)) {
+        for (const q of req.queryString) {
+          if (q.name) {
+            params.push({ id: randomUUID(), key: q.name, value: q.value ?? '', enabled: true });
+          }
+        }
+      }
+    }
+
+    const headers: KeyValuePair[] = [];
+    for (const h of req.headers ?? []) {
+      const name = h.name ?? '';
+      if (!name || name.startsWith(':') || /^content-length$/i.test(name)) continue;
+      headers.push({ id: randomUUID(), key: name, value: h.value ?? '', enabled: true });
+    }
+
+    let body: BodyConfig = { mode: 'none' };
+    if (req.postData) {
+      const mime = (req.postData.mimeType ?? '').toLowerCase();
+      if (mime.includes('json')) {
+        body = { mode: 'json', raw: req.postData.text ?? '' };
+      } else if (mime.includes('x-www-form-urlencoded') && Array.isArray(req.postData.params)) {
+        body = {
+          mode: 'urlencoded',
+          urlencoded: req.postData.params.map((p) => ({
+            id: randomUUID(),
+            key: p.name ?? '',
+            value: p.value ?? '',
+            enabled: true,
+          })),
+        };
+      } else if (req.postData.text) {
+        body = { mode: 'raw', raw: req.postData.text, rawLanguage: 'text' };
+      }
+    }
+
+    let label = cleanUrl;
+    try {
+      const u = new URL(cleanUrl);
+      label = `${method} ${u.pathname}`;
+    } catch {
+      label = `${method} ${cleanUrl}`;
+    }
+
+    requests.push({
+      id: randomUUID(),
+      kind: 'http',
+      name: label,
+      method,
+      url: cleanUrl,
+      params,
+      pathParams: [],
+      headers,
+      auth: { type: 'none' },
+      body,
+    });
+  }
+
+  return {
+    id: randomUUID(),
+    name: fallbackName,
+    description: `Imported ${requests.length} requests from HAR archive`,
+    folders: [],
+    requests,
+    variables: [],
+  };
+}

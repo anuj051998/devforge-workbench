@@ -43,6 +43,7 @@ import { inspectProto, invokeGrpcUnary } from './grpcManager.js';
 import { executeHttpRequest } from './httpRunner.js';
 import {
   parseCurlCommand,
+  parseHarArchive,
   parseOpenApiSpec,
   parsePostmanCollection,
   parsePostmanEnvironment,
@@ -77,7 +78,7 @@ import {
   toHttpRequestItem,
 } from './proxyCapture.js';
 import { closeRealtimeBus, emitRealtime, initRealtimeBus } from './realtimeBus.js';
-import { runScript } from './scriptRunner.js';
+import { runScriptAsync } from './scriptRunner.js';
 import { validateJsonSchema } from './schemaValidator.js';
 import { connectSse, disconnectSse, getSseState } from './sseManager.js';
 import {
@@ -348,7 +349,7 @@ app.post<{ Body: ExecuteRequestPayload }>('/api/execute', async (req) => {
     collection?.preRequestScript,
     req.body.request.preRequestScript,
   ]) {
-    const resPre = runScript({
+    const resPre = await runScriptAsync({
       code: script,
       phase: 'pre',
       vars,
@@ -392,7 +393,7 @@ app.post<{ Body: ExecuteRequestPayload }>('/api/execute', async (req) => {
     collection?.postResponseScript,
     req.body.request.postResponseScript,
   ]) {
-    const resPost = runScript({
+    const resPost = await runScriptAsync({
       code: script,
       phase: 'post',
       vars,
@@ -521,6 +522,21 @@ app.post<{ Body: { folderPath: string; content?: string; url?: string } }>(
     } catch (err) {
       return reply.code(400).send({
         error: err instanceof Error ? err.message : 'Failed to parse OpenAPI/Swagger spec',
+      });
+    }
+  }
+);
+
+app.post<{ Body: { folderPath: string; content: string; name?: string } }>(
+  '/api/import/har',
+  async (req, reply) => {
+    try {
+      const collection = parseHarArchive(req.body.content, req.body.name || 'HAR Import');
+      await saveCollection(req.body.folderPath, collection);
+      return { collection };
+    } catch (err) {
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : 'Failed to parse HAR archive',
       });
     }
   }

@@ -17,7 +17,7 @@ import { runLoadTest } from './loadTester.js';
 import { startMockServer, stopMockServer } from './mockServer.js';
 import { exportCollectionAsOpenApi } from './openApiExporter.js';
 import { validateJsonSchema } from './schemaValidator.js';
-import { runScript } from './scriptRunner.js';
+import { runScriptAsync } from './scriptRunner.js';
 import {
   deleteCollection,
   ensureProjectFolder,
@@ -258,7 +258,7 @@ export function createLocalPostMcpServer(): McpServer {
         activeEnv?.variables ?? [],
         targetCol?.variables ?? []
       );
-      const pre = runScript({
+      const pre = await runScriptAsync({
         code: reqItem.preRequestScript,
         phase: 'pre',
         vars,
@@ -275,7 +275,7 @@ export function createLocalPostMcpServer(): McpServer {
         project.folderPath
       );
 
-      const post = runScript({
+      const post = await runScriptAsync({
         code: reqItem.postResponseScript,
         phase: 'post',
         vars,

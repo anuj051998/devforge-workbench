@@ -133,6 +133,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ folderPath, content, url }),
     }),
+  importHar: (folderPath: string, content: string, name?: string) =>
+    jsonFetch<{ collection: Collection }>('/api/import/har', {
+      method: 'POST',
+      body: JSON.stringify({ folderPath, content, name }),
+    }),
   importCurl: (curl: string) =>
     jsonFetch<{ request: HttpRequestItem }>('/api/import/curl', {
       method: 'POST',

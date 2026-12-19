@@ -8,7 +8,7 @@ import type {
   ProjectSettings,
 } from '../shared/types.js';
 import { executeHttpRequest } from './httpRunner.js';
-import { runScript } from './scriptRunner.js';
+import { runScriptAsync } from './scriptRunner.js';
 
 function collectRequests(
   collection: Collection,
@@ -85,7 +85,7 @@ export async function runCollection(options: {
 
     for (const { req, auth } of targets) {
       if (options.signal?.aborted) break;
-      const pre = runScript({
+      const pre = await runScriptAsync({
         code: req.preRequestScript,
         phase: 'pre',
         vars: iterVars,
@@ -96,7 +96,7 @@ export async function runCollection(options: {
 
       const res = await executeHttpRequest(req, iterVars, options.settings, auth);
 
-      const post = runScript({
+      const post = await runScriptAsync({
         code: req.postResponseScript,
         phase: 'post',
         vars: iterVars,

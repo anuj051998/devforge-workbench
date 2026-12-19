@@ -11,6 +11,7 @@ import {
   ListChecks,
   Plus,
   Radio,
+  Replace,
   Search,
   Send,
   Settings,
@@ -35,6 +36,7 @@ import { CollectionEditor } from './components/CollectionEditor';
 import { CommandPalette } from './components/CommandPalette';
 import { CookieJarDrawer } from './components/CookieJarDrawer';
 import { ConfirmDialog, PromptDialog } from './components/Dialogs';
+import { FindReplaceModal } from './components/FindReplaceModal';
 import { FolderEditor } from './components/FolderEditor';
 import { LoadTestModal } from './components/LoadTestModal';
 import { ImportModal } from './components/Modals';
@@ -167,6 +169,7 @@ export function App() {
   const [showImportModal, setShowImportModal] = useState(false);
   const [showLoadTestModal, setShowLoadTestModal] = useState(false);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
+  const [showFindReplace, setShowFindReplace] = useState(false);
   const [showCookieJar, setShowCookieJar] = useState(false);
   const [showProxyCapture, setShowProxyCapture] = useState(false);
   const [showConsole, setShowConsole] = useState(false);
@@ -455,6 +458,9 @@ export function App() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
         void handleSaveTab();
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        setShowFindReplace((v) => !v);
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setShowCommandPalette((v) => !v);
@@ -681,6 +687,15 @@ export function App() {
           >
             <Terminal className="h-4 w-4" />
             <span className="mt-0.5 font-medium">Console</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowFindReplace(true)}
+            title="Global Find & Replace (Ctrl+Shift+F)"
+            className="flex h-10 w-12 flex-col items-center justify-center rounded-lg text-[10px] text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200"
+          >
+            <Replace className="h-4 w-4" />
+            <span className="mt-0.5 font-medium">Replace</span>
           </button>
           <button
             type="button"
@@ -1657,6 +1672,18 @@ export function App() {
           onClose={() => setShowCommandPalette(false)}
           onNavigate={navigate}
           onSelectRequest={(req, colId) => openRequestInTab(req, colId)}
+        />
+      )}
+
+      {showFindReplace && (
+        <FindReplaceModal
+          project={project}
+          onClose={() => setShowFindReplace(false)}
+          onUpdatedProject={setProject}
+          onSelectRequest={(req, colId) => {
+            navigate('http');
+            openRequestInTab(req, colId);
+          }}
         />
       )}
 
