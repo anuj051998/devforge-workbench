@@ -49,3 +49,89 @@ export interface CertInspectResponse {
   certificates: CertInspectItem[];
   error?: string;
 }
+
+export interface ShadowReplayRequestItem {
+  id: string;
+  name: string;
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS';
+  urlOrPath: string;
+  headers?: Record<string, string>;
+  body?: string;
+}
+
+export interface ShadowReplayPayload {
+  baseUrlA: string;
+  baseUrlB: string;
+  labelA?: string;
+  labelB?: string;
+  headersA?: Record<string, string>;
+  headersB?: Record<string, string>;
+  ignoreFields?: string[];
+  requests: ShadowReplayRequestItem[];
+}
+
+export interface ShadowFieldDiff {
+  path: string;
+  kind: 'missing_in_shadow' | 'extra_in_shadow' | 'type_mismatch' | 'value_mismatch';
+  leftVal?: unknown;
+  rightVal?: unknown;
+}
+
+export interface ShadowTargetOutcome {
+  status: number;
+  durationMs: number;
+  bodyText: string;
+  parsedJson?: unknown;
+  error?: string;
+}
+
+export interface ShadowReplayResultItem {
+  id: string;
+  name: string;
+  method: ShadowReplayRequestItem['method'];
+  path: string;
+  verdict: 'match' | 'drift' | 'breaking' | 'error';
+  statusMatch: boolean;
+  latencyDeltaMs: number;
+  left: ShadowTargetOutcome;
+  right: ShadowTargetOutcome;
+  diffs: ShadowFieldDiff[];
+}
+
+export interface ShadowReplayResponse {
+  summary: {
+    total: number;
+    matches: number;
+    drifts: number;
+    breaking: number;
+    errors: number;
+    avgLatencyDeltaMs: number;
+  };
+  results: ShadowReplayResultItem[];
+}
+
+export interface SequenceTrafficItem {
+  id: string;
+  timestamp?: string;
+  method: ShadowReplayRequestItem['method'];
+  url: string;
+  status: number;
+  durationMs: number;
+  requestHeaders?: Record<string, string>;
+  requestBody?: string;
+  responseBody?: string;
+}
+
+export interface SequenceGeneratePayload {
+  items: SequenceTrafficItem[];
+  groupBy?: 'host' | 'prefix';
+  clientLabel?: string;
+  title?: string;
+}
+
+export interface SequenceGenerateResponse {
+  mermaidCode: string;
+  participants: string[];
+  callCount: number;
+  errorCount: number;
+}

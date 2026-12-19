@@ -1,9 +1,11 @@
 import {
+  Activity,
   Braces,
   Code2,
   Eye,
   FileText,
   GitCompare,
+  GitCompareArrows,
   KeyRound,
   RefreshCw,
   Regex,
@@ -21,11 +23,15 @@ import { DiagramStudio } from '../tools/workbench/components/DiagramStudio';
 import { JsonExplorer } from '../tools/workbench/components/JsonExplorer';
 import { JsonPreviewPanel } from '../tools/workbench/components/JsonPreviewPanel';
 import { JsonQueryPanel } from '../tools/workbench/components/JsonQueryPanel';
+import { LiveSequencePanel } from '../tools/workbench/components/LiveSequencePanel';
 import { MarkdownPreviewPanel } from '../tools/workbench/components/MarkdownPreviewPanel';
 import { RegexCronLab } from '../tools/workbench/components/RegexCronLab';
+import { ShadowReplayPanel } from '../tools/workbench/components/ShadowReplayPanel';
 
 type ToolSidebarItemId =
   | WorkbenchTabId
+  | 'shadow-replay'
+  | 'live-sequence'
   | 'json-preview'
   | 'md-preview'
   | 'regex-cron'
@@ -44,6 +50,23 @@ interface ToolCategory {
 }
 
 const CATEGORIES: ToolCategory[] = [
+  {
+    title: 'Traffic & Replay',
+    items: [
+      {
+        id: 'shadow-replay',
+        label: 'Shadow Traffic Replay',
+        desc: 'Dual-target parity & drift diff',
+        icon: GitCompareArrows,
+      },
+      {
+        id: 'live-sequence',
+        label: 'Live Sequence & Flow Gen',
+        desc: 'Capture traffic -> Diagram & Flow',
+        icon: Activity,
+      },
+    ],
+  },
   {
     title: 'Architecture & Docs',
     items: [
@@ -183,6 +206,8 @@ export function ToolsPage({
       </CollapsibleSidePanel>
 
       <div className="flex flex-1 flex-col overflow-hidden">
+        {selected === 'shadow-replay' && <ShadowReplayPanel project={project} />}
+        {selected === 'live-sequence' && <LiveSequencePanel project={project} />}
         {selected === 'diagrams' && (
           <DiagramStudio
             project={project}

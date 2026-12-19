@@ -1,5 +1,16 @@
 import type { FastifyInstance } from 'fastify';
-import type { SavedDiagram } from '../../shared/workbenchTypes.js';
+import type {
+  SavedDiagram,
+  SequenceGeneratePayload,
+  SequenceTrafficItem,
+  ShadowReplayPayload,
+} from '../../shared/workbenchTypes.js';
+import { getFlows, saveFlows } from '../storage.js';
+import {
+  buildAutoWiredFlowFromTraffic,
+  generateSequenceDiagram,
+} from './sequenceGeneratorService.js';
+import { runShadowReplay } from './shadowReplayService.js';
 import {
   deleteDiagram,
   inspectPemCertificates,
@@ -54,5 +65,38 @@ export async function workbenchController(app: FastifyInstance): Promise<void> {
       body?.mode ?? 'sql',
       body?.queryExpr ?? 'SELECT * FROM data'
     );
+  });
+
+  app.post('/shadow-replay', async (req, reply) => {
+    const body = req.body as ShadowReplayPayload | undefined;
+    if (!body?.baseUrlA?.trim() || !body?.baseUrlB?.trim() || !Array.isArray(body.requests)) {
+      return reply
+        .code(400)
+        .send({ error: 'baseUrlA, baseUrlB, and requests[] are required' });
+    }
+    return runShadowReplay(body);
+  });
+
+  app.post('/sequence/generate', async (req) => {
+    const body = (req.body as SequenceGeneratePayload) ?? { items: [] };
+    return generateSequenceDiagram(body);
+  });
+
+  app.post('/sequence/to-flow', async (req, reply) => {
+    const body = req.body as {
+      items?: SequenceTrafficItem[];
+      flowName?: string;
+      folderPath?: string;
+      saveToProject?: boolean;
+    };
+    if (!Array.isArray(body?.items) || body.items.length === 0) {
+      return reply.code(400).send({ error: 'items[] is required' });
+    }
+    const flow = buildAutoWiredFlowFromTraffic(body.items, body.flowName);
+    if (body.saveToProject && body.folderPath) {
+      const existing = await getFlows(body.folderPath);
+      await saveFlows(body.folderPath, [...existing, flow]);
+    }
+    return { flow };
   });
 }

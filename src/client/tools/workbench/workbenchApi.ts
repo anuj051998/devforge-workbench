@@ -1,7 +1,13 @@
+import type { ApiFlow, HistoryEntry, HttpMethod } from '../../../shared/types';
 import type {
   CertInspectResponse,
   JsonQueryResult,
   SavedDiagram,
+  SequenceGeneratePayload,
+  SequenceGenerateResponse,
+  SequenceTrafficItem,
+  ShadowReplayPayload,
+  ShadowReplayResponse,
 } from '../../../shared/workbenchTypes';
 
 async function wbFetch<T>(url: string, init?: RequestInit): Promise<T> {
@@ -48,4 +54,67 @@ export const workbenchApi = {
       method: 'POST',
       body: JSON.stringify({ jsonText, mode, queryExpr }),
     }),
+
+  runShadowReplay: (payload: ShadowReplayPayload) =>
+    wbFetch<ShadowReplayResponse>('/api/workbench/shadow-replay', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  generateSequence: (payload: SequenceGeneratePayload) =>
+    wbFetch<SequenceGenerateResponse>('/api/workbench/sequence/generate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  sequenceToFlow: (payload: {
+    items: SequenceTrafficItem[];
+    flowName?: string;
+    folderPath?: string;
+    saveToProject?: boolean;
+  }) =>
+    wbFetch<{ flow: ApiFlow }>('/api/workbench/sequence/to-flow', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getProxyStatus: () =>
+    wbFetch<{
+      running: boolean;
+      port: number;
+      entries: Array<{
+        id: string;
+        timestamp: string;
+        method: HttpMethod;
+        url: string;
+        status: number;
+        durationMs: number;
+        requestHeaders: Record<string, string>;
+        requestBody: string;
+        responseBody: string;
+      }>;
+    }>('/api/proxy/status'),
+
+  startProxy: (port = 8888) =>
+    wbFetch<{ running: boolean; port: number }>('/api/proxy/start', {
+      method: 'POST',
+      body: JSON.stringify({ port }),
+    }),
+
+  stopProxy: () =>
+    wbFetch<{ running: boolean; port: number }>('/api/proxy/stop', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }),
+
+  clearProxy: () =>
+    wbFetch<{ ok: boolean }>('/api/proxy/clear', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }),
+
+  getHistory: (folderPath: string) =>
+    wbFetch<{ history: HistoryEntry[] }>(
+      `/api/history?folderPath=${encodeURIComponent(folderPath)}`
+    ),
 };
