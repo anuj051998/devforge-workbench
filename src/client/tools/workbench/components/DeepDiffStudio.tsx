@@ -1,5 +1,6 @@
 import { ArrowLeftRight, Copy, GitCompare, Upload } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { ResizableSplit } from '../../../components/ResizableSplit';
 import { useToast } from '../../../components/ToastProvider';
 
 type DiffMode = 'json' | 'text' | 'env';
@@ -287,32 +288,37 @@ export function DeepDiffStudio({
         </div>
       </div>
 
-      <div className="grid h-56 shrink-0 grid-cols-2 border-b border-zinc-800">
-        <div className="flex flex-col border-r border-zinc-800">
-          <div className="flex items-center justify-between bg-zinc-900/50 px-3 py-1 text-[11px] font-medium text-zinc-400">
-            <span>Left (Baseline / UAT)</span>
-            <label className="flex cursor-pointer items-center gap-1 text-[10px] text-zinc-300 hover:text-white">
-              <Upload className="h-3 w-3" /> Load
-              <input
-                type="file"
-                accept=".json,.env,.txt"
-                className="hidden"
-                onChange={async (e) => {
-                  const f = e.target.files?.[0];
-                  if (f) setLeft(await f.text());
-                  e.target.value = '';
-                }}
-              />
-            </label>
+      <ResizableSplit
+        storageKey="lp-split-deep-diff"
+        className="h-56 shrink-0 border-b border-zinc-800"
+        left={
+          <div className="flex h-full flex-col">
+            <div className="flex items-center justify-between bg-zinc-900/50 px-3 py-1 text-[11px] font-medium text-zinc-400">
+              <span>Left (Baseline / UAT)</span>
+              <label className="flex cursor-pointer items-center gap-1 text-[10px] text-zinc-300 hover:text-white">
+                <Upload className="h-3 w-3" /> Load
+                <input
+                  type="file"
+                  accept=".json,.env,.txt"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    if (f) setLeft(await f.text());
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+            </div>
+            <textarea
+              value={left}
+              onChange={(e) => setLeft(e.target.value)}
+              spellCheck={false}
+              className="flex-1 resize-none bg-zinc-950 p-3 font-mono text-xs text-zinc-200 focus:outline-none"
+            />
           </div>
-          <textarea
-            value={left}
-            onChange={(e) => setLeft(e.target.value)}
-            spellCheck={false}
-            className="flex-1 resize-none bg-zinc-950 p-3 font-mono text-xs text-zinc-200 focus:outline-none"
-          />
-        </div>
-        <div className="flex flex-col">
+        }
+        right={
+          <div className="flex h-full flex-col">
           <div className="flex items-center justify-between bg-zinc-900/50 px-3 py-1 text-[11px] font-medium text-zinc-400">
             <span>Right (Target / Prod)</span>
             <label className="flex cursor-pointer items-center gap-1 text-[10px] text-zinc-300 hover:text-white">
@@ -335,8 +341,9 @@ export function DeepDiffStudio({
             spellCheck={false}
             className="flex-1 resize-none bg-zinc-950 p-3 font-mono text-xs text-zinc-200 focus:outline-none"
           />
-        </div>
-      </div>
+          </div>
+        }
+      />
 
       <div className="flex-1 overflow-auto p-3">
         {parseError && (

@@ -1,5 +1,6 @@
 import { Clock, Regex } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { ResizableSplit } from '../../../components/ResizableSplit';
 
 function parseCronField(field: string, min: number, max: number): Set<number> | null {
   const out = new Set<number>();
@@ -107,8 +108,11 @@ export function RegexCronLab() {
   const cronResult = useMemo(() => getNextCronRuns(cronExpr, 10), [cronExpr]);
 
   return (
-    <div className="grid flex-1 grid-cols-1 overflow-auto bg-zinc-950 lg:grid-cols-2">
-      <div className="flex flex-col border-r border-zinc-800 p-4">
+    <ResizableSplit
+      storageKey="lp-split-regex-cron"
+      className="flex-1 overflow-hidden bg-zinc-950"
+      left={
+        <div className="flex h-full flex-col overflow-auto p-4">
         <div className="mb-3 flex items-center gap-2">
           <Regex className="h-4 w-4 text-indigo-400" />
           <h2 className="text-sm font-semibold text-zinc-100">Regex Tester</h2>
@@ -197,8 +201,9 @@ export function RegexCronLab() {
           )}
         </div>
       </div>
-
-      <div className="flex flex-col p-4">
+      }
+      right={
+        <div className="flex h-full flex-col overflow-auto p-4">
         <div className="mb-3 flex items-center gap-2">
           <Clock className="h-4 w-4 text-emerald-400" />
           <h2 className="text-sm font-semibold text-zinc-100">
@@ -255,6 +260,7 @@ export function RegexCronLab() {
           </ol>
         </div>
       </div>
-    </div>
+      }
+    />
   );
 }

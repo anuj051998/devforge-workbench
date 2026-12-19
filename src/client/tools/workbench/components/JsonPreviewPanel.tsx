@@ -7,6 +7,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { ResizableSplit } from '../../../components/ResizableSplit';
 import { useToast } from '../../../components/ToastProvider';
 
 function countJsonStats(val: unknown): { nodes: number; maxDepth: number } {
@@ -249,20 +250,23 @@ export function JsonPreviewPanel() {
         </div>
       </div>
 
-      <div className="grid flex-1 grid-cols-1 overflow-hidden lg:grid-cols-2">
-        <div className="flex flex-col border-r border-zinc-800">
-          <div className="bg-zinc-900/50 px-3 py-1.5 text-[11px] font-medium text-zinc-400">
-            Raw JSON Input
+      <ResizableSplit
+        storageKey="lp-split-json-preview"
+        left={
+          <div className="flex h-full flex-col">
+            <div className="bg-zinc-900/50 px-3 py-1.5 text-[11px] font-medium text-zinc-400">
+              Raw JSON Input
+            </div>
+            <textarea
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              spellCheck={false}
+              className="flex-1 resize-none bg-zinc-950 p-3 font-mono text-xs text-zinc-200 focus:outline-none"
+            />
           </div>
-          <textarea
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            spellCheck={false}
-            className="flex-1 resize-none bg-zinc-950 p-3 font-mono text-xs text-zinc-200 focus:outline-none"
-          />
-        </div>
-
-        <div className="flex flex-col overflow-auto p-3">
+        }
+        right={
+          <div className="flex h-full flex-col overflow-auto p-3">
           {error ? (
             <div className="rounded border border-rose-500/40 bg-rose-500/10 p-3 font-mono text-xs text-rose-300">
               {error}
@@ -284,8 +288,9 @@ export function JsonPreviewPanel() {
               />
             </div>
           )}
-        </div>
-      </div>
+          </div>
+        }
+      />
     </div>
   );
 }

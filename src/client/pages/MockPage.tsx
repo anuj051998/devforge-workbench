@@ -10,6 +10,7 @@ import type {
 import { api } from '../api';
 import { CodeEditor } from '../components/CodeEditor';
 import { KeyValueEditor } from '../components/KeyValueEditor';
+import { ResizableSplit } from '../components/ResizableSplit';
 import { HttpMethodSelect } from '../components/shared/HttpMethod';
 import { StatusBadge } from '../components/shared/StatusBadge';
 import { InfoHint, MOCK_VALIDATION_SNIPPETS } from '../components/shared/InfoHint';
@@ -329,8 +330,13 @@ export function MockPage({
       </div>
 
       {/* Main Content */}
-      <div className="flex flex-1 overflow-hidden">
-        <div className="flex-1 overflow-y-auto p-5">
+      <ResizableSplit
+        storageKey="lp-split-mock"
+        defaultRatio={72}
+        minLeftPct={45}
+        maxLeftPct={85}
+        left={
+          <div className="h-full flex-1 overflow-y-auto p-5">
           {!draft ? (
             <div className="rounded-lg border border-dashed border-zinc-800 p-8 text-center text-zinc-500">
               Create a collection first to configure mock routes.
@@ -554,9 +560,10 @@ export function MockPage({
             </div>
           )}
         </div>
-
-        {/* Live Mock Traffic Panel */}
-        <div className="hidden w-80 shrink-0 flex-col border-l border-zinc-800 bg-zinc-900/20 lg:flex">
+        }
+        right={
+          /* Live Mock Traffic Panel */
+          <div className="flex h-full flex-col bg-zinc-900/20">
           <div className="border-b border-zinc-800 px-4 py-3 font-semibold text-zinc-200">
             Live Mock Traffic ({mockHits.length})
           </div>
@@ -583,7 +590,8 @@ export function MockPage({
             )}
           </div>
         </div>
-      </div>
+        }
+      />
     </div>
   );
 }

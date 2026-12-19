@@ -13,6 +13,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import mermaid from 'mermaid';
+import { ResizableSplit } from '../../../components/ResizableSplit';
 import { useEffect, useRef, useState } from 'react';
 import type { ApiFlow, ProjectData } from '../../../../shared/types';
 import type { SavedDiagram } from '../../../../shared/workbenchTypes';
@@ -471,9 +472,12 @@ export function DiagramStudio({
           </div>
         </div>
 
-        <div className={`grid flex-1 overflow-hidden ${fullscreen ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-2'}`}>
-          {!fullscreen && (
-            <div className="flex flex-col border-r border-zinc-800 bg-zinc-950">
+        <ResizableSplit
+          storageKey="lp-split-diagram-studio"
+          defaultRatio={45}
+          hideLeft={fullscreen}
+          left={
+            <div className="flex h-full flex-col bg-zinc-950">
               <div className="border-b border-zinc-800/80 px-3 py-1.5 text-[11px] font-medium text-zinc-500">
                 Mermaid DSL (100% Offline)
               </div>
@@ -484,9 +488,9 @@ export function DiagramStudio({
                 className="flex-1 resize-none bg-zinc-950 p-3 font-mono text-xs leading-relaxed text-zinc-200 focus:outline-none"
               />
             </div>
-          )}
-
-          <div className="relative flex flex-col overflow-auto bg-zinc-900/40 p-4">
+          }
+          right={
+            <div className="relative flex h-full flex-col overflow-auto bg-zinc-900/40 p-4">
             {renderError && (
               <div className="mb-3 rounded border border-rose-500/40 bg-rose-500/10 px-3 py-2 font-mono text-[11px] text-rose-300">
                 {renderError}
@@ -498,8 +502,9 @@ export function DiagramStudio({
               className="flex min-h-full items-start justify-center"
               dangerouslySetInnerHTML={{ __html: svg }}
             />
-          </div>
-        </div>
+            </div>
+          }
+        />
       </div>
     </div>
   );

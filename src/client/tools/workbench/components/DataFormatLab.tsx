@@ -1,5 +1,6 @@
 import { Copy, Table2, Wand2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { ResizableSplit } from '../../../components/ResizableSplit';
 import { useToast } from '../../../components/ToastProvider';
 
 type FormatAction = 'json-to-md' | 'csv-to-md' | 'csv-to-json' | 'json-to-csv' | 'format-sql';
@@ -184,23 +185,26 @@ export function DataFormatLab() {
         </div>
       </div>
 
-      <div className="grid flex-1 grid-cols-1 overflow-hidden lg:grid-cols-2">
-        <div className="flex flex-col border-r border-zinc-800">
-          <div className="flex items-center justify-between bg-zinc-900/50 px-3 py-1.5 text-[11px] font-medium text-zinc-400">
-            <span>Input</span>
-            <span className="flex items-center gap-1 text-[10px] text-zinc-500">
-              <Wand2 className="h-3 w-3" /> Live transform
-            </span>
+      <ResizableSplit
+        storageKey="lp-split-data-format-lab"
+        left={
+          <div className="flex h-full flex-col">
+            <div className="flex items-center justify-between bg-zinc-900/50 px-3 py-1.5 text-[11px] font-medium text-zinc-400">
+              <span>Input</span>
+              <span className="flex items-center gap-1 text-[10px] text-zinc-500">
+                <Wand2 className="h-3 w-3" /> Live transform
+              </span>
+            </div>
+            <textarea
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              spellCheck={false}
+              className="flex-1 resize-none bg-zinc-950 p-3 font-mono text-xs text-zinc-200 focus:outline-none"
+            />
           </div>
-          <textarea
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            spellCheck={false}
-            className="flex-1 resize-none bg-zinc-950 p-3 font-mono text-xs text-zinc-200 focus:outline-none"
-          />
-        </div>
-
-        <div className="flex flex-col overflow-auto p-3">
+        }
+        right={
+          <div className="flex h-full flex-col overflow-auto p-3">
           {error ? (
             <div className="rounded border border-rose-500/40 bg-rose-500/10 p-3 font-mono text-xs text-rose-300">
               {error}
@@ -210,8 +214,9 @@ export function DataFormatLab() {
               {output}
             </pre>
           )}
-        </div>
-      </div>
+          </div>
+        }
+      />
     </div>
   );
 }

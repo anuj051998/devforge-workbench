@@ -2,6 +2,7 @@ import yaml from 'js-yaml';
 import { Braces, ChevronDown, ChevronRight, Copy, Search, Upload, Wand2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { JsonHighlight } from '../../../components/JsonHighlight';
+import { ResizableSplit } from '../../../components/ResizableSplit';
 import { useToast } from '../../../components/ToastProvider';
 
 type CSharpAttrMode = 'system-text-json' | 'newtonsoft' | 'none';
@@ -763,35 +764,38 @@ export function JsonExplorer({
       )}
 
       {/* Split Editor + Highlighted Output */}
-      <div className="grid flex-1 grid-cols-1 overflow-hidden lg:grid-cols-2">
-        <div className="flex flex-col overflow-hidden border-r border-zinc-800">
-          <div className="bg-zinc-900/50 px-3 py-1.5 text-[11px] font-medium text-zinc-400">
-            Input JSON / YAML (Syntax Highlighted)
-          </div>
-          <div className="relative flex-1 overflow-hidden bg-zinc-950">
-            <div
-              ref={highlightScrollRef}
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 overflow-hidden p-3"
-            >
-              <JsonHighlight code={input} fontSize={12} wordWrap={false} />
+      <ResizableSplit
+        storageKey="lp-split-json-explorer"
+        left={
+          <div className="flex h-full flex-col overflow-hidden">
+            <div className="bg-zinc-900/50 px-3 py-1.5 text-[11px] font-medium text-zinc-400">
+              Input JSON / YAML (Syntax Highlighted)
             </div>
-            <textarea
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onScroll={(e) => {
-                if (highlightScrollRef.current) {
-                  highlightScrollRef.current.scrollTop = e.currentTarget.scrollTop;
-                  highlightScrollRef.current.scrollLeft = e.currentTarget.scrollLeft;
-                }
-              }}
-              spellCheck={false}
-              className="relative z-10 h-full w-full resize-none bg-transparent p-3 font-mono text-xs leading-relaxed text-transparent caret-zinc-100 focus:outline-none"
-            />
+            <div className="relative flex-1 overflow-hidden bg-zinc-950">
+              <div
+                ref={highlightScrollRef}
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 overflow-hidden p-3"
+              >
+                <JsonHighlight code={input} fontSize={12} wordWrap={false} />
+              </div>
+              <textarea
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onScroll={(e) => {
+                  if (highlightScrollRef.current) {
+                    highlightScrollRef.current.scrollTop = e.currentTarget.scrollTop;
+                    highlightScrollRef.current.scrollLeft = e.currentTarget.scrollLeft;
+                  }
+                }}
+                spellCheck={false}
+                className="relative z-10 h-full w-full resize-none bg-transparent p-3 font-mono text-xs leading-relaxed text-transparent caret-zinc-100 focus:outline-none"
+              />
+            </div>
           </div>
-        </div>
-
-        <div className="flex flex-col overflow-auto p-3">
+        }
+        right={
+          <div className="flex h-full flex-col overflow-auto p-3">
           {error ? (
             <div className="rounded border border-rose-500/40 bg-rose-500/10 p-3 font-mono text-xs text-rose-300">
               {error}
@@ -819,8 +823,9 @@ export function JsonExplorer({
               lang={viewMode === 'yaml' ? 'yaml' : viewMode === 'ts' ? 'ts' : 'csharp'}
             />
           )}
-        </div>
-      </div>
+          </div>
+        }
+      />
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { api } from '../api';
 import { CodeEditor } from '../components/CodeEditor';
 import { JsonHighlight } from '../components/JsonHighlight';
 import { KeyValueEditor } from '../components/KeyValueEditor';
+import { ResizableSplit } from '../components/ResizableSplit';
 import { useToast } from '../components/ToastProvider';
 
 const SAMPLE_PROTO = `syntax = "proto3";
@@ -160,9 +161,13 @@ export function GrpcPage() {
         </div>
       )}
 
-      <div className="grid flex-1 grid-cols-2 gap-4 overflow-hidden">
-        {/* Left: Proto & Request */}
-        <div className="flex flex-col gap-3 overflow-y-auto pr-1">
+      <ResizableSplit
+        storageKey="lp-split-grpc"
+        className="flex-1 overflow-hidden"
+        leftClassName="pr-3"
+        rightClassName="pl-3"
+        left={
+          <div className="flex h-full flex-col gap-3 overflow-y-auto pr-1">
           <div className="flex items-center gap-2">
             <input
               type="text"
@@ -232,9 +237,9 @@ export function GrpcPage() {
             </div>
           </details>
         </div>
-
-        {/* Right: Response */}
-        <div className="flex flex-col overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/30">
+        }
+        right={
+          <div className="flex h-full flex-col overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/30">
           <div className="flex items-center justify-between border-b border-zinc-800 px-3 py-2">
             <span className="font-semibold text-zinc-300">gRPC Response</span>
             {result && (
@@ -251,7 +256,8 @@ export function GrpcPage() {
             )}
           </div>
         </div>
-      </div>
+        }
+      />
     </div>
   );
 }

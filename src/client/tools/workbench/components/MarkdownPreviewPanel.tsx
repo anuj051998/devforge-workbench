@@ -1,5 +1,6 @@
 import { Copy, FileText, Printer } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { ResizableSplit } from '../../../components/ResizableSplit';
 import { useToast } from '../../../components/ToastProvider';
 
 function escapeHtml(s: string): string {
@@ -204,20 +205,23 @@ export function MarkdownPreviewPanel() {
         </div>
       </div>
 
-      <div className="grid flex-1 grid-cols-1 overflow-hidden lg:grid-cols-2">
-        <div className="flex flex-col border-r border-zinc-800">
-          <div className="bg-zinc-900/50 px-3 py-1.5 text-[11px] font-medium text-zinc-400">
-            Markdown Source
+      <ResizableSplit
+        storageKey="lp-split-markdown-preview"
+        left={
+          <div className="flex h-full flex-col">
+            <div className="bg-zinc-900/50 px-3 py-1.5 text-[11px] font-medium text-zinc-400">
+              Markdown Source
+            </div>
+            <textarea
+              value={md}
+              onChange={(e) => setMd(e.target.value)}
+              spellCheck={false}
+              className="flex-1 resize-none bg-zinc-950 p-4 font-mono text-xs leading-relaxed text-zinc-200 focus:outline-none"
+            />
           </div>
-          <textarea
-            value={md}
-            onChange={(e) => setMd(e.target.value)}
-            spellCheck={false}
-            className="flex-1 resize-none bg-zinc-950 p-4 font-mono text-xs leading-relaxed text-zinc-200 focus:outline-none"
-          />
-        </div>
-
-        <div className="flex flex-col overflow-auto p-5">
+        }
+        right={
+          <div className="flex h-full flex-col overflow-auto p-5">
           <style>{`
             .md-preview h1,.md-preview .md-h1{font-size:1.35rem;font-weight:700;margin:0 0 .75rem;border-bottom:1px solid rgba(113,113,122,.25);padding-bottom:.35rem}
             .md-preview .md-h2{font-size:1.1rem;font-weight:600;margin:1rem 0 .5rem}
@@ -240,8 +244,9 @@ export function MarkdownPreviewPanel() {
             className="md-preview text-zinc-200"
             dangerouslySetInnerHTML={{ __html: renderedHtml }}
           />
-        </div>
-      </div>
+          </div>
+        }
+      />
     </div>
   );
 }

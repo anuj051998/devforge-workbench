@@ -1,6 +1,7 @@
 import { Braces, Download, Play, Sparkles, Upload } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { JsonQueryResult } from '../../../../shared/workbenchTypes';
+import { ResizableSplit } from '../../../components/ResizableSplit';
 import { useToast } from '../../../components/ToastProvider';
 import { workbenchApi } from '../workbenchApi';
 
@@ -334,21 +335,25 @@ export function JsonQueryPanel({
         </div>
       </div>
 
-      <div className="grid flex-1 grid-cols-1 overflow-hidden lg:grid-cols-2">
-        <div className="flex flex-col border-r border-zinc-800">
-          <div className="bg-zinc-900/50 px-3 py-1.5 text-[11px] font-medium text-zinc-400">
-            Source JSON Payload (queried as table{' '}
-            <code className="text-indigo-300">data</code> in SQL mode)
+      <ResizableSplit
+        storageKey="lp-split-json-query"
+        defaultRatio={45}
+        left={
+          <div className="flex h-full flex-col">
+            <div className="bg-zinc-900/50 px-3 py-1.5 text-[11px] font-medium text-zinc-400">
+              Source JSON Payload (queried as table{' '}
+              <code className="text-indigo-300">data</code> in SQL mode)
+            </div>
+            <textarea
+              value={jsonText}
+              onChange={(e) => setJsonText(e.target.value)}
+              spellCheck={false}
+              className="flex-1 resize-none bg-zinc-950 p-3 font-mono text-xs text-zinc-200 focus:outline-none"
+            />
           </div>
-          <textarea
-            value={jsonText}
-            onChange={(e) => setJsonText(e.target.value)}
-            spellCheck={false}
-            className="flex-1 resize-none bg-zinc-950 p-3 font-mono text-xs text-zinc-200 focus:outline-none"
-          />
-        </div>
-
-        <div className="flex flex-col overflow-hidden">
+        }
+        right={
+          <div className="flex h-full flex-col overflow-hidden">
           <div className="relative border-b border-zinc-800 bg-zinc-950 p-3">
             {/* Detected Fields & Smart Query Hints */}
             {schemaInfo.fields.length > 0 && (
@@ -578,8 +583,9 @@ export function JsonQueryPanel({
               <p className="text-xs text-zinc-500">0 rows returned.</p>
             )}
           </div>
-        </div>
-      </div>
+          </div>
+        }
+      />
     </div>
   );
 }
