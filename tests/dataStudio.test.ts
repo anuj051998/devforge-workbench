@@ -12,9 +12,11 @@ import {
   listConnections,
   listSavedQueries,
   listTables,
+  parseMssqlConnectionString,
   queryJsonData,
   saveConnection,
   saveSqlQuery,
+  testConnection,
 } from '../src/server/controllers/dataStudioService.js';
 
 describe('dataStudioService', () => {
@@ -103,5 +105,26 @@ describe('dataStudioService', () => {
 
     const tree = await getSchemaTree();
     assert.ok(tree.tables.some((t) => t.name === 'sample_orders'));
+  });
+
+  it('parses SSMS connection strings (Data Source, instanceName, spaced keys, Integrated Security)', async () => {
+    const ssmsStr =
+      'Data Source=LAPTOP-KKMVKF8T\\SQLEXPRESS;Integrated Security=True;Persist Security Info=False;Pooling=False;Multiple Active Result Sets=False;Encrypt=True;Trust Server Certificate=True;Application Name="SQL Server Management Studio";Command Timeout=0';
+    const parsed = parseMssqlConnectionString(ssmsStr);
+    assert.equal(parsed.config.server, 'LAPTOP-KKMVKF8T');
+    assert.equal(parsed.config.options?.instanceName, 'SQLEXPRESS');
+    assert.equal(parsed.config.options?.encrypt, true);
+    assert.equal(parsed.config.options?.trustServerCertificate, true);
+    assert.equal(parsed.integratedSecurity, true);
+
+    const testRes = await testConnection({
+      id: 'ssms',
+      name: 'SSMS Local',
+      engine: 'mssql',
+      connectionString: ssmsStr,
+      updatedAt: '',
+    });
+    assert.equal(testRes.ok, false);
+    assert.ok(testRes.error?.includes('Integrated Security=True'));
   });
 });

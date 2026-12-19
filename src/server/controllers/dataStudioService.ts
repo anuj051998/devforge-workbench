@@ -165,25 +165,94 @@ function getSqliteDb(dbPath?: string): { db: DatabaseSync; closeAfter: boolean }
   return { db: new DatabaseSync(trimmed), closeAfter: true };
 }
 
+export function parseMssqlConnectionString(
+  connStr: string,
+  databaseOverride?: string
+): { config: sql.config; integratedSecurity: boolean } {
+  const parts = connStr
+    .split(';')
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  const kv = new Map<string, string>();
+  for (const part of parts) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const rawKey = part.slice(0, eqIdx).trim().toLowerCase().replace(/\s+/g, '');
+    let val = part.slice(eqIdx + 1).trim();
+    if (
+      (val.startsWith('"') && val.endsWith('"')) ||
+      (val.startsWith("'") && val.endsWith("'"))
+    ) {
+      val = val.slice(1, -1);
+    }
+    kv.set(rawKey, val);
+  }
+
+  let rawServer =
+    kv.get('datasource') || kv.get('server') || kv.get('addr') || 'localhost';
+  let port: number | undefined;
+  let instanceName: string | undefined;
+
+  if (rawServer.includes(',')) {
+    const [host, portStr] = rawServer.split(',');
+    rawServer = host.trim();
+    const parsedPort = Number(portStr?.trim());
+    if (Number.isFinite(parsedPort) && parsedPort > 0) port = parsedPort;
+  } else if (rawServer.includes('\\')) {
+    const [host, inst] = rawServer.split('\\');
+    rawServer = host.trim();
+    instanceName = inst?.trim() || undefined;
+  }
+
+  const database =
+    databaseOverride ||
+    kv.get('initialcatalog') ||
+    kv.get('database') ||
+    'master';
+  const user = kv.get('userid') || kv.get('uid') || undefined;
+  const password = kv.get('password') || kv.get('pwd') || undefined;
+  const integrated = kv.get('integratedsecurity') || kv.get('trusted_connection') || '';
+  const integratedSecurity = /^(true|sspi|yes|1)$/i.test(integrated);
+
+  const encryptRaw = kv.get('encrypt');
+  const trustRaw = kv.get('trustservercertificate');
+  const cmdTimeoutRaw = kv.get('commandtimeout') || kv.get('connecttimeout');
+  const requestTimeout = cmdTimeoutRaw !== undefined ? Number(cmdTimeoutRaw) * 1000 : 30000;
+
+  const config: sql.config = {
+    server: rawServer,
+    ...(port ? { port } : instanceName ? {} : { port: 1433 }),
+    database,
+    ...(user ? { user } : {}),
+    ...(password ? { password } : {}),
+    options: {
+      encrypt: encryptRaw ? /^(true|yes|1)$/i.test(encryptRaw) : false,
+      trustServerCertificate: trustRaw ? /^(true|yes|1)$/i.test(trustRaw) : true,
+      ...(instanceName ? { instanceName } : {}),
+    },
+    connectionTimeout: 10000,
+    requestTimeout: Number.isFinite(requestTimeout) ? requestTimeout : 30000,
+  };
+
+  return { config, integratedSecurity };
+}
+
 async function openMssqlPool(
   profile: DbConnectionProfile,
   databaseOverride?: string
 ): Promise<sql.ConnectionPool> {
   if (profile.connectionString?.trim()) {
-    let connStr = profile.connectionString.trim();
-    if (databaseOverride) {
-      if (/Database=/i.test(connStr)) {
-        connStr = connStr.replace(/Database=[^;]*/i, `Database=${databaseOverride}`);
-      } else if (/Initial Catalog=/i.test(connStr)) {
-        connStr = connStr.replace(
-          /Initial Catalog=[^;]*/i,
-          `Initial Catalog=${databaseOverride}`
-        );
-      } else {
-        connStr = `${connStr.replace(/;$/, '')};Database=${databaseOverride};`;
-      }
+    const { config, integratedSecurity } = parseMssqlConnectionString(
+      profile.connectionString.trim(),
+      databaseOverride
+    );
+    if (integratedSecurity && !config.user) {
+      throw new Error(
+        `Windows Integrated Security ("Integrated Security=True") is not supported by the pure-JS SQL Server driver. Enable SQL Server Authentication + TCP/IP (port 1433) and include "User Id=...;Password=...;" in the connection string.`
+      );
     }
-    const pool = new sql.ConnectionPool(connStr);
+    const pool = new sql.ConnectionPool(config);
     return await pool.connect();
   }
 
