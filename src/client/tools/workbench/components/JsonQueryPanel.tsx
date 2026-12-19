@@ -1,5 +1,5 @@
-import { Braces, Download, Play, Upload } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Braces, Download, Play, Sparkles, Upload } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { JsonQueryResult } from '../../../../shared/workbenchTypes';
 import { useToast } from '../../../components/ToastProvider';
 import { workbenchApi } from '../workbenchApi';
@@ -10,6 +10,123 @@ const SAMPLE_JSON = `[
   { "id": 3, "service": "orders-api", "env": "uat", "latencyMs": 95, "status": 200 },
   { "id": 4, "service": "billing-api", "env": "prod", "latencyMs": 180, "status": 200 }
 ]`;
+
+const SQL_KEYWORDS = [
+  'SELECT',
+  'FROM data',
+  'WHERE',
+  'GROUP BY',
+  'ORDER BY',
+  'HAVING',
+  'LIMIT',
+  'COUNT(*)',
+  'SUM(',
+  'AVG(',
+  'MIN(',
+  'MAX(',
+  'ROUND(',
+  'DISTINCT',
+  'AS',
+  'AND',
+  'OR',
+  'LIKE',
+  'IS NULL',
+  'IS NOT NULL',
+  "json_extract(_raw, '$.')",
+];
+
+interface DetectedField {
+  name: string;
+  type: string;
+  sample: string;
+}
+
+interface AutocompleteItem {
+  label: string;
+  insertText: string;
+  detail: string;
+  kind: 'field' | 'keyword' | 'path';
+}
+
+function analyzeJsonPayload(jsonText: string): {
+  fields: DetectedField[];
+  jsonPaths: string[];
+  sqlHints: Array<{ label: string; sql: string }>;
+  jpHints: Array<{ label: string; path: string }>;
+} {
+  try {
+    const parsed = JSON.parse(jsonText);
+    const isArr = Array.isArray(parsed);
+    const sampleRow = isArr ? parsed[0] : parsed;
+    const fields: DetectedField[] = [];
+    const jsonPaths: string[] = isArr ? ['$[*]', '$[0]'] : ['$'];
+
+    if (sampleRow && typeof sampleRow === 'object' && !Array.isArray(sampleRow)) {
+      for (const [k, v] of Object.entries(sampleRow as Record<string, unknown>)) {
+        const typ = v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v;
+        const sample =
+          v === null || v === undefined
+            ? 'null'
+            : typeof v === 'object'
+              ? JSON.stringify(v).slice(0, 24)
+              : String(v).slice(0, 24);
+        fields.push({ name: k, type: typ, sample });
+        const prefix = isArr ? '$[*].' : '$.';
+        jsonPaths.push(`${prefix}${k}`);
+        if (v && typeof v === 'object' && !Array.isArray(v)) {
+          for (const subK of Object.keys(v as Record<string, unknown>).slice(0, 4)) {
+            jsonPaths.push(`${prefix}${k}.${subK}`);
+          }
+        } else if (Array.isArray(v) && v[0] && typeof v[0] === 'object') {
+          for (const subK of Object.keys(v[0] as Record<string, unknown>).slice(0, 4)) {
+            jsonPaths.push(`${prefix}${k}[*].${subK}`);
+          }
+        }
+      }
+    }
+
+    const sqlHints: Array<{ label: string; sql: string }> = [
+      { label: 'All rows', sql: 'SELECT * FROM data LIMIT 50;' },
+    ];
+    if (fields.length > 0) {
+      const firstCols = fields
+        .slice(0, 4)
+        .map((f) => f.name)
+        .join(', ');
+      sqlHints.push({
+        label: 'Pick columns',
+        sql: `SELECT ${firstCols} FROM data LIMIT 50;`,
+      });
+    }
+    const strField = fields.find((f) => f.type === 'string');
+    const numField = fields.find((f) => f.type === 'number');
+    if (strField) {
+      sqlHints.push({
+        label: `Filter by ${strField.name}`,
+        sql: `SELECT * FROM data WHERE ${strField.name} = '${strField.sample.replace(/'/g, "''")}';`,
+      });
+      sqlHints.push({
+        label: `Group by ${strField.name}`,
+        sql: `SELECT ${strField.name}, COUNT(*) AS cnt${numField ? `, ROUND(AVG(${numField.name}), 2) AS avg_${numField.name}` : ''} FROM data GROUP BY ${strField.name} ORDER BY cnt DESC;`,
+      });
+    }
+    if (numField) {
+      sqlHints.push({
+        label: `Stats (${numField.name})`,
+        sql: `SELECT COUNT(*) AS total, MIN(${numField.name}) AS min_val, MAX(${numField.name}) AS max_val, ROUND(AVG(${numField.name}), 2) AS avg_val FROM data;`,
+      });
+    }
+
+    const jpHints = jsonPaths.slice(0, 6).map((p) => ({
+      label: p,
+      path: p,
+    }));
+
+    return { fields, jsonPaths, sqlHints, jpHints };
+  } catch {
+    return { fields: [], jsonPaths: [], sqlHints: [], jpHints: [] };
+  }
+}
 
 export function JsonQueryPanel({
   initialJson,
@@ -27,6 +144,7 @@ export function JsonQueryPanel({
       setJsonText(initialJson);
     }
   }, [initialJson, seedKey]);
+
   const [queryExpr, setQueryExpr] = useState(
     "SELECT service, COUNT(*) AS calls, ROUND(AVG(latencyMs), 1) AS avg_ms FROM data WHERE env = 'prod' GROUP BY service ORDER BY avg_ms DESC;"
   );
@@ -34,10 +152,87 @@ export function JsonQueryPanel({
   const [result, setResult] = useState<JsonQueryResult | null>(null);
   const [running, setRunning] = useState(false);
 
-  const runJsonQuery = async () => {
+  const queryInputRef = useRef<HTMLTextAreaElement>(null);
+  const [acOpen, setAcOpen] = useState(false);
+  const [acIndex, setAcIndex] = useState(0);
+  const [cursorPos, setCursorPos] = useState(0);
+
+  const schemaInfo = useMemo(() => analyzeJsonPayload(jsonText), [jsonText]);
+
+  const currentToken = useMemo(() => {
+    const before = queryExpr.slice(0, cursorPos);
+    const m = before.match(/([a-zA-Z0-9_$.*\[\]]+)$/);
+    return m ? m[1] : '';
+  }, [queryExpr, cursorPos]);
+
+  const suggestions = useMemo<AutocompleteItem[]>(() => {
+    const q = currentToken.toLowerCase();
+    const list: AutocompleteItem[] = [];
+
+    if (mode === 'sql') {
+      for (const f of schemaInfo.fields) {
+        list.push({
+          label: f.name,
+          insertText: f.name,
+          detail: `${f.type} (e.g. ${f.sample})`,
+          kind: 'field',
+        });
+      }
+      for (const kw of SQL_KEYWORDS) {
+        list.push({
+          label: kw,
+          insertText: kw,
+          detail: 'SQL',
+          kind: 'keyword',
+        });
+      }
+    } else {
+      for (const p of schemaInfo.jsonPaths) {
+        list.push({
+          label: p,
+          insertText: p,
+          detail: 'JSONPath',
+          kind: 'path',
+        });
+      }
+    }
+
+    if (!q) return list.slice(0, 10);
+    return list
+      .filter((item) => item.label.toLowerCase().includes(q))
+      .slice(0, 10);
+  }, [mode, schemaInfo, currentToken]);
+
+  const insertSuggestion = (item: AutocompleteItem) => {
+    const el = queryInputRef.current;
+    const pos = el ? el.selectionStart : cursorPos;
+    const before = queryExpr.slice(0, pos);
+    const after = queryExpr.slice(pos);
+    const replacedBefore = currentToken
+      ? before.slice(0, before.length - currentToken.length)
+      : before;
+    const spacer =
+      item.kind === 'keyword' && !item.insertText.endsWith('(') && !item.insertText.endsWith("'")
+        ? ' '
+        : '';
+    const next = replacedBefore + item.insertText + spacer + after;
+    const nextPos = replacedBefore.length + item.insertText.length + spacer.length;
+    setQueryExpr(next);
+    setAcOpen(false);
+    requestAnimationFrame(() => {
+      if (el) {
+        el.focus();
+        el.setSelectionRange(nextPos, nextPos);
+        setCursorPos(nextPos);
+      }
+    });
+  };
+
+  const runJsonQuery = async (exprOverride?: string) => {
+    const targetExpr = exprOverride ?? queryExpr;
     setRunning(true);
     try {
-      const res = await workbenchApi.queryJson(jsonText, mode, queryExpr);
+      const res = await workbenchApi.queryJson(jsonText, mode, targetExpr);
       setResult(res);
     } catch (err) {
       notify(err instanceof Error ? err.message : 'JSON query failed', 'error');
@@ -77,6 +272,7 @@ export function JsonQueryPanel({
               onClick={() => {
                 setMode('sql');
                 setQueryExpr('SELECT * FROM data LIMIT 50;');
+                setAcOpen(false);
               }}
               className={`rounded px-2.5 py-0.5 font-medium ${
                 mode === 'sql'
@@ -91,6 +287,7 @@ export function JsonQueryPanel({
               onClick={() => {
                 setMode('jsonpath');
                 setQueryExpr('$[*]');
+                setAcOpen(false);
               }}
               className={`rounded px-2.5 py-0.5 font-medium ${
                 mode === 'jsonpath'
@@ -140,7 +337,8 @@ export function JsonQueryPanel({
       <div className="grid flex-1 grid-cols-1 overflow-hidden lg:grid-cols-2">
         <div className="flex flex-col border-r border-zinc-800">
           <div className="bg-zinc-900/50 px-3 py-1.5 text-[11px] font-medium text-zinc-400">
-            Source JSON Payload (queried as table <code className="text-indigo-300">data</code> in SQL mode)
+            Source JSON Payload (queried as table{' '}
+            <code className="text-indigo-300">data</code> in SQL mode)
           </div>
           <textarea
             value={jsonText}
@@ -151,29 +349,169 @@ export function JsonQueryPanel({
         </div>
 
         <div className="flex flex-col overflow-hidden">
-          <div className="border-b border-zinc-800 bg-zinc-950 p-3">
-            <textarea
-              value={queryExpr}
-              onChange={(e) => setQueryExpr(e.target.value)}
-              onKeyDown={(e) => {
-                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-                  e.preventDefault();
-                  void runJsonQuery();
+          <div className="relative border-b border-zinc-800 bg-zinc-950 p-3">
+            {/* Detected Fields & Smart Query Hints */}
+            {schemaInfo.fields.length > 0 && (
+              <div className="mb-2 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-1 text-[10px]">
+                  <span className="font-semibold uppercase tracking-wider text-zinc-500">
+                    Fields:
+                  </span>
+                  {schemaInfo.fields.map((f) => (
+                    <button
+                      key={f.name}
+                      type="button"
+                      onClick={() =>
+                        insertSuggestion({
+                          label: f.name,
+                          insertText: mode === 'sql' ? f.name : `$[*].${f.name}`,
+                          detail: f.type,
+                          kind: 'field',
+                        })
+                      }
+                      title={`Insert "${f.name}" (${f.type}, sample: ${f.sample})`}
+                      className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-sky-300 hover:border-indigo-500/50 hover:bg-zinc-800"
+                    >
+                      {f.name}
+                      <span className="ml-1 text-zinc-500">:{f.type}</span>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1 text-[10px]">
+                  <span className="flex items-center gap-1 font-semibold uppercase tracking-wider text-zinc-500">
+                    <Sparkles className="h-3 w-3 text-amber-400" /> Hints:
+                  </span>
+                  {mode === 'sql'
+                    ? schemaInfo.sqlHints.map((h) => (
+                        <button
+                          key={h.label}
+                          type="button"
+                          onClick={() => {
+                            setQueryExpr(h.sql);
+                            void runJsonQuery(h.sql);
+                          }}
+                          className="rounded border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 text-indigo-300 hover:bg-indigo-500/20"
+                        >
+                          {h.label}
+                        </button>
+                      ))
+                    : schemaInfo.jpHints.map((h) => (
+                        <button
+                          key={h.label}
+                          type="button"
+                          onClick={() => {
+                            setQueryExpr(h.path);
+                            void runJsonQuery(h.path);
+                          }}
+                          className="rounded border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 font-mono text-indigo-300 hover:bg-indigo-500/20"
+                        >
+                          {h.label}
+                        </button>
+                      ))}
+                </div>
+              </div>
+            )}
+
+            <div className="relative">
+              <textarea
+                ref={queryInputRef}
+                value={queryExpr}
+                onChange={(e) => {
+                  setQueryExpr(e.target.value);
+                  setCursorPos(e.target.selectionStart ?? e.target.value.length);
+                  setAcIndex(0);
+                  setAcOpen(true);
+                }}
+                onClick={(e) =>
+                  setCursorPos(e.currentTarget.selectionStart ?? queryExpr.length)
                 }
-              }}
-              rows={3}
-              spellCheck={false}
-              placeholder={
-                mode === 'sql'
-                  ? 'SELECT * FROM data WHERE ...'
-                  : '$.items[*].sku'
-              }
-              className="w-full resize-none rounded border border-zinc-800 bg-zinc-900/60 p-2.5 font-mono text-xs text-zinc-100 focus:border-indigo-500 focus:outline-none"
-            />
+                onBlur={() => setTimeout(() => setAcOpen(false), 150)}
+                onKeyDown={(e) => {
+                  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                    e.preventDefault();
+                    setAcOpen(false);
+                    void runJsonQuery();
+                    return;
+                  }
+                  if ((e.ctrlKey || e.metaKey) && e.key === ' ') {
+                    e.preventDefault();
+                    setAcIndex(0);
+                    setAcOpen(true);
+                    return;
+                  }
+                  if (acOpen && suggestions.length > 0) {
+                    if (e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      setAcIndex((i) => (i + 1) % suggestions.length);
+                    } else if (e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      setAcIndex((i) => (i - 1 + suggestions.length) % suggestions.length);
+                    } else if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
+                      e.preventDefault();
+                      insertSuggestion(suggestions[acIndex] ?? suggestions[0]);
+                    } else if (e.key === 'Escape') {
+                      e.preventDefault();
+                      setAcOpen(false);
+                    }
+                  }
+                }}
+                rows={3}
+                spellCheck={false}
+                placeholder={
+                  mode === 'sql'
+                    ? 'SELECT * FROM data WHERE ... (Ctrl+Space for autocomplete)'
+                    : '$.items[*].sku (Ctrl+Space for paths)'
+                }
+                className="w-full resize-none rounded border border-zinc-800 bg-zinc-900/60 p-2.5 font-mono text-xs text-zinc-100 focus:border-indigo-500 focus:outline-none"
+              />
+
+              {acOpen && suggestions.length > 0 && (
+                <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-48 overflow-y-auto rounded-lg border border-zinc-700 bg-zinc-950 py-1 shadow-xl">
+                  <div className="border-b border-zinc-800 px-2.5 py-1 text-[10px] text-zinc-500">
+                    Autocomplete (↑/↓ select, Tab/Enter insert, Esc close)
+                  </div>
+                  {suggestions.map((item, idx) => (
+                    <button
+                      key={`${item.kind}-${item.label}`}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        insertSuggestion(item);
+                      }}
+                      className={`flex w-full items-center justify-between px-2.5 py-1.5 text-left font-mono text-xs ${
+                        idx === acIndex
+                          ? 'bg-indigo-600/25 text-indigo-200'
+                          : 'text-zinc-300 hover:bg-zinc-900'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <span
+                          className={`rounded px-1 text-[9px] uppercase ${
+                            item.kind === 'field'
+                              ? 'bg-sky-500/20 text-sky-300'
+                              : item.kind === 'path'
+                                ? 'bg-emerald-500/20 text-emerald-300'
+                                : 'bg-violet-500/20 text-violet-300'
+                          }`}
+                        >
+                          {item.kind}
+                        </span>
+                        <span className="truncate">{item.label}</span>
+                      </span>
+                      <span className="ml-2 shrink-0 text-[10px] text-zinc-500">
+                        {item.detail}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <div className="mt-2 flex items-center justify-between">
               <button
                 type="button"
-                onClick={runJsonQuery}
+                onClick={() => runJsonQuery()}
                 disabled={running}
                 className="flex items-center gap-1.5 rounded bg-indigo-600 px-3 py-1 text-xs font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
               >
@@ -195,7 +533,7 @@ export function JsonQueryPanel({
               </div>
             ) : !result ? (
               <p className="text-xs text-zinc-500">
-                Run a SQL or JSONPath query to inspect results.
+                Click a Hint above or run a SQL / JSONPath query to inspect results.
               </p>
             ) : view === 'json' ? (
               <pre className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-3 font-mono text-xs text-emerald-300">
