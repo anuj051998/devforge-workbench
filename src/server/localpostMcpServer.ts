@@ -356,68 +356,110 @@ export function createLocalPostMcpServer(): McpServer {
     }
   );
 
+  const flowStepSchema: z.ZodType<Record<string, unknown>> = z.lazy(() =>
+    z.object({
+      name: z.string(),
+      kind: z
+        .enum(['request', 'delay', 'loop', 'parallel', 'condition'])
+        .optional(),
+      method: z
+        .enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'])
+        .optional(),
+      url: z.string().optional(),
+      jsonBody: z.string().optional(),
+      postResponseScript: z.string().optional(),
+      delayMs: z.number().optional(),
+      loopCount: z.number().optional(),
+      loopOverVar: z.string().optional(),
+      conditionExpr: z.string().optional(),
+      extractions: z
+        .array(
+          z.object({
+            varName: z.string(),
+            source: z.enum(['body', 'header', 'status']),
+            path: z.string(),
+          })
+        )
+        .optional(),
+      branches: z.array(flowStepSchema).optional(),
+      children: z.array(flowStepSchema).optional(),
+      thenSteps: z.array(flowStepSchema).optional(),
+      elseSteps: z.array(flowStepSchema).optional(),
+    })
+  );
+
   server.registerTool(
     'create_flow',
     {
       description:
-        'Create a multi-step API Flow (supports request, delay, loop, parallel, and condition steps with variable extractions).',
+        'Create a multi-step API Flow (supports request, delay, loop, parallel, and condition steps with nested branches/children/thenSteps/elseSteps and variable extractions).',
       inputSchema: {
         name: z.string(),
         description: z.string().optional(),
-        steps: z.array(
-          z.object({
-            name: z.string(),
-            kind: z
-              .enum(['request', 'delay', 'loop', 'parallel', 'condition'])
-              .optional(),
-            method: z
-              .enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'])
-              .optional(),
-            url: z.string().optional(),
-            jsonBody: z.string().optional(),
-            delayMs: z.number().optional(),
-            extractions: z
-              .array(
-                z.object({
-                  varName: z.string(),
-                  source: z.enum(['body', 'header', 'status']),
-                  path: z.string(),
-                })
-              )
-              .optional(),
-          })
-        ),
+        steps: z.array(flowStepSchema),
         folderPath: z.string().optional(),
       },
     },
     async ({ name, description, steps, folderPath }) => {
       const { project } = await resolveProject(folderPath);
       const existing = await getFlows(project.folderPath);
-      const mappedSteps: FlowStep[] = steps.map((s) => ({
-        id: randomUUID(),
-        kind: s.kind ?? 'request',
-        name: s.name,
-        delayMs: s.delayMs,
-        stopOnError: true,
-        extractions: (s.extractions ?? []).map((ex) => ({
+      const mapStep = (raw: Record<string, unknown>): FlowStep => {
+        const extractions = Array.isArray(raw.extractions)
+          ? (
+              raw.extractions as Array<{
+                varName: string;
+                source: 'body' | 'header' | 'status';
+                path: string;
+              }>
+            ).map((ex) => ({
+              id: randomUUID(),
+              varName: ex.varName,
+              source: ex.source,
+              path: ex.path,
+            }))
+          : [];
+        return {
           id: randomUUID(),
-          varName: ex.varName,
-          source: ex.source,
-          path: ex.path,
-        })),
-        request: {
-          id: randomUUID(),
-          kind: 'http',
-          name: s.name,
-          method: (s.method ?? 'GET') as HttpMethod,
-          url: s.url ?? '',
-          params: [],
-          pathParams: [],
-          headers: [],
-          auth: { type: 'none' },
-          body: s.jsonBody ? { mode: 'json', raw: s.jsonBody } : { mode: 'none' },
-        },
-      }));
+          kind: (raw.kind as FlowStep['kind']) ?? 'request',
+          name: String(raw.name ?? 'Step'),
+          delayMs: typeof raw.delayMs === 'number' ? raw.delayMs : undefined,
+          loopCount: typeof raw.loopCount === 'number' ? raw.loopCount : undefined,
+          loopOverVar: typeof raw.loopOverVar === 'string' ? raw.loopOverVar : undefined,
+          conditionExpr: typeof raw.conditionExpr === 'string' ? raw.conditionExpr : undefined,
+          stopOnError: true,
+          extractions,
+          branches: Array.isArray(raw.branches)
+            ? (raw.branches as Record<string, unknown>[]).map(mapStep)
+            : undefined,
+          children: Array.isArray(raw.children)
+            ? (raw.children as Record<string, unknown>[]).map(mapStep)
+            : undefined,
+          thenSteps: Array.isArray(raw.thenSteps)
+            ? (raw.thenSteps as Record<string, unknown>[]).map(mapStep)
+            : undefined,
+          elseSteps: Array.isArray(raw.elseSteps)
+            ? (raw.elseSteps as Record<string, unknown>[]).map(mapStep)
+            : undefined,
+          request: {
+            id: randomUUID(),
+            kind: 'http',
+            name: String(raw.name ?? 'Step'),
+            method: (raw.method as HttpMethod) ?? 'GET',
+            url: String(raw.url ?? ''),
+            params: [],
+            pathParams: [],
+            headers: [],
+            auth: { type: 'none' },
+            body:
+              typeof raw.jsonBody === 'string'
+                ? { mode: 'json', raw: raw.jsonBody }
+                : { mode: 'none' },
+            postResponseScript:
+              typeof raw.postResponseScript === 'string' ? raw.postResponseScript : undefined,
+          },
+        };
+      };
+      const mappedSteps: FlowStep[] = steps.map(mapStep);
       const flow: ApiFlow = {
         id: randomUUID(),
         name,
