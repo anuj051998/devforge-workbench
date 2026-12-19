@@ -64,4 +64,30 @@ describe('workbenchService', () => {
     assert.equal(jpRes.error, undefined);
     assert.equal(jpRes.rowCount, 3);
   });
+
+  it('materializes nested array-of-objects fields as SQL child tables', () => {
+    const payload = JSON.stringify([
+      {
+        id: 'loan-1',
+        name: 'Car Loan',
+        installments: [
+          { installmentNumber: 1, amount: 12601, isPaid: true },
+          { installmentNumber: 2, amount: 12601, isPaid: false },
+        ],
+      },
+    ]);
+    const childSql = queryJsonData(
+      payload,
+      'sql',
+      'SELECT _parent_id, installmentNumber, amount FROM installments WHERE isPaid = 1;'
+    );
+    assert.equal(childSql.error, undefined);
+    assert.equal(childSql.rows.length, 1);
+    assert.equal(childSql.rows[0]._parent_id, 'loan-1');
+    assert.equal(childSql.rows[0].installmentNumber, 1);
+
+    const childJp = queryJsonData(payload, 'jsonpath', '$[*].installments[*]');
+    assert.equal(childJp.error, undefined);
+    assert.equal(childJp.rowCount, 2);
+  });
 });

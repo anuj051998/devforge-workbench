@@ -179,37 +179,71 @@ export function queryJsonData(
           ? [parsed as Record<string, unknown>]
           : [{ value: parsed }];
 
-      const colSet = new Set<string>();
-      records.forEach((r) => Object.keys(r).forEach((k) => colSet.add(k)));
-      const cols = [...colSet];
-      const colDefs = [
-        ...cols.map((c) => {
-          const sampleVal = records.find(
-            (r) => r[c] !== undefined && r[c] !== null
-          )?.[c];
-          const sqlType = typeof sampleVal === 'number' ? 'REAL' : 'TEXT';
-          return `"${c.replace(/"/g, '""')}" ${sqlType}`;
-        }),
-        '"_raw" TEXT',
-      ].join(', ');
+      const populateSqlTable = (
+        tableName: string,
+        tableRecords: Array<Record<string, unknown>>
+      ) => {
+        const tableColSet = new Set<string>();
+        tableRecords.forEach((r) => Object.keys(r).forEach((k) => tableColSet.add(k)));
+        const tableCols = [...tableColSet];
+        const colDefs = [
+          ...tableCols.map((c) => {
+            const sampleVal = tableRecords.find(
+              (r) => r[c] !== undefined && r[c] !== null
+            )?.[c];
+            const sqlType =
+              typeof sampleVal === 'number' || typeof sampleVal === 'boolean'
+                ? 'REAL'
+                : 'TEXT';
+            return `"${c.replace(/"/g, '""')}" ${sqlType}`;
+          }),
+          '"_raw" TEXT',
+        ].join(', ');
 
-      tempDb.exec(`CREATE TABLE data (${colDefs});`);
-      const allCols = [...cols, '_raw'];
-      const placeholders = allCols.map(() => '?').join(', ');
-      const insert = tempDb.prepare(
-        `INSERT INTO data (${allCols.map((c) => `"${c.replace(/"/g, '""')}"`).join(', ')}) VALUES (${placeholders})`
-      );
+        const safeTable = `"${tableName.replace(/"/g, '""')}"`;
+        tempDb.exec(`CREATE TABLE ${safeTable} (${colDefs});`);
+        const allCols = [...tableCols, '_raw'];
+        const placeholders = allCols.map(() => '?').join(', ');
+        const insert = tempDb.prepare(
+          `INSERT INTO ${safeTable} (${allCols.map((c) => `"${c.replace(/"/g, '""')}"`).join(', ')}) VALUES (${placeholders})`
+        );
 
-      for (const r of records) {
-        const vals = cols.map((c) => {
-          const v = r[c];
-          if (v === null || v === undefined) return null;
-          if (typeof v === 'number') return v;
-          if (typeof v === 'boolean') return v ? 1 : 0;
-          return typeof v === 'object' ? JSON.stringify(v) : String(v);
+        for (const r of tableRecords) {
+          const vals = tableCols.map((c) => {
+            const v = r[c];
+            if (v === null || v === undefined) return null;
+            if (typeof v === 'number') return v;
+            if (typeof v === 'boolean') return v ? 1 : 0;
+            return typeof v === 'object' ? JSON.stringify(v) : String(v);
+          });
+          vals.push(JSON.stringify(r));
+          insert.run(...vals);
+        }
+        return tableCols;
+      };
+
+      const topCols = populateSqlTable('data', records);
+
+      // Automatically materialize nested array-of-object fields (e.g. `installments`) as queryable child tables
+      for (const col of topCols) {
+        if (col === 'data' || col === '_raw') continue;
+        const childRecords: Array<Record<string, unknown>> = [];
+        records.forEach((parent, parentIdx) => {
+          const nested = parent[col];
+          if (!Array.isArray(nested)) return;
+          for (const item of nested) {
+            if (item && typeof item === 'object' && !Array.isArray(item)) {
+              childRecords.push({
+                _parent_index: parentIdx,
+                ...(parent.id !== undefined ? { _parent_id: parent.id } : {}),
+                ...(item as Record<string, unknown>),
+              });
+            }
+          }
         });
-        vals.push(JSON.stringify(r));
-        insert.run(...vals);
+        if (childRecords.length > 0) {
+          populateSqlTable(col, childRecords);
+        }
       }
 
       const stmt = tempDb.prepare(

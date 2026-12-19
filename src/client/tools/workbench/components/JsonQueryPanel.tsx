@@ -51,6 +51,7 @@ interface AutocompleteItem {
 
 function analyzeJsonPayload(jsonText: string): {
   fields: DetectedField[];
+  nestedTables: Array<{ name: string; childFields: DetectedField[] }>;
   jsonPaths: string[];
   sqlHints: Array<{ label: string; sql: string }>;
   jpHints: Array<{ label: string; path: string }>;
@@ -60,6 +61,7 @@ function analyzeJsonPayload(jsonText: string): {
     const isArr = Array.isArray(parsed);
     const sampleRow = isArr ? parsed[0] : parsed;
     const fields: DetectedField[] = [];
+    const nestedTables: Array<{ name: string; childFields: DetectedField[] }> = [];
     const jsonPaths: string[] = isArr ? ['$[*]', '$[0]'] : ['$'];
 
     if (sampleRow && typeof sampleRow === 'object' && !Array.isArray(sampleRow)) {
@@ -78,9 +80,22 @@ function analyzeJsonPayload(jsonText: string): {
           for (const subK of Object.keys(v as Record<string, unknown>).slice(0, 4)) {
             jsonPaths.push(`${prefix}${k}.${subK}`);
           }
-        } else if (Array.isArray(v) && v[0] && typeof v[0] === 'object') {
-          for (const subK of Object.keys(v[0] as Record<string, unknown>).slice(0, 4)) {
-            jsonPaths.push(`${prefix}${k}[*].${subK}`);
+        } else if (Array.isArray(v) && v[0] && typeof v[0] === 'object' && !Array.isArray(v[0])) {
+          jsonPaths.push(`${prefix}${k}[*]`);
+          const childFields: DetectedField[] = [];
+          for (const [subK, subV] of Object.entries(v[0] as Record<string, unknown>)) {
+            const subTyp = subV === null ? 'null' : Array.isArray(subV) ? 'array' : typeof subV;
+            const subSample =
+              subV === null || subV === undefined
+                ? 'null'
+                : typeof subV === 'object'
+                  ? JSON.stringify(subV).slice(0, 24)
+                  : String(subV).slice(0, 24);
+            childFields.push({ name: subK, type: subTyp, sample: subSample });
+          }
+          nestedTables.push({ name: k, childFields });
+          for (const cf of childFields.slice(0, 6)) {
+            jsonPaths.push(`${prefix}${k}[*].${cf.name}`);
           }
         }
       }
@@ -118,14 +133,40 @@ function analyzeJsonPayload(jsonText: string): {
       });
     }
 
-    const jpHints = jsonPaths.slice(0, 6).map((p) => ({
-      label: p,
-      path: p,
-    }));
+    for (const nt of nestedTables.slice(0, 2)) {
+      sqlHints.push({
+        label: `Query ${nt.name}[]`,
+        sql: `SELECT * FROM ${nt.name} LIMIT 50;`,
+      });
+      const boolOrNum = nt.childFields.find(
+        (cf) => cf.type === 'boolean' || cf.type === 'number'
+      );
+      if (boolOrNum) {
+        const cond =
+          boolOrNum.type === 'boolean'
+            ? `${boolOrNum.name} = 1`
+            : `${boolOrNum.name} > 0`;
+        sqlHints.push({
+          label: `Filter ${nt.name}`,
+          sql: `SELECT * FROM ${nt.name} WHERE ${cond} LIMIT 50;`,
+        });
+      }
+    }
 
-    return { fields, jsonPaths, sqlHints, jpHints };
+    const jpHints = [
+      ...nestedTables.slice(0, 2).map((nt) => ({
+        label: `${nt.name}[*]`,
+        path: `${isArr ? '$[*].' : '$.'}${nt.name}[*]`,
+      })),
+      ...jsonPaths.slice(0, 6).map((p) => ({
+        label: p,
+        path: p,
+      })),
+    ].slice(0, 8);
+
+    return { fields, nestedTables, jsonPaths, sqlHints, jpHints };
   } catch {
-    return { fields: [], jsonPaths: [], sqlHints: [], jpHints: [] };
+    return { fields: [], nestedTables: [], jsonPaths: [], sqlHints: [], jpHints: [] };
   }
 }
 
@@ -171,6 +212,22 @@ export function JsonQueryPanel({
     const list: AutocompleteItem[] = [];
 
     if (mode === 'sql') {
+      for (const nt of schemaInfo.nestedTables) {
+        list.push({
+          label: nt.name,
+          insertText: nt.name,
+          detail: `child table (${nt.childFields.length} cols)`,
+          kind: 'field',
+        });
+        for (const cf of nt.childFields) {
+          list.push({
+            label: `${nt.name}.${cf.name}`,
+            insertText: cf.name,
+            detail: `${cf.type} in ${nt.name} · e.g. ${cf.sample}`,
+            kind: 'field',
+          });
+        }
+      }
       for (const f of schemaInfo.fields) {
         list.push({
           label: f.name,
