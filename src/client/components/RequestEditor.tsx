@@ -5,6 +5,7 @@ import { api } from '../api';
 import { CodeEditor } from './CodeEditor';
 import { KeyValueEditor } from './KeyValueEditor';
 import { InfoHint } from './shared/InfoHint';
+import { VariableInput } from './shared/VariableInput';
 import { useToast } from './ToastProvider';
 
 const METHODS: HttpMethod[] = [
@@ -507,13 +508,14 @@ export function RequestEditor({
         </select>
 
         <div className="relative flex-1">
-          <input
-            type="text"
+          <VariableInput
             aria-label="Request URL"
             value={request.url}
+            availableVars={availableVars}
+            pathParams={request.pathParams}
             onFocus={() => setUrlFocused(true)}
             onBlur={() => setTimeout(() => setUrlFocused(false), 150)}
-            onChange={(e) => handleUrlChange(e.target.value)}
+            onChangeValue={handleUrlChange}
             onKeyDown={(e) => {
               if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
                 e.preventDefault();
@@ -538,7 +540,6 @@ export function RequestEditor({
               }
             }}
             placeholder="https://api.example.com/v1/users or type {{ for variables..."
-            className="w-full rounded-md border border-zinc-700 bg-zinc-900/70 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-indigo-500 focus:outline-none"
           />
 
           {urlFocused && autocompleteItems.length > 0 && (
@@ -632,6 +633,7 @@ export function RequestEditor({
             }}
             keyPlaceholder="Query Param"
             valuePlaceholder="Value"
+            availableVars={availableVars}
             showDescription
           />
         )}
@@ -655,6 +657,7 @@ export function RequestEditor({
               onChange={(pathParams) => onChange({ ...request, pathParams })}
               keyPlaceholder="Path Variable"
               valuePlaceholder="Value"
+              availableVars={availableVars}
               showDescription
             />
             {request.auth.type === 'oauth2' && (

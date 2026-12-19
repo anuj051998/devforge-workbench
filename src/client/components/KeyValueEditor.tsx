@@ -12,6 +12,7 @@ interface KeyValueEditorProps {
   showDescription?: boolean;
   showTypeToggle?: boolean;
   keySuggestions?: string[];
+  availableVars?: Record<string, string>;
 }
 
 export function KeyValueEditor({
@@ -23,6 +24,7 @@ export function KeyValueEditor({
   showDescription = false,
   showTypeToggle = false,
   keySuggestions,
+  availableVars,
 }: KeyValueEditorProps) {
   const [revealed, setRevealed] = useState<Record<string, boolean>>({});
   const listId = useId();
@@ -159,6 +161,22 @@ export function KeyValueEditor({
         );
       }
 
+      const hasUnresolvedVar = (() => {
+        if (!availableVars || !item.value) return false;
+        for (const m of item.value.matchAll(/\{\{([^}]+)\}\}/g)) {
+          const name = m[1].trim();
+          if (
+            !name.startsWith('$') &&
+            (!Object.prototype.hasOwnProperty.call(availableVars, name) ||
+              availableVars[name] === undefined ||
+              availableVars[name] === '')
+          ) {
+            return true;
+          }
+        }
+        return false;
+      })();
+
       return (
         <div className="flex items-center gap-1">
           <input
@@ -173,8 +191,11 @@ export function KeyValueEditor({
             aria-label={valuePlaceholder}
             value={item.value}
             placeholder={valuePlaceholder}
+            title={hasUnresolvedVar ? 'Contains unresolved {{variable}}' : undefined}
             onChange={(e) => patchRow({ value: e.target.value })}
-            className="w-full rounded bg-transparent px-1.5 py-1 font-mono text-zinc-100 placeholder:text-zinc-600 focus:bg-zinc-800/80 focus:outline-none"
+            className={`w-full rounded bg-transparent px-1.5 py-1 font-mono placeholder:text-zinc-600 focus:bg-zinc-800/80 focus:outline-none ${
+              hasUnresolvedVar ? 'text-rose-400 underline decoration-rose-500/70' : 'text-zinc-100'
+            }`}
           />
           {isSecret && (
             <button
