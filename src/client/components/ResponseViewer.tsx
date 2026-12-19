@@ -1,4 +1,4 @@
-import { BookmarkPlus, Check, CheckCircle2, Copy, Download, Search, Sparkles, XCircle } from 'lucide-react';
+import { BookmarkPlus, Braces, Check, CheckCircle2, Code2, Copy, Download, GitCompare, Search, Sparkles, XCircle } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { ExecuteResponsePayload, SavedExample } from '../../shared/types';
 import { JsonHighlight } from './JsonHighlight';
@@ -54,6 +54,7 @@ export function ResponseViewer({
   examples = [],
   onSaveExample,
   onGenerateSchema,
+  onSendToTools,
   isSending,
   previewCapKb = 200,
   fontSize = 12,
@@ -64,6 +65,10 @@ export function ResponseViewer({
   examples?: SavedExample[];
   onSaveExample?: (example: SavedExample) => void;
   onGenerateSchema?: (schemaJson: string) => void;
+  onSendToTools?: (
+    tab: 'json-query' | 'json' | 'diff',
+    payload: { jsonText?: string; diffLeft?: string; diffRight?: string }
+  ) => void;
   isSending: boolean;
   previewCapKb?: number;
   fontSize?: number;
@@ -253,6 +258,48 @@ export function ResponseViewer({
               <Sparkles className="h-3 w-3" />
               Generate Schema
             </button>
+          )}
+          {onSendToTools && response.body && (
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  onSendToTools('json-query', { jsonText: formattedBody || response.body })
+                }
+                className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-sky-300 hover:bg-zinc-800"
+                title="Query this response using SQL or JSONPath in Tools"
+              >
+                <Braces className="h-3 w-3" />
+                JSON Query
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onSendToTools('json', { jsonText: formattedBody || response.body })
+                }
+                className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-indigo-300 hover:bg-zinc-800"
+                title="Generate C# / TS / Python / Go / SQL classes from this response"
+              >
+                <Code2 className="h-3 w-3" />
+                C# / TS
+              </button>
+              {previousResponse?.body && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSendToTools('diff', {
+                      diffLeft: previousResponse.body,
+                      diffRight: response.body,
+                    })
+                  }
+                  className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-amber-300 hover:bg-zinc-800"
+                  title="Compare previous and current response in Deep Diff"
+                >
+                  <GitCompare className="h-3 w-3" />
+                  Deep Diff
+                </button>
+              )}
+            </>
           )}
         </div>
       </div>

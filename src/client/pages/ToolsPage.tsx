@@ -1,7 +1,7 @@
 import { Braces, Code2, GitCompare, Workflow } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ProjectData } from '../../shared/types';
-import type { WorkbenchTabId } from '../../shared/workbenchTypes';
+import type { ToolsSeed, WorkbenchTabId } from '../../shared/workbenchTypes';
 import { DeepDiffStudio } from '../tools/workbench/components/DeepDiffStudio';
 import { DiagramStudio } from '../tools/workbench/components/DiagramStudio';
 import { JsonExplorer } from '../tools/workbench/components/JsonExplorer';
@@ -15,11 +15,21 @@ const TABS: Array<{
   { id: 'diagrams', label: 'Diagrams (Mermaid)', icon: Workflow },
   { id: 'json-query', label: 'JSON Query', icon: Braces },
   { id: 'diff', label: 'Deep Diff', icon: GitCompare },
-  { id: 'json', label: 'JSON → C# / TS / YAML', icon: Code2 },
+  { id: 'json', label: 'JSON → C# / TS / Py / Go / SQL', icon: Code2 },
 ];
 
-export function ToolsPage({ project }: { project: ProjectData }) {
-  const [activeTab, setActiveTab] = useState<WorkbenchTabId>('diagrams');
+export function ToolsPage({
+  project,
+  seed,
+}: {
+  project: ProjectData;
+  seed?: ToolsSeed | null;
+}) {
+  const [activeTab, setActiveTab] = useState<WorkbenchTabId>(seed?.tab ?? 'diagrams');
+
+  useEffect(() => {
+    if (seed?.tab) setActiveTab(seed.tab);
+  }, [seed?.key, seed?.tab]);
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden bg-zinc-950">
@@ -50,10 +60,22 @@ export function ToolsPage({ project }: { project: ProjectData }) {
         </span>
       </div>
 
-      {activeTab === 'diagrams' && <DiagramStudio project={project} />}
-      {activeTab === 'json-query' && <JsonQueryPanel />}
-      {activeTab === 'diff' && <DeepDiffStudio />}
-      {activeTab === 'json' && <JsonExplorer />}
+      {activeTab === 'diagrams' && (
+        <DiagramStudio project={project} initialFlowId={seed?.flowId} seedKey={seed?.key} />
+      )}
+      {activeTab === 'json-query' && (
+        <JsonQueryPanel initialJson={seed?.jsonText} seedKey={seed?.key} />
+      )}
+      {activeTab === 'diff' && (
+        <DeepDiffStudio
+          initialLeft={seed?.diffLeft}
+          initialRight={seed?.diffRight}
+          seedKey={seed?.key}
+        />
+      )}
+      {activeTab === 'json' && (
+        <JsonExplorer initialJson={seed?.jsonText} seedKey={seed?.key} />
+      )}
     </div>
   );
 }

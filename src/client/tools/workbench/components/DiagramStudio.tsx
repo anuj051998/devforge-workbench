@@ -1,8 +1,11 @@
 import {
   Download,
   FileImage,
+  FileText,
   FolderOpen,
   GitBranch,
+  Maximize2,
+  Minimize2,
   Plus,
   Save,
   Trash2,
@@ -82,7 +85,15 @@ const TEMPLATES: Array<{
 
 let mermaidInitialized = false;
 
-export function DiagramStudio({ project }: { project: ProjectData }) {
+export function DiagramStudio({
+  project,
+  initialFlowId,
+  seedKey,
+}: {
+  project: ProjectData;
+  initialFlowId?: string;
+  seedKey?: number;
+}) {
   const { notify } = useToast();
   const [diagrams, setDiagrams] = useState<SavedDiagram[]>([]);
   const [flows, setFlows] = useState<ApiFlow[]>([]);
@@ -93,6 +104,7 @@ export function DiagramStudio({ project }: { project: ProjectData }) {
   const [svg, setSvg] = useState('');
   const [renderError, setRenderError] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
+  const [fullscreen, setFullscreen] = useState(false);
   const svgContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -117,6 +129,12 @@ export function DiagramStudio({ project }: { project: ProjectData }) {
       .then((res) => setFlows(res.flows ?? []))
       .catch(() => {});
   }, [project.folderPath]);
+
+  useEffect(() => {
+    if (initialFlowId && flows.length > 0) {
+      handleImportFlow(initialFlowId);
+    }
+  }, [initialFlowId, seedKey, flows.length]);
 
   useEffect(() => {
     let cancelled = false;
@@ -415,6 +433,33 @@ export function DiagramStudio({ project }: { project: ProjectData }) {
             </button>
             <button
               type="button"
+              onClick={() => {
+                if (!svg) return;
+                const w = window.open('', '_blank', 'width=1000,height=750');
+                if (!w) return;
+                w.document.write(
+                  `<!doctype html><html><head><title>${name}</title><style>body{margin:24px;font-family:system-ui,sans-serif;background:#fff;color:#111}h2{margin:0 0 16px}svg{max-width:100%;height:auto;background:#09090b;padding:16px;border-radius:8px}</style></head><body><h2>${name}</h2>${svg}<script>window.onload=()=>setTimeout(()=>window.print(),250)</script></body></html>`
+                );
+                w.document.close();
+              }}
+              className="flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 hover:bg-zinc-800"
+            >
+              <FileText className="h-3.5 w-3.5" /> PDF
+            </button>
+            <button
+              type="button"
+              onClick={() => setFullscreen((f) => !f)}
+              title={fullscreen ? 'Show Editor' : 'Fullscreen Canvas'}
+              className="flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-xs text-zinc-200 hover:bg-zinc-800"
+            >
+              {fullscreen ? (
+                <Minimize2 className="h-3.5 w-3.5" />
+              ) : (
+                <Maximize2 className="h-3.5 w-3.5" />
+              )}
+            </button>
+            <button
+              type="button"
               onClick={handleSave}
               className="flex items-center gap-1 rounded bg-indigo-600 px-3 py-1 text-xs font-medium text-white hover:bg-indigo-500"
             >
@@ -423,18 +468,20 @@ export function DiagramStudio({ project }: { project: ProjectData }) {
           </div>
         </div>
 
-        <div className="grid flex-1 grid-cols-1 overflow-hidden lg:grid-cols-2">
-          <div className="flex flex-col border-r border-zinc-800 bg-zinc-950">
-            <div className="border-b border-zinc-800/80 px-3 py-1.5 text-[11px] font-medium text-zinc-500">
-              Mermaid DSL (100% Offline)
+        <div className={`grid flex-1 overflow-hidden ${fullscreen ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-2'}`}>
+          {!fullscreen && (
+            <div className="flex flex-col border-r border-zinc-800 bg-zinc-950">
+              <div className="border-b border-zinc-800/80 px-3 py-1.5 text-[11px] font-medium text-zinc-500">
+                Mermaid DSL (100% Offline)
+              </div>
+              <textarea
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                spellCheck={false}
+                className="flex-1 resize-none bg-zinc-950 p-3 font-mono text-xs leading-relaxed text-zinc-200 focus:outline-none"
+              />
             </div>
-            <textarea
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              spellCheck={false}
-              className="flex-1 resize-none bg-zinc-950 p-3 font-mono text-xs leading-relaxed text-zinc-200 focus:outline-none"
-            />
-          </div>
+          )}
 
           <div className="relative flex flex-col overflow-auto bg-zinc-900/40 p-4">
             {renderError && (

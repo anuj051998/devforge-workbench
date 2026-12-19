@@ -13,6 +13,15 @@ export interface JsonQueryResult {
   error?: string;
 }
 
+export interface ToolsSeed {
+  tab: WorkbenchTabId;
+  key: number;
+  jsonText?: string;
+  diffLeft?: string;
+  diffRight?: string;
+  flowId?: string;
+}
+
 export interface SavedDiagram {
   id: string;
   name: string;

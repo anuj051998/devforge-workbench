@@ -34,6 +34,7 @@ import type {
   ProjectData,
   ProjectMeta,
 } from '../shared/types';
+import type { ToolsSeed } from '../shared/workbenchTypes';
 import type { WorkbenchTabId } from '../shared/workbenchTypes';
 import { api } from './api';
 import { CollectionEditor } from './components/CollectionEditor';
@@ -184,6 +185,7 @@ export function App() {
     collectionId?: string;
     key: number;
   } | null>(null);
+  const [toolsSeed, setToolsSeed] = useState<ToolsSeed | null>(null);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [showFindReplace, setShowFindReplace] = useState(false);
   const [showDevToolbox, setShowDevToolbox] = useState(false);
@@ -820,9 +822,15 @@ export function App() {
           }
         >
           {page === 'tools' ? (
-            <ToolsPage project={project} />
+            <ToolsPage project={project} seed={toolsSeed} />
           ) : page === 'flows' ? (
-            <FlowsPage project={project} />
+            <FlowsPage
+              project={project}
+              onVisualizeFlow={(flowId) => {
+                setToolsSeed({ tab: 'diagrams', flowId, key: Date.now() });
+                navigate('tools');
+              }}
+            />
           ) : page === 'mcp' ? (
             <McpPage
               folderPath={project.folderPath}
@@ -1699,6 +1707,10 @@ export function App() {
                         },
                         isDirty: true,
                       });
+                    }}
+                    onSendToTools={(tab, payload) => {
+                      setToolsSeed({ tab, ...payload, key: Date.now() });
+                      navigate('tools');
                     }}
                     isSending={isSending}
                     previewCapKb={appSettings.previewCapKb}

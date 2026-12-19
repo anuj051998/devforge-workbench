@@ -1,5 +1,5 @@
-import { Braces, Download, Play } from 'lucide-react';
-import { useState } from 'react';
+import { Braces, Download, Play, Upload } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import type { JsonQueryResult } from '../../../../shared/workbenchTypes';
 import { useToast } from '../../../components/ToastProvider';
 import { workbenchApi } from '../workbenchApi';
@@ -11,10 +11,22 @@ const SAMPLE_JSON = `[
   { "id": 4, "service": "billing-api", "env": "prod", "latencyMs": 180, "status": 200 }
 ]`;
 
-export function JsonQueryPanel() {
+export function JsonQueryPanel({
+  initialJson,
+  seedKey,
+}: {
+  initialJson?: string;
+  seedKey?: number;
+}) {
   const { notify } = useToast();
-  const [jsonText, setJsonText] = useState(SAMPLE_JSON);
+  const [jsonText, setJsonText] = useState(initialJson || SAMPLE_JSON);
   const [mode, setMode] = useState<'sql' | 'jsonpath'>('sql');
+
+  useEffect(() => {
+    if (initialJson) {
+      setJsonText(initialJson);
+    }
+  }, [initialJson, seedKey]);
   const [queryExpr, setQueryExpr] = useState(
     "SELECT service, COUNT(*) AS calls, ROUND(AVG(latencyMs), 1) AS avg_ms FROM data WHERE env = 'prod' GROUP BY service ORDER BY avg_ms DESC;"
   );
@@ -92,6 +104,21 @@ export function JsonQueryPanel() {
         </div>
 
         <div className="flex items-center gap-2">
+          <label className="flex cursor-pointer items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 hover:bg-zinc-800">
+            <Upload className="h-3.5 w-3.5" />
+            <span>Load File</span>
+            <input
+              type="file"
+              accept=".json,.txt"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                setJsonText(await file.text());
+                e.target.value = '';
+              }}
+            />
+          </label>
           <button
             type="button"
             onClick={() => setView(view === 'table' ? 'json' : 'table')}

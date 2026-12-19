@@ -1,6 +1,6 @@
 import yaml from 'js-yaml';
-import { Braces, ChevronDown, ChevronRight, Copy, Search, Wand2 } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { Braces, ChevronDown, ChevronRight, Copy, Search, Upload, Wand2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { JsonHighlight } from '../../../components/JsonHighlight';
 import { useToast } from '../../../components/ToastProvider';
 
@@ -350,15 +350,122 @@ function TreeNode({
   );
 }
 
-export function JsonExplorer() {
+function generatePythonPydantic(val: unknown, rootName = 'RootObject'): string {
+  const classes: string[] = [];
+  const seen = new Set<string>();
+  const inferType = (v: unknown, hint: string): string => {
+    if (v === null || v === undefined) return 'Optional[Any] = None';
+    if (Array.isArray(v)) {
+      return v.length ? `List[${inferType(v[0], `${hint}Item`)}]` : 'List[Any]';
+    }
+    if (typeof v === 'object') {
+      const cls = toCSharpIdentifier(hint, 'pascal', 'SubObject');
+      if (!seen.has(cls)) {
+        seen.add(cls);
+        const fields = Object.entries(v as Record<string, unknown>)
+          .map(([k, fv]) => `    ${k.replace(/[^a-zA-Z0-9_]/g, '_')}: ${inferType(fv, k)}`)
+          .join('\n');
+        classes.push(`class ${cls}(BaseModel):\n${fields || '    pass'}`);
+      }
+      return cls;
+    }
+    if (typeof v === 'boolean') return 'bool';
+    if (typeof v === 'number') return Number.isInteger(v) ? 'int' : 'float';
+    return 'str';
+  };
+  inferType(Array.isArray(val) && val[0] ? val[0] : val, rootName);
+  return `from typing import Any, List, Optional\nfrom pydantic import BaseModel\n\n${classes.join('\n\n')}`;
+}
+
+function generateGoStruct(val: unknown, rootName = 'RootObject'): string {
+  const structs: string[] = [];
+  const seen = new Set<string>();
+  const inferType = (v: unknown, hint: string): string => {
+    if (v === null || v === undefined) return 'any';
+    if (Array.isArray(v)) {
+      return v.length ? `[]${inferType(v[0], `${hint}Item`)}` : '[]any';
+    }
+    if (typeof v === 'object') {
+      const cls = toCSharpIdentifier(hint, 'pascal', 'SubObject');
+      if (!seen.has(cls)) {
+        seen.add(cls);
+        const fields = Object.entries(v as Record<string, unknown>)
+          .map(([k, fv]) => `\t${toCSharpIdentifier(k, 'pascal')} ${inferType(fv, k)} \`json:"${k}"\``)
+          .join('\n');
+        structs.push(`type ${cls} struct {\n${fields}\n}`);
+      }
+      return cls;
+    }
+    if (typeof v === 'boolean') return 'bool';
+    if (typeof v === 'number') return Number.isInteger(v) ? 'int' : 'float64';
+    return 'string';
+  };
+  inferType(Array.isArray(val) && val[0] ? val[0] : val, rootName);
+  return structs.reverse().join('\n\n');
+}
+
+function generateJavaPojo(val: unknown, rootName = 'RootObject'): string {
+  const classes: string[] = [];
+  const seen = new Set<string>();
+  const inferType = (v: unknown, hint: string): string => {
+    if (v === null || v === undefined) return 'Object';
+    if (Array.isArray(v)) {
+      return v.length ? `List<${inferType(v[0], `${hint}Item`)}>` : 'List<Object>';
+    }
+    if (typeof v === 'object') {
+      const cls = toCSharpIdentifier(hint, 'pascal', 'SubObject');
+      if (!seen.has(cls)) {
+        seen.add(cls);
+        const fields = Object.entries(v as Record<string, unknown>)
+          .map(([k, fv]) => `    private ${inferType(fv, k)} ${toCSharpIdentifier(k, 'camel')};`)
+          .join('\n');
+        classes.push(`public class ${cls} {\n${fields}\n}`);
+      }
+      return cls;
+    }
+    if (typeof v === 'boolean') return 'boolean';
+    if (typeof v === 'number') return Number.isInteger(v) ? 'int' : 'double';
+    return 'String';
+  };
+  inferType(Array.isArray(val) && val[0] ? val[0] : val, rootName);
+  return `import java.util.List;\n\n${classes.reverse().join('\n\n')}`;
+}
+
+function generateSqlCreateTable(val: unknown, tableName = 'root_table'): string {
+  const sample = Array.isArray(val) ? val[0] : val;
+  if (!sample || typeof sample !== 'object') return '-- Provide a JSON object or array of objects';
+  const cols = Object.entries(sample as Record<string, unknown>).map(([k, v]) => {
+    let sqlType = 'NVARCHAR(MAX)';
+    if (typeof v === 'boolean') sqlType = 'BIT';
+    else if (typeof v === 'number') sqlType = Number.isInteger(v) ? 'INT' : 'DECIMAL(18, 4)';
+    else if (typeof v === 'string' && UUID_RE.test(v)) sqlType = 'UNIQUEIDENTIFIER';
+    else if (typeof v === 'string' && ISO_DATE_RE.test(v)) sqlType = 'DATETIME2';
+    return `  [${k}] ${sqlType} NULL`;
+  });
+  return `CREATE TABLE [${tableName.replace(/[^a-zA-Z0-9_]/g, '_')}] (\n${cols.join(',\n')}\n);`;
+}
+
+export function JsonExplorer({
+  initialJson,
+  seedKey,
+}: {
+  initialJson?: string;
+  seedKey?: number;
+}) {
   const { notify } = useToast();
   const [input, setInput] = useState(
-    '{\n  "service": "orders-api",\n  "version": 2,\n  "items": [\n    { "id": 1, "sku": "PRO-1", "price": 49.99 },\n    { "id": 2, "sku": "ENT-9", "price": 199.0 }\n  ]\n}'
+    initialJson ||
+      '{\n  "service": "orders-api",\n  "version": 2,\n  "items": [\n    { "id": 1, "sku": "PRO-1", "price": 49.99 },\n    { "id": 2, "sku": "ENT-9", "price": 199.0 }\n  ]\n}'
   );
+
+  useEffect(() => {
+    if (initialJson) setInput(initialJson);
+  }, [initialJson, seedKey]);
+
   const [pathExpr, setPathExpr] = useState('$.items[*].sku');
-  const [viewMode, setViewMode] = useState<'csharp' | 'ts' | 'yaml' | 'tree'>(
-    'csharp'
-  );
+  const [viewMode, setViewMode] = useState<
+    'csharp' | 'ts' | 'python' | 'go' | 'java' | 'sql' | 'yaml' | 'tree'
+  >('csharp');
   const [csOpts, setCsOpts] = useState<CSharpOptions>({
     rootName: 'RootObject',
     namespace: '',
@@ -404,6 +511,10 @@ export function JsonExplorer() {
     if (parsed === null || parsed === undefined) return '';
     if (viewMode === 'csharp') return generateCSharpClasses(parsed, csOpts);
     if (viewMode === 'ts') return generateTsInterface(parsed, csOpts.rootName);
+    if (viewMode === 'python') return generatePythonPydantic(parsed, csOpts.rootName);
+    if (viewMode === 'go') return generateGoStruct(parsed, csOpts.rootName);
+    if (viewMode === 'java') return generateJavaPojo(parsed, csOpts.rootName);
+    if (viewMode === 'sql') return generateSqlCreateTable(parsed, csOpts.rootName);
     if (viewMode === 'yaml') return yaml.dump(parsed);
     return JSON.stringify(queryResult, null, 2);
   }, [parsed, viewMode, queryResult, csOpts]);
@@ -435,15 +546,33 @@ export function JsonExplorer() {
           >
             <Wand2 className="h-3.5 w-3.5 text-indigo-400" /> Format
           </button>
+          <label className="flex cursor-pointer items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300 hover:bg-zinc-800">
+            <Upload className="h-3.5 w-3.5 text-sky-400" />
+            <span>Load</span>
+            <input
+              type="file"
+              accept=".json,.yaml,.yml,.txt"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (file) setInput(await file.text());
+                e.target.value = '';
+              }}
+            />
+          </label>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           {(
             [
-              ['csharp', 'C# Class'],
-              ['ts', 'TypeScript'],
+              ['csharp', 'C#'],
+              ['ts', 'TS'],
+              ['python', 'Python'],
+              ['go', 'Go'],
+              ['java', 'Java'],
+              ['sql', 'SQL'],
               ['yaml', 'YAML'],
-              ['tree', 'Tree + Path'],
+              ['tree', 'Tree'],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -687,7 +816,7 @@ export function JsonExplorer() {
           ) : (
             <CodeSyntaxHighlight
               code={outputText}
-              lang={viewMode === 'csharp' ? 'csharp' : viewMode === 'ts' ? 'ts' : 'yaml'}
+              lang={viewMode === 'yaml' ? 'yaml' : viewMode === 'ts' ? 'ts' : 'csharp'}
             />
           )}
         </div>

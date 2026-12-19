@@ -14,6 +14,7 @@ import {
   Split,
   Trash2,
   Upload,
+  Workflow,
   XCircle,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -200,7 +201,13 @@ function removeStepRecursive(steps: FlowStep[], stepId: string): FlowStep[] {
     }));
 }
 
-export function FlowsPage({ project }: { project: ProjectData }) {
+export function FlowsPage({
+  project,
+  onVisualizeFlow,
+}: {
+  project: ProjectData;
+  onVisualizeFlow?: (flowId: string) => void;
+}) {
   const [flows, setFlows] = useState<ApiFlow[]>([]);
   const [selectedFlowId, setSelectedFlowId] = useState<string | null>(null);
   const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
@@ -595,6 +602,17 @@ export function FlowsPage({ project }: { project: ProjectData }) {
               <Save className="h-3.5 w-3.5" />
               Save
             </button>
+            {onVisualizeFlow && (
+              <button
+                type="button"
+                onClick={() => onVisualizeFlow(activeFlow.id)}
+                className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-fuchsia-300 hover:bg-zinc-800"
+                title="Visualize this Flow as a Mermaid Sequence Diagram in Tools"
+              >
+                <Workflow className="h-3.5 w-3.5" />
+                Diagram
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {

@@ -1,7 +1,43 @@
-import { ArrowLeftRight, GitCompare } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { ArrowLeftRight, Copy, GitCompare, Upload } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { useToast } from '../../../components/ToastProvider';
 
 type DiffMode = 'json' | 'text' | 'env';
+
+function computeJsonPatch(
+  leftVal: unknown,
+  rightVal: unknown,
+  basePath = ''
+): Array<{ op: 'add' | 'remove' | 'replace'; path: string; value?: unknown }> {
+  const ops: Array<{ op: 'add' | 'remove' | 'replace'; path: string; value?: unknown }> = [];
+  if (
+    leftVal &&
+    rightVal &&
+    typeof leftVal === 'object' &&
+    typeof rightVal === 'object' &&
+    !Array.isArray(leftVal) &&
+    !Array.isArray(rightVal)
+  ) {
+    const lObj = leftVal as Record<string, unknown>;
+    const rObj = rightVal as Record<string, unknown>;
+    const keys = new Set([...Object.keys(lObj), ...Object.keys(rObj)]);
+    for (const k of keys) {
+      const p = `${basePath}/${k.replace(/~/g, '~0').replace(/\//g, '~1')}`;
+      if (!(k in rObj)) {
+        ops.push({ op: 'remove', path: p });
+      } else if (!(k in lObj)) {
+        ops.push({ op: 'add', path: p, value: rObj[k] });
+      } else {
+        ops.push(...computeJsonPatch(lObj[k], rObj[k], p));
+      }
+    }
+    return ops;
+  }
+  if (JSON.stringify(leftVal) !== JSON.stringify(rightVal)) {
+    ops.push({ op: 'replace', path: basePath || '', value: rightVal });
+  }
+  return ops;
+}
 
 interface DiffRow {
   type: 'same' | 'add' | 'del';
@@ -91,17 +127,33 @@ function computeLineDiff(leftText: string, rightText: string): DiffRow[] {
   return rows;
 }
 
-export function DeepDiffStudio() {
+export function DeepDiffStudio({
+  initialLeft,
+  initialRight,
+  seedKey,
+}: {
+  initialLeft?: string;
+  initialRight?: string;
+  seedKey?: number;
+}) {
+  const { notify } = useToast();
   const [mode, setMode] = useState<DiffMode>('json');
   const [ignoreKeyOrder, setIgnoreKeyOrder] = useState(true);
   const [ignoreDynamic, setIgnoreDynamic] = useState(false);
   const [onlyChanges, setOnlyChanges] = useState(false);
   const [left, setLeft] = useState(
-    '{\n  "id": "101",\n  "user": { "role": "admin", "name": "Alice" },\n  "active": true\n}'
+    initialLeft ||
+      '{\n  "id": "101",\n  "user": { "role": "admin", "name": "Alice" },\n  "active": true\n}'
   );
   const [right, setRight] = useState(
-    '{\n  "user": { "name": "Alice", "role": "editor" },\n  "active": true,\n  "id": "999",\n  "region": "ap-south-1"\n}'
+    initialRight ||
+      '{\n  "user": { "name": "Alice", "role": "editor" },\n  "active": true,\n  "id": "999",\n  "region": "ap-south-1"\n}'
   );
+
+  useEffect(() => {
+    if (initialLeft !== undefined) setLeft(initialLeft);
+    if (initialRight !== undefined) setRight(initialRight);
+  }, [initialLeft, initialRight, seedKey]);
 
   const { rows, parseError, stats } = useMemo(() => {
     let normLeft = left;
@@ -210,6 +262,23 @@ export function DeepDiffStudio() {
           >
             <ArrowLeftRight className="h-3.5 w-3.5" /> Swap
           </button>
+          {mode === 'json' && (
+            <button
+              type="button"
+              onClick={() => {
+                try {
+                  const patch = computeJsonPatch(JSON.parse(left), JSON.parse(right));
+                  navigator.clipboard.writeText(JSON.stringify(patch, null, 2));
+                  notify(`Copied JSON Patch (${patch.length} op(s))`, 'success');
+                } catch {
+                  notify('Both sides must be valid JSON to generate JSON Patch', 'error');
+                }
+              }}
+              className="flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 hover:bg-zinc-800"
+            >
+              <Copy className="h-3.5 w-3.5" /> JSON Patch
+            </button>
+          )}
           <div className="flex items-center gap-2 font-mono text-[11px]">
             <span className="text-emerald-400">+{stats.added}</span>
             <span className="text-rose-400">-{stats.removed}</span>
@@ -220,8 +289,21 @@ export function DeepDiffStudio() {
 
       <div className="grid h-56 shrink-0 grid-cols-2 border-b border-zinc-800">
         <div className="flex flex-col border-r border-zinc-800">
-          <div className="bg-zinc-900/50 px-3 py-1 text-[11px] font-medium text-zinc-400">
-            Left (Baseline / UAT)
+          <div className="flex items-center justify-between bg-zinc-900/50 px-3 py-1 text-[11px] font-medium text-zinc-400">
+            <span>Left (Baseline / UAT)</span>
+            <label className="flex cursor-pointer items-center gap-1 text-[10px] text-zinc-300 hover:text-white">
+              <Upload className="h-3 w-3" /> Load
+              <input
+                type="file"
+                accept=".json,.env,.txt"
+                className="hidden"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  if (f) setLeft(await f.text());
+                  e.target.value = '';
+                }}
+              />
+            </label>
           </div>
           <textarea
             value={left}
@@ -231,8 +313,21 @@ export function DeepDiffStudio() {
           />
         </div>
         <div className="flex flex-col">
-          <div className="bg-zinc-900/50 px-3 py-1 text-[11px] font-medium text-zinc-400">
-            Right (Target / Prod)
+          <div className="flex items-center justify-between bg-zinc-900/50 px-3 py-1 text-[11px] font-medium text-zinc-400">
+            <span>Right (Target / Prod)</span>
+            <label className="flex cursor-pointer items-center gap-1 text-[10px] text-zinc-300 hover:text-white">
+              <Upload className="h-3 w-3" /> Load
+              <input
+                type="file"
+                accept=".json,.env,.txt"
+                className="hidden"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  if (f) setRight(await f.text());
+                  e.target.value = '';
+                }}
+              />
+            </label>
           </div>
           <textarea
             value={right}
