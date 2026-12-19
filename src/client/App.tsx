@@ -676,6 +676,7 @@ export function App() {
             />
           ) : (
             <DataStudioPage
+              folderPath={project.folderPath}
               onBackToDashboard={() => navigate('launcher')}
               onOpenCommandPalette={() => setShowCommandPalette(true)}
             />

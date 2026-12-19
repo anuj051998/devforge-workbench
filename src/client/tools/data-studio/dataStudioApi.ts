@@ -1,4 +1,10 @@
-import type { DbQueryResult, DbTableInfo } from '../../../shared/dbStudioTypes';
+import type {
+  DbConnectionProfile,
+  DbQueryResult,
+  DbSchemaTree,
+  JsonQueryResult,
+  SavedSqlQuery,
+} from '../../../shared/dbStudioTypes';
 
 async function dsFetch<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -13,20 +19,90 @@ async function dsFetch<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const dataStudioApi = {
-  listTables: (dbPath?: string) =>
-    dsFetch<{ tables: DbTableInfo[] }>(
-      `/api/data-studio/tables${dbPath ? `?dbPath=${encodeURIComponent(dbPath)}` : ''}`
+  listConnections: (folderPath: string) =>
+    dsFetch<{ connections: DbConnectionProfile[] }>(
+      `/api/data-studio/connections?folderPath=${encodeURIComponent(folderPath)}`
     ),
 
-  runQuery: (sql: string, dbPath?: string, limit = 500) =>
+  saveConnection: (
+    folderPath: string,
+    connection: Omit<DbConnectionProfile, 'id' | 'updatedAt'> & { id?: string }
+  ) =>
+    dsFetch<{ connection: DbConnectionProfile }>('/api/data-studio/connections', {
+      method: 'POST',
+      body: JSON.stringify({ folderPath, connection }),
+    }),
+
+  deleteConnection: (folderPath: string, id: string) =>
+    dsFetch<{ ok: boolean }>(
+      `/api/data-studio/connections/${encodeURIComponent(id)}?folderPath=${encodeURIComponent(folderPath)}`,
+      { method: 'DELETE' }
+    ),
+
+  testConnection: (connection: DbConnectionProfile) =>
+    dsFetch<{ ok: boolean; version?: string; durationMs: number; error?: string }>(
+      '/api/data-studio/connections/test',
+      { method: 'POST', body: JSON.stringify({ connection }) }
+    ),
+
+  getSchemaTree: (connection?: DbConnectionProfile, database?: string) =>
+    dsFetch<DbSchemaTree>('/api/data-studio/schema', {
+      method: 'POST',
+      body: JSON.stringify({ connection, database }),
+    }),
+
+  getObjectDdl: (
+    connection: DbConnectionProfile | undefined,
+    schema: string,
+    name: string,
+    kind: 'table' | 'view' | 'procedure' | 'function',
+    database?: string
+  ) =>
+    dsFetch<{ ddl: string }>('/api/data-studio/ddl', {
+      method: 'POST',
+      body: JSON.stringify({ connection, database, schema, name, kind }),
+    }),
+
+  runQuery: (
+    sql: string,
+    connection?: DbConnectionProfile,
+    database?: string,
+    limit = 500
+  ) =>
     dsFetch<DbQueryResult>('/api/data-studio/query', {
       method: 'POST',
-      body: JSON.stringify({ sql, dbPath, limit }),
+      body: JSON.stringify({ sql, connection, database, limit }),
     }),
+
+  listSavedQueries: (folderPath: string) =>
+    dsFetch<{ queries: SavedSqlQuery[] }>(
+      `/api/data-studio/queries?folderPath=${encodeURIComponent(folderPath)}`
+    ),
+
+  saveSqlQuery: (
+    folderPath: string,
+    query: Omit<SavedSqlQuery, 'id' | 'updatedAt'> & { id?: string }
+  ) =>
+    dsFetch<{ query: SavedSqlQuery }>('/api/data-studio/queries', {
+      method: 'POST',
+      body: JSON.stringify({ folderPath, query }),
+    }),
+
+  deleteSavedQuery: (folderPath: string, id: string) =>
+    dsFetch<{ ok: boolean }>(
+      `/api/data-studio/queries/${encodeURIComponent(id)}?folderPath=${encodeURIComponent(folderPath)}`,
+      { method: 'DELETE' }
+    ),
 
   importDataset: (tableName: string, format: 'json' | 'csv', content: string) =>
     dsFetch<{ tableName: string; rowCount: number }>('/api/data-studio/import', {
       method: 'POST',
       body: JSON.stringify({ tableName, format, content }),
+    }),
+
+  queryJson: (jsonText: string, mode: 'sql' | 'jsonpath', queryExpr: string) =>
+    dsFetch<JsonQueryResult>('/api/data-studio/json-query', {
+      method: 'POST',
+      body: JSON.stringify({ jsonText, mode, queryExpr }),
     }),
 };
