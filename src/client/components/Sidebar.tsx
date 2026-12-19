@@ -140,11 +140,50 @@ export function Sidebar({
   const showCheckboxes =
     selectionMode || selectedCollections.size > 0 || selectedRequests.size > 0;
 
+  const collectFolderRequestIds = (folder: CollectionFolder): string[] => {
+    const ids = folder.requests.map((r) => r.id);
+    for (const sub of folder.folders) ids.push(...collectFolderRequestIds(sub));
+    return ids;
+  };
+
+  const collectCollectionRequestIds = (col: Collection): string[] => {
+    const ids = col.requests.map((r) => r.id);
+    for (const f of col.folders) ids.push(...collectFolderRequestIds(f));
+    return ids;
+  };
+
   const toggleSelectCollection = (colId: string) => {
+    const col = project.collections.find((c) => c.id === colId);
+    const willSelect = !selectedCollections.has(colId);
     setSelectedCollections((prev) => {
       const next = new Set(prev);
-      if (next.has(colId)) next.delete(colId);
-      else next.add(colId);
+      if (willSelect) next.add(colId);
+      else next.delete(colId);
+      return next;
+    });
+    if (col) {
+      const reqIds = collectCollectionRequestIds(col);
+      setSelectedRequests((prev) => {
+        const next = new Map(prev);
+        for (const rid of reqIds) {
+          if (willSelect) next.set(rid, colId);
+          else next.delete(rid);
+        }
+        return next;
+      });
+    }
+  };
+
+  const toggleSelectFolder = (folder: CollectionFolder, colId: string) => {
+    const reqIds = collectFolderRequestIds(folder);
+    if (reqIds.length === 0) return;
+    setSelectedRequests((prev) => {
+      const allSelected = reqIds.every((id) => prev.has(id));
+      const next = new Map(prev);
+      for (const rid of reqIds) {
+        if (allSelected) next.delete(rid);
+        else next.set(rid, colId);
+      }
       return next;
     });
   };
@@ -351,6 +390,7 @@ export function Sidebar({
                   selectedCollections={selectedCollections}
                   selectedRequests={selectedRequests}
                   onToggleSelectCollection={toggleSelectCollection}
+                  onToggleSelectFolder={toggleSelectFolder}
                   onToggleSelectRequest={toggleSelectRequest}
                 />
               ))
@@ -603,6 +643,7 @@ function CollectionNode({
   selectedCollections,
   selectedRequests,
   onToggleSelectCollection,
+  onToggleSelectFolder,
   onToggleSelectRequest,
 }: {
   collection: Collection;
@@ -636,6 +677,7 @@ function CollectionNode({
   selectedCollections: Set<string>;
   selectedRequests: Map<string, string>;
   onToggleSelectCollection: (collectionId: string) => void;
+  onToggleSelectFolder: (folder: CollectionFolder, collectionId: string) => void;
   onToggleSelectRequest: (requestId: string, collectionId: string) => void;
 }) {
   const open = isOpen(collection.id);
@@ -679,7 +721,7 @@ function CollectionNode({
               type="checkbox"
               checked={selectedCollections.has(collection.id)}
               onChange={() => onToggleSelectCollection(collection.id)}
-              className="mr-1 h-3.5 w-3.5 shrink-0 accent-indigo-500"
+              className="mr-1 h-3 w-3 shrink-0 accent-indigo-500"
             />
           )}
           <button
@@ -786,6 +828,7 @@ function CollectionNode({
               onSelectRequest={onSelectRequest}
               showCheckboxes={showCheckboxes}
               selectedRequests={selectedRequests}
+              onToggleSelectFolder={onToggleSelectFolder}
               onToggleSelectRequest={onToggleSelectRequest}
             />
           ))}
@@ -839,6 +882,7 @@ function FolderNode({
   onSelectRequest,
   showCheckboxes,
   selectedRequests,
+  onToggleSelectFolder,
   onToggleSelectRequest,
 }: {
   collectionId: string;
@@ -865,11 +909,24 @@ function FolderNode({
   onSelectRequest: (req: HttpRequestItem, collectionId: string) => void;
   showCheckboxes: boolean;
   selectedRequests: Map<string, string>;
+  onToggleSelectFolder: (folder: CollectionFolder, collectionId: string) => void;
   onToggleSelectRequest: (requestId: string, collectionId: string) => void;
 }) {
   const open = isOpen(folder.id);
   const isFolderActive = activeFolderId === folder.id;
   const [dragOver, setDragOver] = useState(false);
+
+  const folderReqIds = (() => {
+    const out: string[] = [];
+    const walk = (f: CollectionFolder) => {
+      for (const r of f.requests) out.push(r.id);
+      for (const sub of f.folders) walk(sub);
+    };
+    walk(folder);
+    return out;
+  })();
+  const isFolderChecked =
+    folderReqIds.length > 0 && folderReqIds.every((id) => selectedRequests.has(id));
 
   return (
     <div className="my-0.5">
@@ -903,6 +960,15 @@ function FolderNode({
         }`}
       >
         <div className="flex min-w-0 flex-1 items-center gap-1">
+          {showCheckboxes && (
+            <input
+              type="checkbox"
+              checked={isFolderChecked}
+              onChange={() => onToggleSelectFolder(folder, collectionId)}
+              className="mr-0.5 h-3 w-3 shrink-0 accent-indigo-500"
+              title="Select all requests in folder"
+            />
+          )}
           <button
             type="button"
             onClick={() => toggle(folder.id)}
@@ -975,6 +1041,7 @@ function FolderNode({
               onSelectRequest={onSelectRequest}
               showCheckboxes={showCheckboxes}
               selectedRequests={selectedRequests}
+              onToggleSelectFolder={onToggleSelectFolder}
               onToggleSelectRequest={onToggleSelectRequest}
             />
           ))}
@@ -1087,7 +1154,7 @@ function RequestRow({
             type="checkbox"
             checked={checked}
             onChange={onToggleCheck}
-            className="h-3.5 w-3.5 shrink-0 accent-indigo-500"
+            className="h-3 w-3 shrink-0 accent-indigo-500"
           />
         )}
         <button
