@@ -1,7 +1,9 @@
-import { Play, Plus, Radio, Save, Square, Trash2 } from 'lucide-react';
+import { Download, Play, Plus, Radio, Save, Square, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type {
   Collection,
+  CollectionFolder,
+  HttpRequestItem,
   MockRouteConfig,
   ProjectData,
 } from '../../shared/types';
@@ -14,6 +16,33 @@ import { InfoHint, MOCK_VALIDATION_SNIPPETS } from '../components/shared/InfoHin
 import { ToggleSwitch } from '../components/shared/ToggleSwitch';
 import { useToast } from '../components/ToastProvider';
 import { useRealtimeEvent } from '../realtime';
+
+function flattenRequests(col: Collection): HttpRequestItem[] {
+  const out: HttpRequestItem[] = [...col.requests];
+  const walk = (folders: CollectionFolder[]) => {
+    for (const f of folders) {
+      out.push(...f.requests);
+      walk(f.folders);
+    }
+  };
+  walk(col.folders);
+  return out;
+}
+
+function extractRoutePath(rawUrl: string): string {
+  const cleaned = rawUrl.trim().replace(/^\{\{[^}]+\}\}/, '');
+  if (!cleaned) return '/';
+  try {
+    if (/^https?:\/\//i.test(cleaned)) {
+      const u = new URL(cleaned);
+      return u.pathname || '/';
+    }
+  } catch {
+    // ignore URL parse error for templated URLs
+  }
+  const withoutQuery = cleaned.split('?')[0] || '/';
+  return withoutQuery.startsWith('/') ? withoutQuery : `/${withoutQuery}`;
+}
 
 export function MockPage({
   project,
@@ -142,6 +171,79 @@ export function MockPage({
     setDirty(true);
   };
 
+  const importCollectionRoutes = () => {
+    if (!draft) return;
+    const existing = draft.mockRoutes ?? [];
+    const existingKeys = new Set(
+      existing.map((r) => `${r.method.toUpperCase()} ${r.path}`)
+    );
+    const reqs = flattenRequests(draft);
+    const added: MockRouteConfig[] = [];
+
+    for (const req of reqs) {
+      const path = extractRoutePath(req.url);
+      const key = `${req.method.toUpperCase()} ${path}`;
+      if (existingKeys.has(key)) continue;
+      existingKeys.add(key);
+
+      const ex = req.examples?.[0];
+      added.push({
+        id: crypto.randomUUID(),
+        enabled: true,
+        name: req.name,
+        method: req.method,
+        path,
+        status: ex?.status ?? 200,
+        delayMs: 0,
+        headers:
+          ex?.headers && Object.keys(ex.headers).length > 0
+            ? Object.entries(ex.headers).map(([key, value]) => ({
+                id: crypto.randomUUID(),
+                key,
+                value,
+                enabled: true,
+              }))
+            : [
+                {
+                  id: crypto.randomUUID(),
+                  key: 'Content-Type',
+                  value: 'application/json',
+                  enabled: true,
+                },
+              ],
+        requiredParams: [],
+        requiredQuery: (req.params ?? [])
+          .filter((p) => p.enabled && p.key.trim())
+          .map((p) => ({
+            id: crypto.randomUUID(),
+            key: p.key.trim(),
+            value: p.value,
+            enabled: true,
+          })),
+        responseBody:
+          ex?.body || `{\n  "ok": true,\n  "endpoint": "${req.name}"\n}`,
+        validationScript: '',
+      });
+    }
+
+    if (added.length === 0) {
+      notify(
+        reqs.length === 0
+          ? 'No requests found in this collection.'
+          : 'All collection routes are already imported.',
+        'info'
+      );
+      return;
+    }
+
+    setDraft({
+      ...draft,
+      mockRoutes: [...existing, ...added],
+    });
+    setDirty(true);
+    notify(`Imported ${added.length} route(s) from "${draft.name}"`, 'success');
+  };
+
   return (
     <div className="flex h-full w-full flex-1 flex-col overflow-hidden bg-zinc-950 text-xs">
       {/* Header */}
@@ -240,19 +342,40 @@ export function MockPage({
                   Routes for <span className="font-semibold text-zinc-200">{draft.name}</span> (
                   {draft.mockRoutes?.length ?? 0} custom routes + saved request examples)
                 </div>
-                <button
-                  type="button"
-                  onClick={addRoute}
-                  className="inline-flex items-center gap-1 rounded bg-indigo-600 px-3 py-1.5 font-medium text-white hover:bg-indigo-500"
-                >
-                  <Plus className="h-3.5 w-3.5" /> Add Mock Route
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={importCollectionRoutes}
+                    className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 font-medium text-zinc-200 hover:bg-zinc-800"
+                    title="Populate editable mock routes from this collection's requests"
+                  >
+                    <Download className="h-3.5 w-3.5 text-emerald-400" /> Import Collection Routes
+                  </button>
+                  <button
+                    type="button"
+                    onClick={addRoute}
+                    className="inline-flex items-center gap-1 rounded bg-indigo-600 px-3 py-1.5 font-medium text-white hover:bg-indigo-500"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Add Mock Route
+                  </button>
+                </div>
               </div>
 
               {(draft.mockRoutes ?? []).length === 0 ? (
-                <div className="rounded-lg border border-dashed border-zinc-800 p-8 text-center text-zinc-500">
-                  No custom mock routes yet. Click &ldquo;Add Mock Route&rdquo; to define endpoints with method,
-                  path/query params, response body, and JS validation.
+                <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-zinc-800 p-8 text-center text-zinc-500">
+                  <p>
+                    No custom mock routes yet. Import routes from &ldquo;{draft.name}&rdquo; or
+                    click &ldquo;Add Mock Route&rdquo; to define endpoints with method, path/query
+                    params, response body, and JS validation.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={importCollectionRoutes}
+                    className="inline-flex items-center gap-1.5 rounded border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20"
+                  >
+                    <Download className="h-3.5 w-3.5" /> Import Routes from &ldquo;{draft.name}&rdquo; (
+                    {flattenRequests(draft).length} request(s))
+                  </button>
                 </div>
               ) : (
                 (draft.mockRoutes ?? []).map((route, idx) => {
