@@ -85,24 +85,11 @@ const SettingsPage = lazy(() =>
 const WsPage = lazy(() =>
   import('./pages/WsPage').then((m) => ({ default: m.WsPage }))
 );
-const ToolsLauncherPage = lazy(() =>
-  import('./tools/launcher/ToolsLauncherPage').then((m) => ({
-    default: m.ToolsLauncherPage,
-  }))
-);
-const WorkbenchPage = lazy(() =>
-  import('./tools/workbench/WorkbenchPage').then((m) => ({
-    default: m.WorkbenchPage,
-  }))
-);
-const DataStudioPage = lazy(() =>
-  import('./tools/data-studio/DataStudioPage').then((m) => ({
-    default: m.DataStudioPage,
-  }))
+const ToolsPage = lazy(() =>
+  import('./pages/ToolsPage').then((m) => ({ default: m.ToolsPage }))
 );
 
 type AppPage =
-  | 'launcher'
   | 'http'
   | 'flows'
   | 'mcp'
@@ -116,14 +103,11 @@ type AppPage =
   | 'environments'
   | 'projects'
   | 'settings'
-  | 'workbench'
-  | 'data-studio';
+  | 'tools';
 
 function getPageFromHash(): AppPage {
   const h = window.location.hash.replace(/^#\/?/, '').toLowerCase();
   if (
-    h === 'http' ||
-    h === 'launcher' ||
     h === 'flows' ||
     h === 'mcp' ||
     h === 'ws' ||
@@ -136,12 +120,11 @@ function getPageFromHash(): AppPage {
     h === 'environments' ||
     h === 'projects' ||
     h === 'settings' ||
-    h === 'workbench' ||
-    h === 'data-studio'
+    h === 'tools'
   ) {
     return h;
   }
-  return 'launcher';
+  return 'http';
 }
 
 type WorkspaceTab =
@@ -508,20 +491,6 @@ export function App() {
           e.preventDefault();
           closeTab(activeTabId);
         }
-      } else if (e.altKey && !e.ctrlKey && !e.metaKey) {
-        if (e.key === '1') {
-          e.preventDefault();
-          navigate('launcher');
-        } else if (e.key === '2') {
-          e.preventDefault();
-          navigate('http');
-        } else if (e.key === '3') {
-          e.preventDefault();
-          navigate('workbench');
-        } else if (e.key === '4') {
-          e.preventDefault();
-          navigate('data-studio');
-        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -641,75 +610,17 @@ export function App() {
     previewCapKb: 200,
   };
 
-  if (page === 'launcher' || page === 'workbench' || page === 'data-studio') {
-    return (
-      <>
-        <Suspense
-          fallback={
-            <div className="flex h-screen w-screen items-center justify-center bg-zinc-950 text-xs text-zinc-400">
-              Loading tool...
-            </div>
-          }
-        >
-          {page === 'launcher' ? (
-            <ToolsLauncherPage
-              project={project}
-              onOpenTool={(tool, wbTab) => {
-                if (tool === 'localpost') {
-                  navigate('http');
-                } else if (tool === 'workbench') {
-                  if (wbTab) setWorkbenchTab(wbTab);
-                  navigate('workbench');
-                } else {
-                  navigate('data-studio');
-                }
-              }}
-              onOpenLocalPostSubPage={(sub) => navigate(sub)}
-              onOpenCommandPalette={() => setShowCommandPalette(true)}
-            />
-          ) : page === 'workbench' ? (
-            <WorkbenchPage
-              project={project}
-              initialTab={workbenchTab}
-              onBackToDashboard={() => navigate('launcher')}
-              onOpenCommandPalette={() => setShowCommandPalette(true)}
-            />
-          ) : (
-            <DataStudioPage
-              folderPath={project.folderPath}
-              onBackToDashboard={() => navigate('launcher')}
-              onOpenCommandPalette={() => setShowCommandPalette(true)}
-            />
-          )}
-        </Suspense>
-
-        {showCommandPalette && (
-          <CommandPalette
-            project={project}
-            features={appSettings.features}
-            onClose={() => setShowCommandPalette(false)}
-            onNavigate={navigate}
-            onSelectRequest={(req, colId) => openRequestInTab(req, colId)}
-          />
-        )}
-      </>
-    );
-  }
-
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-zinc-950 text-zinc-100">
-      {/* LocalPost Navigation Rail (shown only inside LocalPost) */}
+      {/* Multi-Page Activity Navigation Rail */}
       <nav className="flex w-16 shrink-0 flex-col items-center justify-between border-r border-zinc-800 bg-zinc-950 py-3">
         <div className="flex flex-col items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => navigate('launcher')}
-            title="All Tools Dashboard (Alt+1)"
-            className="mb-1 flex h-9 w-12 flex-col items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 text-[10px] text-zinc-300 hover:border-indigo-500/50 hover:text-white"
+          <div
+            className="mb-2 flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600 font-mono text-xs font-bold text-white shadow-sm"
+            title="LocalPost — Local-First API Studio"
           >
-            <LayoutGrid className="h-3.5 w-3.5" />
-            <span className="mt-0.5 font-medium">Tools</span>
-          </button>
+            LP
+          </div>
           {(
             [
               ['http', 'HTTP', 'HTTP / REST APIs', Send, 'http'],
@@ -722,6 +633,7 @@ export function App() {
               ['mock', 'Mock', 'Local Mock Server & JS Validation', Radio, 'mock'],
               ['load-test', 'Load', 'HTTP Load Tester', Gauge, 'loadTest'],
               ['environments', 'Envs', 'Environments & Variables', Globe, 'environments'],
+              ['tools', 'Tools', 'Diagrams, JSON Query, Deep Diff & JSON → C#', Workflow, 'workbench'],
             ] as const
           )
             .filter(([, , , , toggleKey]) => {
@@ -736,7 +648,9 @@ export function App() {
                 mock: false,
                 loadTest: false,
                 environments: false,
+                workbench: true,
               };
+              if (toggleKey === 'workbench') return features.workbench !== false;
               return features[toggleKey];
             })
             .map(([key, shortLabel, title, Icon]) => {
@@ -844,7 +758,7 @@ export function App() {
         const f = appSettings.features;
         const featureMap: Record<string, keyof NonNullable<typeof f> | undefined> = {
           http: 'http',
-          workbench: 'workbench',
+          tools: 'workbench',
           flows: 'flows',
           mcp: 'mcp',
           ws: 'ws',
@@ -905,7 +819,9 @@ export function App() {
             </div>
           }
         >
-          {page === 'flows' ? (
+          {page === 'tools' ? (
+            <ToolsPage project={project} />
+          ) : page === 'flows' ? (
             <FlowsPage project={project} />
           ) : page === 'mcp' ? (
             <McpPage

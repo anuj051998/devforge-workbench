@@ -27,7 +27,6 @@ import type {
   WorkspaceExportBundle,
 } from '../shared/types.js';
 import { runCollectionBenchmark } from './benchmarkRunner.js';
-import { dataStudioController } from './controllers/dataStudioController.js';
 import { workbenchController } from './controllers/workbenchController.js';
 import { runCollection } from './collectionRunner.js';
 import { clearConsoleLogs, getConsoleLogs, pushConsoleLog } from './consoleLog.js';
@@ -1400,7 +1399,6 @@ app.post<{ Body: { folderPath: string; name: string; content: string } }>(
 );
 
 app.register(workbenchController, { prefix: '/api/workbench' });
-app.register(dataStudioController, { prefix: '/api/data-studio' });
 
 app.get<{ Params: { id: string }; Querystring: { folderPath?: string } }>(
   '/api/collections/:id/export-openapi',

@@ -7,6 +7,7 @@ import {
   deleteDiagram,
   inspectPemCertificates,
   listDiagrams,
+  queryJsonData,
   saveDiagram,
 } from '../src/server/controllers/workbenchService.js';
 
@@ -42,5 +43,25 @@ describe('workbenchService', () => {
     const badRes = inspectPemCertificates('not-a-cert');
     assert.equal(badRes.certificates.length, 0);
     assert.ok(badRes.error);
+  });
+
+  it('queries JSON payloads using SQL-over-JSON and JSONPath', () => {
+    const payload = JSON.stringify([
+      { id: 1, service: 'auth', latencyMs: 40 },
+      { id: 2, service: 'orders', latencyMs: 250 },
+      { id: 3, service: 'orders', latencyMs: 150 },
+    ]);
+    const sqlRes = queryJsonData(
+      payload,
+      'sql',
+      "SELECT service, COUNT(*) AS cnt FROM data WHERE service = 'orders' GROUP BY service;"
+    );
+    assert.equal(sqlRes.error, undefined);
+    assert.equal(sqlRes.rows.length, 1);
+    assert.equal(sqlRes.rows[0].cnt, 2);
+
+    const jpRes = queryJsonData(payload, 'jsonpath', '$[*].service');
+    assert.equal(jpRes.error, undefined);
+    assert.equal(jpRes.rowCount, 3);
   });
 });

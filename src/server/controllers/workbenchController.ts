@@ -4,6 +4,7 @@ import {
   deleteDiagram,
   inspectPemCertificates,
   listDiagrams,
+  queryJsonData,
   saveDiagram,
 } from './workbenchService.js';
 
@@ -40,5 +41,18 @@ export async function workbenchController(app: FastifyInstance): Promise<void> {
   app.post('/cert/inspect', async (req) => {
     const body = req.body as { pem?: string };
     return inspectPemCertificates(body?.pem ?? '');
+  });
+
+  app.post('/json-query', async (req) => {
+    const body = req.body as {
+      jsonText?: string;
+      mode?: 'sql' | 'jsonpath';
+      queryExpr?: string;
+    };
+    return queryJsonData(
+      body?.jsonText ?? '',
+      body?.mode ?? 'sql',
+      body?.queryExpr ?? 'SELECT * FROM data'
+    );
   });
 }

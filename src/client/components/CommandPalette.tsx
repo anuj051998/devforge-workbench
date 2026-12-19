@@ -24,9 +24,6 @@ export function CommandPalette({
   onClose: () => void;
   onNavigate: (
     page:
-      | 'launcher'
-      | 'workbench'
-      | 'data-studio'
       | 'http'
       | 'flows'
       | 'mcp'
@@ -39,6 +36,7 @@ export function CommandPalette({
       | 'environments'
       | 'projects'
       | 'settings'
+      | 'tools'
   ) => void;
   onSelectRequest: (req: HttpRequestItem, collectionId: string) => void;
 }) {
@@ -55,12 +53,10 @@ export function CommandPalette({
   const items = useMemo<PaletteItem[]>(() => {
     const f = features;
     const allPages: Array<PaletteItem & { enabled: boolean }> = [
-      { id: 'p-launcher', label: 'All Tools Dashboard (Alt+1)', sub: 'Cockpit', kind: 'page', enabled: true, onPick: () => onNavigate('launcher') },
-      { id: 'p-http', label: 'LocalPost — HTTP / REST Studio (Alt+2)', sub: 'LocalPost', kind: 'page', enabled: f?.http !== false, onPick: () => onNavigate('http') },
-      { id: 'p-workbench', label: 'Dev Workbench — Diagrams, Diff, JSON, Regex, Certs (Alt+3)', sub: 'Tool', kind: 'page', enabled: f?.workbench !== false, onPick: () => onNavigate('workbench') },
-      { id: 'p-datastudio', label: 'Data Studio — SQLite, CSV & JSON SQL Workbench (Alt+4)', sub: 'Tool', kind: 'page', enabled: true, onPick: () => onNavigate('data-studio') },
-      { id: 'p-flows', label: 'LocalPost — API Flows (Sequence Builder)', sub: 'LocalPost', kind: 'page', enabled: f?.flows !== false, onPick: () => onNavigate('flows') },
-      { id: 'p-mcp', label: 'LocalPost — MCP Studio', sub: 'LocalPost', kind: 'page', enabled: f?.mcp !== false, onPick: () => onNavigate('mcp') },
+      { id: 'p-http', label: 'Go to HTTP / REST Studio', sub: 'Page', kind: 'page', enabled: f?.http !== false, onPick: () => onNavigate('http') },
+      { id: 'p-tools', label: 'Go to Developer Tools (Diagrams, JSON Query, Diff, C#)', sub: 'Page', kind: 'page', enabled: f?.workbench !== false, onPick: () => onNavigate('tools') },
+      { id: 'p-flows', label: 'Go to API Flows (Sequence Builder)', sub: 'Page', kind: 'page', enabled: f?.flows !== false, onPick: () => onNavigate('flows') },
+      { id: 'p-mcp', label: 'Go to MCP Studio', sub: 'Page', kind: 'page', enabled: f?.mcp !== false, onPick: () => onNavigate('mcp') },
       { id: 'p-ws', label: 'Go to WebSocket / SSE Tester', sub: 'Page', kind: 'page', enabled: f?.ws !== false, onPick: () => onNavigate('ws') },
       { id: 'p-grpc', label: 'Go to gRPC Studio', sub: 'Page', kind: 'page', enabled: f?.grpc !== false, onPick: () => onNavigate('grpc') },
       { id: 'p-runner', label: 'Go to Collection Runner', sub: 'Page', kind: 'page', enabled: f?.runner !== false, onPick: () => onNavigate('runner') },

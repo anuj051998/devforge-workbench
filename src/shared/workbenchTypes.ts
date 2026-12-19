@@ -1,9 +1,17 @@
 export type WorkbenchTabId =
   | 'diagrams'
+  | 'json-query'
   | 'diff'
-  | 'json'
-  | 'regex-cron'
-  | 'cert';
+  | 'json';
+
+export interface JsonQueryResult {
+  columns: string[];
+  rows: Array<Record<string, unknown>>;
+  rawResult?: unknown;
+  rowCount: number;
+  durationMs: number;
+  error?: string;
+}
 
 export interface SavedDiagram {
   id: string;

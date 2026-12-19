@@ -1,4 +1,8 @@
-import type { CertInspectResponse, SavedDiagram } from '../../../shared/workbenchTypes';
+import type {
+  CertInspectResponse,
+  JsonQueryResult,
+  SavedDiagram,
+} from '../../../shared/workbenchTypes';
 
 async function wbFetch<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -37,5 +41,11 @@ export const workbenchApi = {
     wbFetch<CertInspectResponse>('/api/workbench/cert/inspect', {
       method: 'POST',
       body: JSON.stringify({ pem }),
+    }),
+
+  queryJson: (jsonText: string, mode: 'sql' | 'jsonpath', queryExpr: string) =>
+    wbFetch<JsonQueryResult>('/api/workbench/json-query', {
+      method: 'POST',
+      body: JSON.stringify({ jsonText, mode, queryExpr }),
     }),
 };

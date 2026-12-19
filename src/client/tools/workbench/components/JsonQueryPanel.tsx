@@ -1,8 +1,8 @@
 import { Braces, Download, Play } from 'lucide-react';
 import { useState } from 'react';
-import type { JsonQueryResult } from '../../../../shared/dbStudioTypes';
+import type { JsonQueryResult } from '../../../../shared/workbenchTypes';
 import { useToast } from '../../../components/ToastProvider';
-import { dataStudioApi } from '../dataStudioApi';
+import { workbenchApi } from '../workbenchApi';
 
 const SAMPLE_JSON = `[
   { "id": 1, "service": "auth-api", "env": "prod", "latencyMs": 42, "status": 200 },
@@ -25,7 +25,7 @@ export function JsonQueryPanel() {
   const runJsonQuery = async () => {
     setRunning(true);
     try {
-      const res = await dataStudioApi.queryJson(jsonText, mode, queryExpr);
+      const res = await workbenchApi.queryJson(jsonText, mode, queryExpr);
       setResult(res);
     } catch (err) {
       notify(err instanceof Error ? err.message : 'JSON query failed', 'error');
@@ -68,7 +68,7 @@ export function JsonQueryPanel() {
               }}
               className={`rounded px-2.5 py-0.5 font-medium ${
                 mode === 'sql'
-                  ? 'bg-emerald-600 text-white'
+                  ? 'bg-indigo-600 text-white'
                   : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
@@ -82,7 +82,7 @@ export function JsonQueryPanel() {
               }}
               className={`rounded px-2.5 py-0.5 font-medium ${
                 mode === 'jsonpath'
-                  ? 'bg-emerald-600 text-white'
+                  ? 'bg-indigo-600 text-white'
                   : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
@@ -113,7 +113,7 @@ export function JsonQueryPanel() {
       <div className="grid flex-1 grid-cols-1 overflow-hidden lg:grid-cols-2">
         <div className="flex flex-col border-r border-zinc-800">
           <div className="bg-zinc-900/50 px-3 py-1.5 text-[11px] font-medium text-zinc-400">
-            Source JSON Payload (queried as table <code className="text-emerald-300">data</code> in SQL mode)
+            Source JSON Payload (queried as table <code className="text-indigo-300">data</code> in SQL mode)
           </div>
           <textarea
             value={jsonText}
@@ -141,14 +141,14 @@ export function JsonQueryPanel() {
                   ? 'SELECT * FROM data WHERE ...'
                   : '$.items[*].sku'
               }
-              className="w-full resize-none rounded border border-zinc-800 bg-zinc-900/60 p-2.5 font-mono text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
+              className="w-full resize-none rounded border border-zinc-800 bg-zinc-900/60 p-2.5 font-mono text-xs text-zinc-100 focus:border-indigo-500 focus:outline-none"
             />
             <div className="mt-2 flex items-center justify-between">
               <button
                 type="button"
                 onClick={runJsonQuery}
                 disabled={running}
-                className="flex items-center gap-1.5 rounded bg-emerald-600 px-3 py-1 text-xs font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
+                className="flex items-center gap-1.5 rounded bg-indigo-600 px-3 py-1 text-xs font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
               >
                 <Play className="h-3.5 w-3.5" />
                 {running ? 'Running...' : 'Run JSON Query (Ctrl+Enter)'}

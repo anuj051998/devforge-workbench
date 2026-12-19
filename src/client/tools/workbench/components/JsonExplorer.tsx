@@ -62,6 +62,56 @@ function generateTsInterface(val: unknown, name = 'RootObject'): string {
   return lines.reverse().join('\n\n');
 }
 
+function toCSharpPascal(raw: string, fallback = 'Prop'): string {
+  const cleaned = raw
+    .replace(/[^a-zA-Z0-9]+(.)/g, (_m, ch: string) => ch.toUpperCase())
+    .replace(/[^a-zA-Z0-9]/g, '');
+  if (!cleaned) return fallback;
+  const out = cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+  return /^\d/.test(out) ? `_${out}` : out;
+}
+
+function generateCSharpClasses(val: unknown, rootName = 'RootObject'): string {
+  const classes: string[] = [];
+  const seen = new Set<string>();
+
+  const inferType = (v: unknown, hint: string): string => {
+    if (v === null || v === undefined) return 'object?';
+    if (Array.isArray(v)) {
+      if (v.length === 0) return 'List<object>';
+      const inner = inferType(v[0], `${hint}Item`);
+      return `List<${inner}>`;
+    }
+    if (typeof v === 'object') {
+      const clsName = toCSharpPascal(hint, 'SubObject');
+      if (!seen.has(clsName)) {
+        seen.add(clsName);
+        const props = Object.entries(v as Record<string, unknown>)
+          .map(([k, fv]) => {
+            const propName = toCSharpPascal(k);
+            const csType = inferType(fv, propName);
+            const attr =
+              propName !== k ? `    [JsonPropertyName(${JSON.stringify(k)})]\n` : '';
+            return `${attr}    public ${csType} ${propName} { get; set; }`;
+          })
+          .join('\n\n');
+        classes.push(`public class ${clsName}\n{\n${props}\n}`);
+      }
+      return clsName;
+    }
+    if (typeof v === 'boolean') return 'bool';
+    if (typeof v === 'number') return Number.isInteger(v) ? 'int' : 'double';
+    return 'string';
+  };
+
+  if (Array.isArray(val) && val.length > 0 && typeof val[0] === 'object') {
+    inferType(val[0], rootName);
+  } else {
+    inferType(val, rootName);
+  }
+  return `using System.Collections.Generic;\nusing System.Text.Json.Serialization;\n\n${classes.reverse().join('\n\n')}`;
+}
+
 function TreeNode({
   label,
   value,
@@ -129,7 +179,7 @@ export function JsonExplorer() {
     '{\n  "service": "orders-api",\n  "version": 2,\n  "items": [\n    { "id": 1, "sku": "PRO-1", "price": 49.99 },\n    { "id": 2, "sku": "ENT-9", "price": 199.0 }\n  ]\n}'
   );
   const [pathExpr, setPathExpr] = useState('$.items[*].sku');
-  const [viewMode, setViewMode] = useState<'tree' | 'ts' | 'yaml'>('tree');
+  const [viewMode, setViewMode] = useState<'csharp' | 'tree' | 'ts' | 'yaml'>('csharp');
 
   const { parsed, error } = useMemo(() => {
     try {
@@ -157,6 +207,7 @@ export function JsonExplorer() {
 
   const outputText = useMemo(() => {
     if (parsed === null || parsed === undefined) return '';
+    if (viewMode === 'csharp') return generateCSharpClasses(parsed);
     if (viewMode === 'ts') return generateTsInterface(parsed);
     if (viewMode === 'yaml') return yaml.dump(parsed);
     return JSON.stringify(queryResult, null, 2);
@@ -182,9 +233,10 @@ export function JsonExplorer() {
         <div className="flex items-center gap-2">
           {(
             [
-              ['tree', 'Tree + Path Query'],
-              ['ts', 'TypeScript Types'],
-              ['yaml', 'Convert to YAML'],
+              ['csharp', 'C# Class'],
+              ['ts', 'TypeScript'],
+              ['yaml', 'YAML'],
+              ['tree', 'Tree + Path'],
             ] as const
           ).map(([id, label]) => (
             <button

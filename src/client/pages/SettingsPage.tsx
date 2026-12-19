@@ -637,7 +637,7 @@ export function SettingsPage({
                       ['mock', 'Local Mock Server', 'Mock routes with params, query, and JS validation'],
                       ['loadTest', 'HTTP Load Tester', 'Concurrent load benchmarking & latency percentiles'],
                       ['environments', 'Environments & Variables', 'Environment & global variable management'],
-                      ['workbench', 'Air-Gapped Dev Workbench', 'Mermaid Diagrams, Deep Diff, JSON Explorer, Regex/Cron & X.509 Certs'],
+                      ['workbench', 'Developer Tools Page', 'Mermaid Diagrams, JSON Query, Deep Diff & JSON → C# Class'],
                     ] as const
                   ).map(([key, title, desc]) => {
                     const currentFeatures = {
