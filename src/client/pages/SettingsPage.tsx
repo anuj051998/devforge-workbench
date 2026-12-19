@@ -8,9 +8,10 @@ import {
   RotateCcw,
   Save,
   Sliders,
+  ToggleRight,
 } from 'lucide-react';
 import { useState } from 'react';
-import type { AppSettings, GlobalConfig } from '../../shared/types';
+import type { AppSettings, FeatureToggles, GlobalConfig } from '../../shared/types';
 import { useToast } from '../components/ToastProvider';
 
 type SettingsCategory =
@@ -18,8 +19,22 @@ type SettingsCategory =
   | 'editor'
   | 'network'
   | 'runner'
+  | 'features'
   | 'storage'
   | 'shortcuts';
+
+const DEFAULT_FEATURES: FeatureToggles = {
+  http: true,
+  flows: true,
+  mcp: true,
+  ws: false,
+  grpc: false,
+  runner: false,
+  monitors: false,
+  mock: false,
+  loadTest: false,
+  environments: false,
+};
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
@@ -46,6 +61,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   defaultFlowDelayMs: 0,
   flowStopOnError: true,
   mcpTimeoutMs: 15000,
+  features: { ...DEFAULT_FEATURES },
 };
 
 const CATEGORIES: Array<{
@@ -58,6 +74,7 @@ const CATEGORIES: Array<{
   { id: 'editor', label: 'Code Editor', desc: 'Fonts, tabs & formatting', Icon: Sliders },
   { id: 'network', label: 'Network & Proxy', desc: 'SSL, redirects & headers', Icon: Network },
   { id: 'runner', label: 'Runner, Flows & MCP', desc: 'Concurrency & timeouts', Icon: Cpu },
+  { id: 'features', label: 'Feature Toggle', desc: 'Enable or hide studio modules', Icon: ToggleRight },
   { id: 'storage', label: 'Storage & Health', desc: 'Workspace & diagnostics', Icon: Database },
   { id: 'shortcuts', label: 'Shortcuts', desc: 'Keyboard bindings', Icon: Keyboard },
 ];
@@ -547,6 +564,110 @@ export function SettingsPage({
                 <ShortcutRow keys="Ctrl + S" desc="Save active request to collection" />
                 <ShortcutRow keys="Ctrl + K" desc="Open Quick Switcher command palette" />
                 <ShortcutRow keys="Tab" desc="Indent inside Code Editor" />
+              </div>
+            )}
+
+            {category === 'features' && (
+              <div className="flex flex-col gap-4 rounded-lg border border-zinc-800 bg-zinc-900/30 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-3">
+                  <div>
+                    <div className="font-semibold text-zinc-200">
+                      Feature Toggles
+                    </div>
+                    <div className="text-[11px] text-zinc-400">
+                      Choose which LocalPost studio modules appear in the left navigation rail.
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSettings({
+                          ...settings,
+                          features: {
+                            http: true,
+                            flows: true,
+                            mcp: true,
+                            ws: true,
+                            grpc: true,
+                            runner: true,
+                            monitors: true,
+                            mock: true,
+                            loadTest: true,
+                            environments: true,
+                          },
+                        })
+                      }
+                      className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-zinc-800"
+                    >
+                      Enable All
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSettings({
+                          ...settings,
+                          features: { ...DEFAULT_FEATURES },
+                        })
+                      }
+                      className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+                    >
+                      Defaults (HTTP, Flows, MCP)
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {(
+                    [
+                      ['http', 'HTTP / REST Studio', 'Core HTTP/REST requests, collections, & response viewer'],
+                      ['flows', 'API Flows', 'Visual multi-step sequential/parallel API workflows'],
+                      ['mcp', 'MCP Studio', 'Model Context Protocol tools, resources, prompts & logs'],
+                      ['ws', 'WebSocket & SSE', 'Real-time WebSocket and Server-Sent Events tester'],
+                      ['grpc', 'gRPC Studio', 'Proto inspection and unary gRPC calls'],
+                      ['runner', 'Collection Runner & Stats', 'Batch runner, charts, and performance dashboard'],
+                      ['monitors', 'Scheduled Monitors', 'Recurring background collection & flow checks'],
+                      ['mock', 'Local Mock Server', 'Mock routes with params, query, and JS validation'],
+                      ['loadTest', 'HTTP Load Tester', 'Concurrent load benchmarking & latency percentiles'],
+                      ['environments', 'Environments & Variables', 'Environment & global variable management'],
+                    ] as const
+                  ).map(([key, title, desc]) => {
+                    const currentFeatures = {
+                      ...DEFAULT_FEATURES,
+                      ...(settings.features ?? {}),
+                    };
+                    const enabled = currentFeatures[key];
+                    return (
+                      <label
+                        key={key}
+                        className={`flex cursor-pointer items-start justify-between gap-3 rounded-lg border p-3 transition ${
+                          enabled
+                            ? 'border-indigo-500/40 bg-indigo-500/10'
+                            : 'border-zinc-800 bg-zinc-950/60 hover:border-zinc-700'
+                        }`}
+                      >
+                        <div>
+                          <div className="font-medium text-zinc-200">{title}</div>
+                          <div className="mt-0.5 text-[11px] text-zinc-500">{desc}</div>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={enabled}
+                          onChange={(e) =>
+                            setSettings({
+                              ...settings,
+                              features: {
+                                ...currentFeatures,
+                                [key]: e.target.checked,
+                              },
+                            })
+                          }
+                          className="mt-1 h-4 w-4 shrink-0 accent-indigo-500"
+                        />
+                      </label>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </div>

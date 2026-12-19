@@ -200,6 +200,19 @@ export interface RecentFolder {
   exists?: boolean;
 }
 
+export interface FeatureToggles {
+  http: boolean;
+  flows: boolean;
+  mcp: boolean;
+  ws: boolean;
+  grpc: boolean;
+  runner: boolean;
+  monitors: boolean;
+  mock: boolean;
+  loadTest: boolean;
+  environments: boolean;
+}
+
 export interface AppSettings {
   theme: 'dark' | 'light';
   accent: 'indigo' | 'emerald' | 'amber' | 'rose';
@@ -225,6 +238,7 @@ export interface AppSettings {
   defaultFlowDelayMs?: number;
   flowStopOnError?: boolean;
   mcpTimeoutMs?: number;
+  features?: FeatureToggles;
 }
 
 export interface GlobalConfig {

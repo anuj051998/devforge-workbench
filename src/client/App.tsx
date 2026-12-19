@@ -598,18 +598,34 @@ export function App() {
           </div>
           {(
             [
-              ['http', 'HTTP', 'HTTP / REST APIs', Send],
-              ['flows', 'Flows', 'API Flow Sequence Builder', GitBranch],
-              ['mcp', 'MCP', 'MCP Studio', Cpu],
-              ['ws', 'WS/SSE', 'WebSocket & SSE Tester', Radio],
-              ['grpc', 'gRPC', 'gRPC Studio', FileCode2],
-              ['runner', 'Runner', 'Collection Runner & Performance Stats', ListChecks],
-              ['monitors', 'Monitor', 'Scheduled Monitors', Activity],
-              ['mock', 'Mock', 'Local Mock Server & JS Validation', Radio],
-              ['load-test', 'Load', 'HTTP Load Tester', Gauge],
-              ['environments', 'Envs', 'Environments & Variables', Globe],
+              ['http', 'HTTP', 'HTTP / REST APIs', Send, 'http'],
+              ['flows', 'Flows', 'API Flow Sequence Builder', GitBranch, 'flows'],
+              ['mcp', 'MCP', 'MCP Studio', Cpu, 'mcp'],
+              ['ws', 'WS/SSE', 'WebSocket & SSE Tester', Radio, 'ws'],
+              ['grpc', 'gRPC', 'gRPC Studio', FileCode2, 'grpc'],
+              ['runner', 'Runner', 'Collection Runner & Performance Stats', ListChecks, 'runner'],
+              ['monitors', 'Monitor', 'Scheduled Monitors', Activity, 'monitors'],
+              ['mock', 'Mock', 'Local Mock Server & JS Validation', Radio, 'mock'],
+              ['load-test', 'Load', 'HTTP Load Tester', Gauge, 'loadTest'],
+              ['environments', 'Envs', 'Environments & Variables', Globe, 'environments'],
             ] as const
-          ).map(([key, shortLabel, title, Icon]) => {
+          )
+            .filter(([, , , , toggleKey]) => {
+              const features = config.settings?.features ?? {
+                http: true,
+                flows: true,
+                mcp: true,
+                ws: false,
+                grpc: false,
+                runner: false,
+                monitors: false,
+                mock: false,
+                loadTest: false,
+                environments: false,
+              };
+              return features[toggleKey];
+            })
+            .map(([key, shortLabel, title, Icon]) => {
             const active = page === key;
             return (
               <button

@@ -41,6 +41,18 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   defaultFlowDelayMs: 0,
   flowStopOnError: true,
   mcpTimeoutMs: 15000,
+  features: {
+    http: true,
+    flows: true,
+    mcp: true,
+    ws: false,
+    grpc: false,
+    runner: false,
+    monitors: false,
+    mock: false,
+    loadTest: false,
+    environments: false,
+  },
 };
 
 const GLOBAL_DIR = path.join(os.homedir(), '.local-api-client');
