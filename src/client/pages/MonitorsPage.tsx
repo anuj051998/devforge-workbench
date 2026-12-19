@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { ApiFlow, MonitorConfig, MonitorRunRecord, ProjectData } from '../../shared/types';
 import { api } from '../api';
 import { ToggleSwitch } from '../components/shared/ToggleSwitch';
+import { InfoHint } from '../components/shared/InfoHint';
 import { useToast } from '../components/ToastProvider';
 
 export function MonitorsPage({ project }: { project: ProjectData }) {
@@ -58,7 +59,15 @@ export function MonitorsPage({ project }: { project: ProjectData }) {
           <div className="flex items-center gap-2.5">
             <Activity className="h-5 w-5 text-emerald-400" />
             <div>
-              <h1 className="text-lg font-bold text-zinc-100">Scheduled Monitors</h1>
+              <h1 className="inline-flex items-center gap-2 text-lg font-bold text-zinc-100">
+                Scheduled Monitors
+                <InfoHint
+                  title="How Scheduled Monitors Work"
+                  align="left"
+                  description="Monitors run any Collection or API Flow locally on your chosen interval (1m–60m) while LocalPost is running, recording pass/fail status and latency."
+                  example={'Interval: 5m -> runs all requests & pm.test assertions every 5 minutes'}
+                />
+              </h1>
               <p className="text-zinc-500">
                 Run collections or API flows automatically on a local schedule while LocalPost is open.
               </p>

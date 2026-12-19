@@ -29,6 +29,7 @@ import type {
 } from '../../shared/types';
 import { api } from '../api';
 import { ToggleSettingRow } from '../components/shared/ToggleSwitch';
+import { InfoHint } from '../components/shared/InfoHint';
 import { CodeEditor } from '../components/CodeEditor';
 import { ConfirmDialog } from '../components/Dialogs';
 import { JsonHighlight } from '../components/JsonHighlight';
@@ -1117,7 +1118,14 @@ export function FlowsPage({ project }: { project: ProjectData }) {
               <span>If / Else Condition</span>
             </div>
             <label className="flex flex-col gap-1">
-              <span className="text-zinc-400">Condition Expression</span>
+              <span className="inline-flex items-center gap-1.5 text-zinc-400">
+                Condition Expression
+                <InfoHint
+                  title="Condition Expression Syntax"
+                  description="Compare extracted or environment variables. Empty/false/0 evaluates to false; any non-empty truthy value evaluates to true."
+                  example={'{{status}} == 200\n{{user.role}} != "guest"\n{{items.length}} > 0'}
+                />
+              </span>
               <input
                 type="text"
                 value={activeStep.conditionExpr ?? ''}
@@ -1345,10 +1353,17 @@ export function FlowsPage({ project }: { project: ProjectData }) {
 
               {inspectorTab === 'extract' && (
                 <div className="flex flex-col gap-3">
-                  <p className="text-[11px] text-zinc-400">
-                    Extract values from this step&apos;s response so later steps can reference{' '}
-                    <code className="text-indigo-300">{'{{varName}}'}</code>.
-                  </p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] text-zinc-400">
+                      Extract values from this step&apos;s response so later steps can reference{' '}
+                      <code className="text-indigo-300">{'{{varName}}'}</code>.
+                    </p>
+                    <InfoHint
+                      title="Response Extraction Paths"
+                      description="Use dot/bracket paths for JSON body, lowercase header names for headers, or 'status' for HTTP status code."
+                      example={'body: data.items[0].id\nheader: x-request-id\nstatus: status'}
+                    />
+                  </div>
                   {activeStep.extractions.map((ex) => (
                     <div
                       key={ex.id}

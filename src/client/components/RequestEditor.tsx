@@ -4,6 +4,7 @@ import type { HttpMethod, HttpRequestItem } from '../../shared/types';
 import { api } from '../api';
 import { CodeEditor } from './CodeEditor';
 import { KeyValueEditor } from './KeyValueEditor';
+import { InfoHint } from './shared/InfoHint';
 import { useToast } from './ToastProvider';
 
 const METHODS: HttpMethod[] = [
@@ -596,10 +597,18 @@ export function RequestEditor({
 
         {subTab === 'path' && (
           <div className="flex flex-col gap-2">
-            <p className="text-[11px] text-zinc-500">
-              Replaces <code className="text-zinc-300">:param</code> or{' '}
-              <code className="text-zinc-300">{'{param}'}</code> placeholders in the URL.
-            </p>
+            <div className="flex items-center gap-1.5 text-[11px] text-zinc-500">
+              <span>
+                Replaces <code className="text-zinc-300">:param</code> or{' '}
+                <code className="text-zinc-300">{'{param}'}</code> placeholders in the URL.
+              </span>
+              <InfoHint
+                title="Auto Path Parameters"
+                align="left"
+                description="Type :id or {orderId} directly in the URL bar and rows appear here automatically. Double-brace {{envVar}} tokens are left for environment substitution."
+                example={'https://api.example.com/users/:userId/orders/{orderId}'}
+              />
+            </div>
             <KeyValueEditor
               items={request.pathParams}
               onChange={(pathParams) => onChange({ ...request, pathParams })}
@@ -1518,8 +1527,14 @@ export function RequestEditor({
         {subTab === 'schema' && (
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between text-xs">
-              <span className="text-zinc-400">
+              <span className="inline-flex items-center gap-1.5 text-zinc-400">
                 JSON Schema Contract Validation (automatically checks JSON response bodies on Send)
+                <InfoHint
+                  title="JSON Schema Validation"
+                  align="left"
+                  description="Checks response type, required keys, nested objects, and arrays on every Send. Tip: Send once and click 'Generate Schema' in the Response toolbar to auto-create one."
+                  example={'{\n  "type": "object",\n  "required": ["id", "email"],\n  "properties": { "id": { "type": "string" } }\n}'}
+                />
               </span>
               <button
                 type="button"

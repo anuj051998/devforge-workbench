@@ -10,6 +10,7 @@ import { CodeEditor } from '../components/CodeEditor';
 import { KeyValueEditor } from '../components/KeyValueEditor';
 import { HttpMethodSelect } from '../components/shared/HttpMethod';
 import { StatusBadge } from '../components/shared/StatusBadge';
+import { InfoHint, MOCK_VALIDATION_SNIPPETS } from '../components/shared/InfoHint';
 import { ToggleSwitch } from '../components/shared/ToggleSwitch';
 import { useToast } from '../components/ToastProvider';
 import { useRealtimeEvent } from '../realtime';
@@ -381,8 +382,37 @@ export function MockPage({
                           />
                         </div>
                         <div>
-                          <div className="mb-1 text-[11px] font-medium text-zinc-400">
-                            JS Request Validation Script
+                          <div className="mb-1 flex flex-wrap items-center justify-between gap-1.5 text-[11px] font-medium text-zinc-400">
+                            <span className="inline-flex items-center gap-1.5">
+                              JS Request Validation Script
+                              <InfoHint
+                                title="Mock Validation & Scenarios"
+                                description={
+                                  'Use assert(cond, msg) to return 400 when false.\nUse reject(status, msg) to return 401/403/404/422/500.\nMutate res.status, res.headers, or res.body for dynamic responses.'
+                                }
+                                example={
+                                  'assert(req.body?.email, "email required");\nif (req.params.id === "999") reject(404, "Not found");'
+                                }
+                              />
+                            </span>
+                            <div className="flex flex-wrap gap-1">
+                              {MOCK_VALIDATION_SNIPPETS.map((s) => (
+                                <button
+                                  key={s.label}
+                                  type="button"
+                                  onClick={() =>
+                                    updateRoute({
+                                      validationScript: route.validationScript?.trim()
+                                        ? `${route.validationScript.trimEnd()}\n${s.code}`
+                                        : s.code,
+                                    })
+                                  }
+                                  className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 text-[10px] text-indigo-300 hover:border-indigo-500/40 hover:bg-zinc-800"
+                                >
+                                  {s.label}
+                                </button>
+                              ))}
+                            </div>
                           </div>
                           <CodeEditor
                             rows={6}
