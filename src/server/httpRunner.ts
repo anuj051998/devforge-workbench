@@ -145,12 +145,26 @@ export async function executeHttpRequest(
         for (const item of reqItem.body.formdata ?? []) {
           if (!item.enabled || !item.key.trim()) continue;
           const k = interpolateString(item.key.trim(), vars);
-          if (item.type === 'file' && item.fileBase64) {
-            const bytes = Buffer.from(item.fileBase64, 'base64');
-            const blob = new Blob([bytes], {
-              type: item.contentType?.trim() || item.fileMime || 'application/octet-stream',
-            });
-            fd.append(k, blob, item.fileName || 'file');
+          if (item.type === 'file') {
+            const fileList =
+              item.files && item.files.length > 0
+                ? item.files
+                : item.fileBase64
+                  ? [
+                      {
+                        fileName: item.fileName || 'file',
+                        fileMime: item.fileMime || 'application/octet-stream',
+                        fileBase64: item.fileBase64,
+                      },
+                    ]
+                  : [];
+            for (const f of fileList) {
+              const bytes = Buffer.from(f.fileBase64, 'base64');
+              const blob = new Blob([bytes], {
+                type: item.contentType?.trim() || f.fileMime || 'application/octet-stream',
+              });
+              fd.append(k, blob, f.fileName || 'file');
+            }
           } else {
             const val = interpolateString(item.value, vars);
             const explicitCt =

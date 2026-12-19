@@ -1,4 +1,4 @@
-import { Eye, EyeOff, Upload } from 'lucide-react';
+import { Eye, EyeOff, Upload, X } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { KeyValuePair } from '../../shared/types';
 import { type EditableColumn, EditableTable } from './shared/EditableTable';
@@ -77,7 +77,7 @@ export function KeyValueEditor({
           className="w-full rounded border border-zinc-800 bg-zinc-900 px-1.5 py-1 text-[11px] text-zinc-200"
         >
           <option value="text">Text</option>
-          <option value="file">File</option>
+          <option value="file">File(s)</option>
           <option value="json">JSON</option>
           <option value="number">Number</option>
           <option value="boolean">Boolean</option>
@@ -97,31 +97,79 @@ export function KeyValueEditor({
       const isRevealed = Boolean(revealed[item.id]);
 
       if (showTypeToggle && item.type === 'file') {
+        const attached =
+          item.files && item.files.length > 0
+            ? item.files
+            : item.fileName && item.fileBase64
+              ? [
+                  {
+                    fileName: item.fileName,
+                    fileMime: item.fileMime || 'application/octet-stream',
+                    fileBase64: item.fileBase64,
+                  },
+                ]
+              : [];
+
+        const syncFiles = (nextFiles: typeof attached) => {
+          const first = nextFiles[0];
+          patchRow({
+            files: nextFiles,
+            fileName: first?.fileName,
+            fileMime: first?.fileMime,
+            fileBase64: first?.fileBase64,
+            value: nextFiles.map((f) => f.fileName).join(', '),
+          });
+        };
+
         return (
-          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-200 hover:bg-zinc-800">
-            <Upload className="h-3 w-3 text-indigo-400" />
-            <span className="max-w-44 truncate">{item.fileName || 'Choose file...'}</span>
-            <input
-              type="file"
-              className="hidden"
-              onChange={async (e) => {
-                const f = e.target.files?.[0];
-                if (!f) return;
-                const buf = await f.arrayBuffer();
-                const bytes = new Uint8Array(buf);
-                let bin = '';
-                for (let i = 0; i < bytes.length; i++) {
-                  bin += String.fromCharCode(bytes[i]);
-                }
-                patchRow({
-                  fileName: f.name,
-                  fileMime: f.type || 'application/octet-stream',
-                  fileBase64: btoa(bin),
-                  value: f.name,
-                });
-              }}
-            />
-          </label>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {attached.map((f, idx) => (
+              <span
+                key={`${f.fileName}-${idx}`}
+                className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 text-[11px] text-zinc-200"
+              >
+                <span className="max-w-36 truncate">{f.fileName}</span>
+                <button
+                  type="button"
+                  title="Remove file"
+                  onClick={() => syncFiles(attached.filter((_, i) => i !== idx))}
+                  className="text-zinc-500 hover:text-rose-400"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            ))}
+            <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-200 hover:bg-zinc-800">
+              <Upload className="h-3 w-3 text-indigo-400" />
+              <span>{attached.length > 0 ? '+ Add Files' : 'Choose file(s)...'}</span>
+              <input
+                type="file"
+                multiple
+                className="hidden"
+                onChange={async (e) => {
+                  const picked = Array.from(e.target.files ?? []);
+                  if (picked.length === 0) return;
+                  const encoded = await Promise.all(
+                    picked.map(async (f) => {
+                      const buf = await f.arrayBuffer();
+                      const bytes = new Uint8Array(buf);
+                      let bin = '';
+                      for (let i = 0; i < bytes.length; i++) {
+                        bin += String.fromCharCode(bytes[i]);
+                      }
+                      return {
+                        fileName: f.name,
+                        fileMime: f.type || 'application/octet-stream',
+                        fileBase64: btoa(bin),
+                      };
+                    })
+                  );
+                  syncFiles([...attached, ...encoded]);
+                  e.target.value = '';
+                }}
+              />
+            </label>
+          </div>
         );
       }
 
@@ -292,7 +340,8 @@ export function KeyValueEditor({
           r.key.trim() !== '' ||
           r.value.trim() !== '' ||
           (r.description ?? '').trim() !== '' ||
-          Boolean(r.fileName)
+          Boolean(r.fileName) ||
+          (r.files?.length ?? 0) > 0
         }
         onChange={onChange}
       />

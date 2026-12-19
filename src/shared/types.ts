@@ -7,6 +7,12 @@ export type HttpMethod =
   | 'HEAD'
   | 'OPTIONS';
 
+export interface FormDataFileItem {
+  fileName: string;
+  fileMime: string;
+  fileBase64: string;
+}
+
 export interface KeyValuePair {
   id: string;
   key: string;
@@ -19,6 +25,7 @@ export interface KeyValuePair {
   fileName?: string;
   fileMime?: string;
   fileBase64?: string;
+  files?: FormDataFileItem[];
 }
 
 export interface AuthConfig {

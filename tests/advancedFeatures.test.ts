@@ -7,6 +7,7 @@ import {
 } from '../src/server/codeExporter.js';
 import { autoWireFlowFromCollection } from '../src/server/flowAutoWirer.js';
 import { runRaceBarrierTest, runSecurityFuzzProbe } from '../src/server/fuzzRunner.js';
+import { executeHttpRequest } from '../src/server/httpRunner.js';
 import type { Collection } from '../src/shared/types.js';
 
 const sampleCol: Collection = {
@@ -115,6 +116,71 @@ describe('fuzzRunner', () => {
       });
       const authProbe = fuzz.probes.find((p) => p.category === 'auth');
       assert.equal(authProbe?.severity, 'critical');
+    } finally {
+      await new Promise<void>((resolve) => srv.close(() => resolve()));
+    }
+  });
+});
+
+describe('httpRunner formdata multi-file upload', () => {
+  it('appends multiple files under a single formdata field', async () => {
+    let rawBody = '';
+    const srv = http.createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (c) => chunks.push(c));
+      req.on('end', () => {
+        rawBody = Buffer.concat(chunks).toString('utf8');
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true }));
+      });
+    });
+    await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', resolve));
+    const addr = srv.address() as { port: number };
+
+    try {
+      const res = await executeHttpRequest(
+        {
+          id: 'mf-1',
+          kind: 'http',
+          name: 'Upload Multi',
+          method: 'POST',
+          url: `http://127.0.0.1:${addr.port}/upload`,
+          params: [],
+          headers: [],
+          auth: { type: 'none' },
+          body: {
+            mode: 'formdata',
+            formdata: [
+              {
+                id: 'f1',
+                key: 'attachments',
+                value: 'a.txt, b.txt',
+                enabled: true,
+                type: 'file',
+                files: [
+                  {
+                    fileName: 'a.txt',
+                    fileMime: 'text/plain',
+                    fileBase64: Buffer.from('hello A').toString('base64'),
+                  },
+                  {
+                    fileName: 'b.txt',
+                    fileMime: 'text/plain',
+                    fileBase64: Buffer.from('hello B').toString('base64'),
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        {},
+        { verifySsl: false, followRedirects: true, timeoutMs: 5000 }
+      );
+      assert.equal(res.status, 200, res.error);
+      assert.ok(rawBody.includes('name="attachments"; filename="a.txt"'));
+      assert.ok(rawBody.includes('name="attachments"; filename="b.txt"'));
+      assert.ok(rawBody.includes('hello A'));
+      assert.ok(rawBody.includes('hello B'));
     } finally {
       await new Promise<void>((resolve) => srv.close(() => resolve()));
     }
