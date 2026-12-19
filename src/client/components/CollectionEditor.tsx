@@ -22,6 +22,7 @@ import { CodeEditor } from './CodeEditor';
 import { KeyValueEditor } from './KeyValueEditor';
 import { HttpMethodBadge, HttpMethodSelect } from './shared/HttpMethod';
 import { ScriptEditorPanel } from './shared/ScriptEditorPanel';
+import { ToggleSwitch } from './shared/ToggleSwitch';
 import { useToast } from './ToastProvider';
 
 type CollectionTab = 'overview' | 'headers' | 'auth' | 'variables' | 'scripts' | 'mock' | 'docs';
@@ -583,12 +584,10 @@ export function CollectionEditor({
                     className="flex flex-col gap-3 rounded-lg border border-zinc-800 bg-zinc-900/30 p-4"
                   >
                     <div className="flex flex-wrap items-center gap-2">
-                      <input
-                        type="checkbox"
+                      <ToggleSwitch
                         checked={route.enabled}
-                        onChange={(e) => updateRoute({ enabled: e.target.checked })}
-                        className="h-3.5 w-3.5 accent-indigo-500"
-                        title="Enable route"
+                        ariaLabel="Enable route"
+                        onChange={(enabled) => updateRoute({ enabled })}
                       />
                       <span className="font-mono text-[11px] text-zinc-500">#{idx + 1}</span>
                       <HttpMethodSelect

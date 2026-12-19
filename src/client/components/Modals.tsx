@@ -21,6 +21,7 @@ import type {
 } from '../../shared/types';
 import { api } from '../api';
 import { KeyValueEditor } from './KeyValueEditor';
+import { ToggleSettingRow } from './shared/ToggleSwitch';
 
 // ============================================================================
 // Project Folder Modal
@@ -214,54 +215,46 @@ export function ProjectModal({
           <h3 className="mb-2 font-semibold text-zinc-200">
             Current Project Settings ({project.name})
           </h3>
-          <div className="flex flex-wrap items-center gap-4">
-            <label className="inline-flex items-center gap-2 text-zinc-300">
-              <input
-                type="checkbox"
-                checked={verifySsl}
-                onChange={(e) => setVerifySsl(e.target.checked)}
-                className="accent-indigo-500"
-              />
-              Verify SSL Certificates
-            </label>
-            <label className="inline-flex items-center gap-2 text-zinc-300">
-              <input
-                type="checkbox"
-                checked={followRedirects}
-                onChange={(e) => setFollowRedirects(e.target.checked)}
-                className="accent-indigo-500"
-              />
-              Follow Redirects
-            </label>
-            <label className="inline-flex items-center gap-2 text-zinc-300">
-              Timeout (ms):
-              <input
-                type="number"
-                value={timeoutMs}
-                onChange={(e) => setTimeoutMs(Number(e.target.value) || 30000)}
-                className="w-24 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 font-mono text-zinc-100"
-              />
-            </label>
-            <button
-              type="button"
-              onClick={handleSaveSettings}
-              disabled={busy}
-              className="ml-auto rounded bg-zinc-800 px-3 py-1.5 font-medium text-zinc-100 hover:bg-zinc-700"
-            >
-              Save Settings
-            </button>
+          <div className="flex flex-col gap-2">
+            <ToggleSettingRow
+              label="Verify SSL Certificates"
+              checked={verifySsl}
+              onChange={setVerifySsl}
+            />
+            <ToggleSettingRow
+              label="Follow Redirects"
+              checked={followRedirects}
+              onChange={setFollowRedirects}
+            />
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-zinc-800/70 bg-zinc-950/50 px-3 py-2">
+              <span className="text-xs font-medium text-zinc-200">Timeout (ms)</span>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  value={timeoutMs}
+                  onChange={(e) => setTimeoutMs(Number(e.target.value) || 30000)}
+                  className="w-24 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 font-mono text-zinc-100"
+                />
+                <button
+                  type="button"
+                  onClick={handleSaveSettings}
+                  disabled={busy}
+                  className="rounded bg-zinc-800 px-3 py-1.5 font-medium text-zinc-100 hover:bg-zinc-700"
+                >
+                  Save Settings
+                </button>
+              </div>
+            </div>
           </div>
 
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-zinc-800 bg-zinc-900/40 px-3 py-2">
-            <label className="inline-flex items-center gap-2 text-zinc-300">
-              <input
-                type="checkbox"
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-zinc-800 bg-zinc-900/40 px-3 py-2">
+            <div className="flex-1">
+              <ToggleSettingRow
+                label="Strip secret variable values when exporting workspace"
                 checked={stripSecrets}
-                onChange={(e) => setStripSecrets(e.target.checked)}
-                className="accent-indigo-500"
+                onChange={setStripSecrets}
               />
-              Strip secret variable values when exporting workspace
-            </label>
+            </div>
             <button
               type="button"
               onClick={handleExportWorkspace}

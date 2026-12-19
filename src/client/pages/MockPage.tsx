@@ -10,6 +10,7 @@ import { CodeEditor } from '../components/CodeEditor';
 import { KeyValueEditor } from '../components/KeyValueEditor';
 import { HttpMethodSelect } from '../components/shared/HttpMethod';
 import { StatusBadge } from '../components/shared/StatusBadge';
+import { ToggleSwitch } from '../components/shared/ToggleSwitch';
 import { useToast } from '../components/ToastProvider';
 import { useRealtimeEvent } from '../realtime';
 
@@ -269,11 +270,10 @@ export function MockPage({
                       className="flex flex-col gap-3 rounded-lg border border-zinc-800 bg-zinc-900/30 p-4"
                     >
                       <div className="flex flex-wrap items-center gap-2">
-                        <input
-                          type="checkbox"
+                        <ToggleSwitch
                           checked={route.enabled}
-                          onChange={(e) => updateRoute({ enabled: e.target.checked })}
-                          className="h-3.5 w-3.5 accent-indigo-500"
+                          ariaLabel="Enable mock route"
+                          onChange={(enabled) => updateRoute({ enabled })}
                         />
                         <span className="font-mono text-[11px] text-zinc-500">#{idx + 1}</span>
                         <HttpMethodSelect

@@ -15,6 +15,7 @@ import {
 import { useState } from 'react';
 import type { AppSettings, FeatureToggles, GlobalConfig } from '../../shared/types';
 import { useToast } from '../components/ToastProvider';
+import { ToggleSettingRow, ToggleSwitch } from '../components/shared/ToggleSwitch';
 
 type SettingsCategory =
   | 'appearance'
@@ -642,9 +643,18 @@ export function SettingsPage({
                     };
                     const enabled = currentFeatures[key];
                     return (
-                      <label
+                      <div
                         key={key}
-                        className={`flex cursor-pointer items-start justify-between gap-3 rounded-lg border p-3 transition ${
+                        onClick={() =>
+                          setSettings({
+                            ...settings,
+                            features: {
+                              ...currentFeatures,
+                              [key]: !enabled,
+                            },
+                          })
+                        }
+                        className={`flex cursor-pointer items-center justify-between gap-3 rounded-lg border p-3 transition ${
                           enabled
                             ? 'border-indigo-500/40 bg-indigo-500/10'
                             : 'border-zinc-800 bg-zinc-950/60 hover:border-zinc-700'
@@ -654,21 +664,22 @@ export function SettingsPage({
                           <div className="font-medium text-zinc-200">{title}</div>
                           <div className="mt-0.5 text-[11px] text-zinc-500">{desc}</div>
                         </div>
-                        <input
-                          type="checkbox"
-                          checked={enabled}
-                          onChange={(e) =>
-                            setSettings({
-                              ...settings,
-                              features: {
-                                ...currentFeatures,
-                                [key]: e.target.checked,
-                              },
-                            })
-                          }
-                          className="mt-1 h-4 w-4 shrink-0 accent-indigo-500"
-                        />
-                      </label>
+                        <div onClick={(e) => e.stopPropagation()}>
+                          <ToggleSwitch
+                            checked={enabled}
+                            ariaLabel={title}
+                            onChange={(next) =>
+                              setSettings({
+                                ...settings,
+                                features: {
+                                  ...currentFeatures,
+                                  [key]: next,
+                                },
+                              })
+                            }
+                          />
+                        </div>
+                      </div>
                     );
                   })}
                 </div>
@@ -819,17 +830,7 @@ function ToggleRow({
   checked: boolean;
   onChange: (next: boolean) => void;
 }) {
-  return (
-    <label className="inline-flex cursor-pointer items-center gap-2.5 text-zinc-300">
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-        className="h-3.5 w-3.5 accent-indigo-500"
-      />
-      <span>{label}</span>
-    </label>
-  );
+  return <ToggleSettingRow label={label} checked={checked} onChange={onChange} />;
 }
 
 function ShortcutRow({ keys, desc }: { keys: string; desc: string }) {

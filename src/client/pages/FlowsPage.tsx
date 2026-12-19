@@ -28,6 +28,7 @@ import type {
   ProjectData,
 } from '../../shared/types';
 import { api } from '../api';
+import { ToggleSettingRow } from '../components/shared/ToggleSwitch';
 import { CodeEditor } from '../components/CodeEditor';
 import { ConfirmDialog } from '../components/Dialogs';
 import { JsonHighlight } from '../components/JsonHighlight';
@@ -1332,17 +1333,13 @@ export function FlowsPage({ project }: { project: ProjectData }) {
                     />
                   )}
 
-                  <label className="inline-flex items-center gap-2 text-zinc-400">
-                    <input
-                      type="checkbox"
-                      checked={activeStep.stopOnError !== false}
-                      onChange={(e) =>
-                        updateStep(activeStep.id, { stopOnError: e.target.checked })
-                      }
-                      className="accent-indigo-500"
-                    />
-                    Stop flow if this step fails
-                  </label>
+                  <ToggleSettingRow
+                    label="Stop flow if this step fails"
+                    checked={activeStep.stopOnError !== false}
+                    onChange={(next) =>
+                      updateStep(activeStep.id, { stopOnError: next })
+                    }
+                  />
                 </div>
               )}
 

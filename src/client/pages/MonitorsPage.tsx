@@ -2,6 +2,7 @@ import { Activity, CheckCircle2, Play, Plus, Trash2, XCircle } from 'lucide-reac
 import { useEffect, useState } from 'react';
 import type { ApiFlow, MonitorConfig, MonitorRunRecord, ProjectData } from '../../shared/types';
 import { api } from '../api';
+import { ToggleSwitch } from '../components/shared/ToggleSwitch';
 import { useToast } from '../components/ToastProvider';
 
 export function MonitorsPage({ project }: { project: ProjectData }) {
@@ -99,18 +100,16 @@ export function MonitorsPage({ project }: { project: ProjectData }) {
                 key={m.id}
                 className="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/30 p-3"
               >
-                <input
-                  type="checkbox"
+                <ToggleSwitch
                   checked={m.enabled}
-                  onChange={(e) =>
+                  ariaLabel="Enable scheduled run"
+                  onChange={(enabled) =>
                     persist(
                       monitors.map((x) =>
-                        x.id === m.id ? { ...x, enabled: e.target.checked } : x
+                        x.id === m.id ? { ...x, enabled } : x
                       )
                     )
                   }
-                  className="h-4 w-4 accent-emerald-500"
-                  title="Enable scheduled run"
                 />
                 <input
                   type="text"
