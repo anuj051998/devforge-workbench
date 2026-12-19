@@ -268,12 +268,14 @@ export function Sidebar({
                           e.target.value ? e.target.value : null
                         )
                       }
-                      className="w-full appearance-none rounded border border-zinc-800/80 bg-zinc-900/70 px-2 py-1 pr-6 text-[11px] text-amber-200 focus:border-amber-500 focus:outline-none"
+                      className="w-full appearance-none rounded border border-zinc-800/80 bg-zinc-900/90 px-2 py-1 pr-6 text-[11px] text-amber-200 focus:border-amber-500 focus:outline-none"
                       title={`Active Environment for ${col.name}`}
                     >
-                      <option value="">{col.name}: No Env</option>
+                      <option value="" className="bg-zinc-900 text-zinc-200">
+                        {col.name}: No Env
+                      </option>
                       {(col.environments ?? []).map((ce) => (
-                        <option key={ce.id} value={ce.id}>
+                        <option key={ce.id} value={ce.id} className="bg-zinc-900 text-zinc-100">
                           {col.name} / {ce.name}
                         </option>
                       ))}
