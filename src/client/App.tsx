@@ -838,6 +838,19 @@ export function App() {
                 const saved = await api.saveConfig(updated);
                 setConfig(saved);
               }}
+              onSaveCollection={async (updatedCol) => {
+                await api.saveCollection(project.folderPath, updatedCol);
+                setProject((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        collections: prev.collections.map((c) =>
+                          c.id === updatedCol.id ? updatedCol : c
+                        ),
+                      }
+                    : prev
+                );
+              }}
               onSaveEnvironment={async (env) => {
                 const saved = await api.saveEnvironment(project.folderPath, env);
                 setProject((prev) => {
