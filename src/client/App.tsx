@@ -170,6 +170,11 @@ export function App() {
 
   const [showImportModal, setShowImportModal] = useState(false);
   const [showLoadTestModal, setShowLoadTestModal] = useState(false);
+  const [loadTestSeed, setLoadTestSeed] = useState<{
+    request: HttpRequestItem;
+    collectionId?: string;
+    key: number;
+  } | null>(null);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [showFindReplace, setShowFindReplace] = useState(false);
   const [showDevToolbox, setShowDevToolbox] = useState(false);
@@ -844,7 +849,7 @@ export function App() {
               }}
             />
           ) : page === 'load-test' ? (
-            <LoadTestPage project={project} />
+            <LoadTestPage project={project} seed={loadTestSeed} />
           ) : page === 'environments' ? (
             <EnvironmentsPage
               config={config}
@@ -1647,7 +1652,14 @@ export function App() {
                       }
                       onSend={handleSend}
                       onSave={handleSaveTab}
-                      onOpenLoadTest={() => setShowLoadTestModal(true)}
+                      onOpenLoadTest={() => {
+                        setLoadTestSeed({
+                          request: structuredClone(activeTab.request),
+                          collectionId: activeTab.collectionId,
+                          key: Date.now(),
+                        });
+                        navigate('load-test');
+                      }}
                       onPasteCurl={handlePasteCurl}
                     />
                   </div>

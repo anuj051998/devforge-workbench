@@ -18,10 +18,12 @@
     "@grpc/grpc-js": "^1.14.7",
     "@grpc/proto-loader": "^0.8.1",
     "@modelcontextprotocol/sdk": "^1.32.3",
+    "chart.js": "^4.6.3",
     "fastify": "^5.2.1",
     "js-yaml": "^4.1.0",
     "lucide-react": "^0.475.0",
     "react": "^19.0.0",
+    "react-chartjs-2": "^6.0.1",
     "react-dom": "^19.0.0",
     "undici": "^7.3.0",
     "ws": "^8.23.3"

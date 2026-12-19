@@ -1,5 +1,5 @@
 import { Download, Gauge, Play, Square } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   CollectionFolder,
   HttpMethod,
@@ -8,6 +8,11 @@ import type {
   ProjectData,
 } from '../../shared/types';
 import { api } from '../api';
+import {
+  BarMetricChart,
+  LatencyLineChart,
+  StatusDoughnutChart,
+} from '../components/shared/Charts';
 import { useToast } from '../components/ToastProvider';
 import { useRealtimeEvent } from '../realtime';
 
@@ -36,16 +41,37 @@ function flattenRequests(
   return out;
 }
 
-export function LoadTestPage({ project }: { project: ProjectData }) {
+export function LoadTestPage({
+  project,
+  seed,
+}: {
+  project: ProjectData;
+  seed?: { request: HttpRequestItem; collectionId?: string; key: number } | null;
+}) {
   const [reqFilter, setReqFilter] = useState('');
   const savedRequests = useMemo(() => {
     const all = flattenRequests(project);
     const q = reqFilter.trim().toLowerCase();
     return q ? all.filter((r) => r.label.toLowerCase().includes(q)) : all;
   }, [project, reqFilter]);
-  const [selectedIdx, setSelectedIdx] = useState<string>('custom');
-  const [method, setMethod] = useState<HttpMethod>('GET');
-  const [url, setUrl] = useState('https://httpbin.org/get?id={{$guid}}');
+  const [seededReq, setSeededReq] = useState<{
+    request: HttpRequestItem;
+    collectionId?: string;
+  } | null>(() => (seed ? { request: seed.request, collectionId: seed.collectionId } : null));
+  const [selectedIdx, setSelectedIdx] = useState<string>(seed ? 'seeded' : 'custom');
+  const [method, setMethod] = useState<HttpMethod>(seed?.request.method ?? 'GET');
+  const [url, setUrl] = useState(
+    seed?.request.url ?? 'https://httpbin.org/get?id={{$guid}}'
+  );
+
+  useEffect(() => {
+    if (!seed) return;
+    setSeededReq({ request: seed.request, collectionId: seed.collectionId });
+    setSelectedIdx('seeded');
+    setMethod(seed.request.method);
+    setUrl(seed.request.url);
+    setResult(null);
+  }, [seed?.key]);
   const [concurrency, setConcurrency] = useState(10);
   const [mode, setMode] = useState<'count' | 'duration'>('count');
   const [totalRequests, setTotalRequests] = useState(100);
@@ -87,11 +113,15 @@ export function LoadTestPage({ project }: { project: ProjectData }) {
   });
 
   const chosen =
-    selectedIdx !== 'custom' ? savedRequests[Number(selectedIdx)] : undefined;
+    selectedIdx === 'seeded' && seededReq
+      ? seededReq
+      : selectedIdx !== 'custom' && selectedIdx !== 'seeded'
+        ? savedRequests[Number(selectedIdx)]
+        : undefined;
 
   const handleRun = async () => {
     const req: HttpRequestItem = chosen
-      ? chosen.request
+      ? { ...chosen.request, method, url }
       : {
           id: 'adhoc-lt',
           kind: 'http',
@@ -218,9 +248,27 @@ export function LoadTestPage({ project }: { project: ProjectData }) {
             </div>
             <select
               value={selectedIdx}
-              onChange={(e) => setSelectedIdx(e.target.value)}
+              onChange={(e) => {
+                const v = e.target.value;
+                setSelectedIdx(v);
+                if (v === 'seeded' && seededReq) {
+                  setMethod(seededReq.request.method);
+                  setUrl(seededReq.request.url);
+                } else if (v !== 'custom') {
+                  const picked = savedRequests[Number(v)];
+                  if (picked) {
+                    setMethod(picked.request.method);
+                    setUrl(picked.request.url);
+                  }
+                }
+              }}
               className="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 text-zinc-100 focus:border-indigo-500 focus:outline-none"
             >
+              {seededReq && (
+                <option value="seeded">
+                  [HTTP Tab] [{seededReq.request.method}] {seededReq.request.name || seededReq.request.url}
+                </option>
+              )}
               <option value="custom">Custom URL / Ad-hoc Request</option>
               {savedRequests.map((item, idx) => (
                 <option key={item.request.id} value={String(idx)}>
@@ -230,25 +278,42 @@ export function LoadTestPage({ project }: { project: ProjectData }) {
             </select>
           </label>
 
-          {selectedIdx === 'custom' && (
-            <div className="flex gap-2">
-              <select
-                value={method}
-                onChange={(e) => setMethod(e.target.value as HttpMethod)}
-                className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-2 font-mono font-bold text-zinc-100"
-              >
-                {(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const).map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="text"
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
-              />
+          <div className="flex gap-2">
+            <select
+              value={method}
+              onChange={(e) => setMethod(e.target.value as HttpMethod)}
+              className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-2 font-mono font-bold text-zinc-100"
+            >
+              {(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const).map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+            <input
+              type="text"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
+            />
+          </div>
+
+          {chosen && (
+            <div className="flex flex-wrap items-center gap-2 rounded border border-indigo-500/30 bg-indigo-500/10 px-3 py-1.5 text-[11px] text-indigo-200">
+              <span className="font-semibold">Loaded Request Config:</span>
+              <span>Headers: {chosen.request.headers.filter((h) => h.enabled).length}</span>
+              <span>•</span>
+              <span>Params: {chosen.request.params.filter((p) => p.enabled).length}</span>
+              <span>•</span>
+              <span>Auth: {chosen.request.auth.type}</span>
+              <span>•</span>
+              <span>Body: {chosen.request.body.mode}</span>
+              {(chosen.request.preRequestScript || chosen.request.postResponseScript) && (
+                <>
+                  <span>•</span>
+                  <span>Scripts enabled</span>
+                </>
+              )}
             </div>
           )}
 
@@ -377,99 +442,85 @@ export function LoadTestPage({ project }: { project: ProjectData }) {
               <Metric label="Data Total" value={formatBytes(result.totalBytes)} />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               {/* Latency Distribution Histogram */}
               <div className="rounded-lg border border-zinc-800 bg-zinc-900/30 p-4">
                 <h2 className="mb-3 font-semibold text-zinc-200">
                   Response Time Distribution
                 </h2>
-                <div className="flex flex-col gap-2">
-                  {(result.latencyBuckets ?? []).map((b) => {
-                    const pct = Math.max(
-                      b.count > 0 ? 4 : 0,
-                      Math.round((b.count / maxBucket) * 100)
-                    );
-                    return (
-                      <div key={b.label} className="flex items-center gap-2">
-                        <span className="w-20 shrink-0 font-mono text-[11px] text-zinc-400">
-                          {b.label}
-                        </span>
-                        <div className="h-4 flex-1 overflow-hidden rounded bg-zinc-900/80">
-                          <div
-                            style={{ width: `${pct}%` }}
-                            className="h-full rounded bg-indigo-500"
-                          />
-                        </div>
-                        <span className="w-10 shrink-0 text-right font-mono text-zinc-300">
-                          {b.count}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
+                <BarMetricChart
+                  labels={(result.latencyBuckets ?? []).map((b) => b.label)}
+                  datasets={[
+                    {
+                      label: 'Requests',
+                      data: (result.latencyBuckets ?? []).map((b) => b.count),
+                      backgroundColor: '#6366f1',
+                    },
+                  ]}
+                  heightClass="h-52"
+                />
               </div>
 
-              {/* Latency Percentiles Bar Chart */}
+              {/* Latency Percentiles Chart */}
               <div className="rounded-lg border border-zinc-800 bg-zinc-900/30 p-4">
                 <h2 className="mb-3 font-semibold text-zinc-200">
                   Latency Percentiles
                 </h2>
-                <div className="flex flex-col gap-2">
-                  {(
-                    [
-                      ['Min', result.minMs, 'bg-emerald-500'],
-                      ['Avg', result.avgMs, 'bg-sky-500'],
-                      ['p50', result.p50Ms, 'bg-indigo-500'],
-                      ['p95', result.p95Ms, 'bg-amber-500'],
-                      ['p99', result.p99Ms, 'bg-rose-500'],
-                      ['Max', result.maxMs, 'bg-rose-600'],
-                    ] as const
-                  ).map(([lbl, ms, color]) => {
-                    const pct = Math.max(
-                      ms > 0 ? 4 : 0,
-                      Math.round((ms / Math.max(1, result.maxMs)) * 100)
-                    );
-                    return (
-                      <div key={lbl} className="flex items-center gap-2">
-                        <span className="w-10 shrink-0 font-mono text-[11px] text-zinc-400">
-                          {lbl}
-                        </span>
-                        <div className="h-4 flex-1 overflow-hidden rounded bg-zinc-900/80">
-                          <div style={{ width: `${pct}%` }} className={`h-full rounded ${color}`} />
-                        </div>
-                        <span className="w-16 shrink-0 text-right font-mono text-zinc-200">
-                          {ms} ms
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
+                <BarMetricChart
+                  labels={['Min', 'Avg', 'p50', 'p95', 'p99', 'Max']}
+                  datasets={[
+                    {
+                      label: 'Latency (ms)',
+                      data: [
+                        result.minMs,
+                        result.avgMs,
+                        result.p50Ms,
+                        result.p95Ms,
+                        result.p99Ms,
+                        result.maxMs,
+                      ],
+                      backgroundColor: [
+                        '#10b981',
+                        '#38bdf8',
+                        '#6366f1',
+                        '#f59e0b',
+                        '#f43f5e',
+                        '#e11d48',
+                      ],
+                    },
+                  ]}
+                  unit="ms"
+                  heightClass="h-52"
+                />
               </div>
             </div>
 
-            {/* Latency Timeline Sparkline */}
-            {result.latencyTimeline && result.latencyTimeline.length > 0 && (
+            {/* Latency Line Chart & Status Breakdown */}
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+              {result.latencyTimeline && result.latencyTimeline.length > 0 && (
+                <div className="rounded-lg border border-zinc-800 bg-zinc-900/30 p-4 lg:col-span-2">
+                  <h2 className="mb-3 font-semibold text-zinc-200">
+                    Latency Over Run (Sampled Requests)
+                  </h2>
+                  <LatencyLineChart
+                    labels={result.latencyTimeline.map((_, i) => `#${i + 1}`)}
+                    values={result.latencyTimeline}
+                    p95Ms={result.p95Ms}
+                    heightClass="h-56"
+                  />
+                </div>
+              )}
+
               <div className="rounded-lg border border-zinc-800 bg-zinc-900/30 p-4">
                 <h2 className="mb-3 font-semibold text-zinc-200">
-                  Latency Over Run (Sampled Requests)
+                  Status Code Breakdown
                 </h2>
-                <div className="flex h-24 items-end gap-1 rounded border border-zinc-800/80 bg-zinc-950/60 p-2">
-                  {result.latencyTimeline.map((ms, i) => {
-                    const hPct = Math.max(6, Math.round((ms / maxTimeline) * 100));
-                    return (
-                      <div
-                        key={i}
-                        style={{ height: `${hPct}%` }}
-                        title={`${ms} ms`}
-                        className={`flex-1 rounded-t ${
-                          ms > result.p95Ms ? 'bg-amber-500' : 'bg-indigo-500'
-                        }`}
-                      />
-                    );
-                  })}
-                </div>
+                <StatusDoughnutChart
+                  statusCounts={result.statusCounts}
+                  heightClass="h-56"
+                />
               </div>
-            )}
+            </div>
 
             <div className="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/30 px-4 py-2.5">
               <span className="text-zinc-400">Status Codes:</span>

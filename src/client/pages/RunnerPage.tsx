@@ -22,6 +22,11 @@ import type {
   ProjectData,
 } from '../../shared/types';
 import { api } from '../api';
+import {
+  BarMetricChart,
+  LatencyLineChart,
+  StatusDoughnutChart,
+} from '../components/shared/Charts';
 import { methodColor } from '../components/Sidebar';
 import { useToast } from '../components/ToastProvider';
 
@@ -887,35 +892,44 @@ export function RunnerPage({ project }: { project: ProjectData }) {
                     />
                   </div>
 
-                  {/* Latency Bars */}
-                  <div className="mb-4 flex flex-col gap-2">
-                    {sortedEndpoints.map((ep) => {
-                      const pct = Math.max(4, Math.round((ep.avgMs / maxEndpointMs) * 100));
-                      return (
-                        <div key={ep.requestId} className="flex items-center gap-3">
-                          <span
-                            className={`w-12 shrink-0 font-mono text-[10px] font-bold ${methodColor(
-                              ep.method
-                            )}`}
-                          >
-                            {ep.method}
-                          </span>
-                          <span className="w-40 shrink-0 truncate text-zinc-300">
-                            {ep.name}
-                          </span>
-                          <div className="h-3.5 flex-1 overflow-hidden rounded bg-zinc-950">
-                            <div
-                              className="h-full rounded bg-gradient-to-r from-indigo-600 to-sky-400"
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                          <span className="w-16 shrink-0 text-right font-mono text-zinc-300">
-                            {ep.avgMs} ms
-                          </span>
+                  {/* Per-Endpoint Avg vs p95 Latency Chart & Call Trend */}
+                  {sortedEndpoints.length > 0 && (
+                    <div className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+                      <div className="rounded border border-zinc-800/80 bg-zinc-950/60 p-3">
+                        <div className="mb-2 text-[11px] font-semibold text-zinc-300">
+                          Per-Endpoint Avg vs p95 Latency
                         </div>
-                      );
-                    })}
-                  </div>
+                        <BarMetricChart
+                          labels={sortedEndpoints.map((ep) => ep.name)}
+                          datasets={[
+                            {
+                              label: 'Avg (ms)',
+                              data: sortedEndpoints.map((ep) => ep.avgMs),
+                              backgroundColor: '#6366f1',
+                            },
+                            {
+                              label: 'p95 (ms)',
+                              data: sortedEndpoints.map((ep) => ep.p95Ms),
+                              backgroundColor: '#f59e0b',
+                            },
+                          ]}
+                          unit="ms"
+                          heightClass="h-48"
+                        />
+                      </div>
+                      <div className="rounded border border-zinc-800/80 bg-zinc-950/60 p-3">
+                        <div className="mb-2 text-[11px] font-semibold text-zinc-300">
+                          Request Latency Over Run
+                        </div>
+                        <LatencyLineChart
+                          labels={liveItems.slice(-80).map((_, i) => `#${i + 1}`)}
+                          values={liveItems.slice(-80).map((it) => it.durationMs)}
+                          p95Ms={stats.p95Ms}
+                          heightClass="h-48"
+                        />
+                      </div>
+                    </div>
+                  )}
 
                   {/* Full Stats Table */}
                   <div className="overflow-x-auto rounded border border-zinc-800">
@@ -1000,28 +1014,11 @@ export function RunnerPage({ project }: { project: ProjectData }) {
                       Total: {stats.totalRequests}
                     </span>
                   </div>
-                  <div className="mb-3 flex h-2.5 w-full overflow-hidden rounded-full bg-zinc-950">
-                    {Object.entries(stats.statusCounts).map(([code, count]) => {
-                      const pct =
-                        stats.totalRequests > 0
-                          ? (count / stats.totalRequests) * 100
-                          : 0;
-                      const bg = code.startsWith('2')
-                        ? 'bg-emerald-500'
-                        : code.startsWith('3')
-                          ? 'bg-sky-500'
-                          : code.startsWith('4')
-                            ? 'bg-amber-500'
-                            : 'bg-rose-500';
-                      return (
-                        <div
-                          key={code}
-                          title={`${code}: ${count} (${pct.toFixed(1)}%)`}
-                          className={bg}
-                          style={{ width: `${pct}%` }}
-                        />
-                      );
-                    })}
+                  <div className="mb-3">
+                    <StatusDoughnutChart
+                      statusCounts={stats.statusCounts}
+                      heightClass="h-40"
+                    />
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {Object.entries(stats.statusCounts).map(([code, count]) => (
