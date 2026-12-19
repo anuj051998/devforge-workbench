@@ -39,16 +39,20 @@ export interface BootstrapResponse {
 }
 
 async function jsonFetch<T>(url: string, init?: RequestInit): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (init?.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
   const res = await fetch(url, {
     ...init,
     headers: {
-      'Content-Type': 'application/json',
+      ...headers,
       ...(init?.headers ?? {}),
     },
   });
   const data = await res.json();
   if (!res.ok) {
-    throw new Error(data?.error ?? `Request failed (${res.status})`);
+    throw new Error(data?.error ?? data?.message ?? `Request failed (${res.status})`);
   }
   return data as T;
 }

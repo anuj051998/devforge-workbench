@@ -1615,8 +1615,13 @@ export function App() {
           message={confirmState.message}
           onCancel={() => setConfirmState(null)}
           onConfirm={async () => {
-            await confirmState.onConfirm();
-            setConfirmState(null);
+            try {
+              await confirmState.onConfirm();
+            } catch (err) {
+              notify(err instanceof Error ? err.message : 'Action failed', 'error');
+            } finally {
+              setConfirmState(null);
+            }
           }}
         />
       )}
