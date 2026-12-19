@@ -6,15 +6,21 @@ import { useToast } from '../../../components/ToastProvider';
 
 type CSharpAttrMode = 'system-text-json' | 'newtonsoft' | 'none';
 type CSharpNamingMode = 'pascal' | 'camel' | 'original';
+type CSharpIgnoreMode = 'none' | 'when-writing-null' | 'ignore-null-fields';
 
 interface CSharpOptions {
   rootName: string;
+  namespace: string;
   attrMode: CSharpAttrMode;
   naming: CSharpNamingMode;
+  ignoreMode: CSharpIgnoreMode;
   useRecord: boolean;
+  useSealed: boolean;
+  useRequired: boolean;
   useArray: boolean;
   nullable: boolean;
   useInit: boolean;
+  detectDatesGuids: boolean;
 }
 
 function evaluateSimplePath(data: unknown, expr: string): unknown {
@@ -99,12 +105,18 @@ function toCSharpIdentifier(
   return /^\d/.test(out) ? `_${out}` : out;
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+
 function generateCSharpClasses(val: unknown, opts: CSharpOptions): string {
   const classes: string[] = [];
   const seen = new Set<string>();
   const q = opts.nullable ? '?' : '';
   const setter = opts.useInit ? 'init' : 'set';
   const keyword = opts.useRecord ? 'record' : 'class';
+  const sealedKw = opts.useSealed ? 'sealed ' : '';
+  const reqKw = opts.useRequired ? 'required ' : '';
+  let usesGuidOrDate = false;
 
   const inferType = (v: unknown, hint: string): string => {
     if (v === null || v === undefined) return 'object?';
@@ -121,21 +133,41 @@ function generateCSharpClasses(val: unknown, opts: CSharpOptions): string {
           .map(([k, fv]) => {
             const propName = toCSharpIdentifier(k, opts.naming);
             const csType = inferType(fv, toCSharpIdentifier(k, 'pascal'));
-            const attrLine =
-              opts.attrMode === 'system-text-json'
-                ? `    [JsonPropertyName(${JSON.stringify(k)})]\n`
-                : opts.attrMode === 'newtonsoft'
-                  ? `    [JsonProperty(${JSON.stringify(k)})]\n`
-                  : '';
-            return `${attrLine}    public ${csType} ${propName} { get; ${setter}; }`;
+            const attrs: string[] = [];
+            if (opts.attrMode === 'system-text-json') {
+              attrs.push(`    [JsonPropertyName(${JSON.stringify(k)})]`);
+            } else if (opts.attrMode === 'newtonsoft') {
+              attrs.push(`    [JsonProperty(${JSON.stringify(k)})]`);
+            }
+            if (opts.ignoreMode === 'when-writing-null') {
+              if (opts.attrMode === 'newtonsoft') {
+                attrs.push('    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]');
+              } else {
+                attrs.push('    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]');
+              }
+            } else if (opts.ignoreMode === 'ignore-null-fields' && fv === null) {
+              attrs.push('    [JsonIgnore]');
+            }
+            const attrBlock = attrs.length ? `${attrs.join('\n')}\n` : '';
+            return `${attrBlock}    public ${reqKw}${csType} ${propName} { get; ${setter}; }`;
           })
           .join('\n\n');
-        classes.push(`public ${keyword} ${clsName}\n{\n${props}\n}`);
+        classes.push(`public ${sealedKw}${keyword} ${clsName}\n{\n${props}\n}`);
       }
       return `${clsName}${q}`;
     }
     if (typeof v === 'boolean') return `bool${q}`;
     if (typeof v === 'number') return `${Number.isInteger(v) ? 'int' : 'double'}${q}`;
+    if (typeof v === 'string' && opts.detectDatesGuids) {
+      if (UUID_RE.test(v)) {
+        usesGuidOrDate = true;
+        return `Guid${q}`;
+      }
+      if (ISO_DATE_RE.test(v)) {
+        usesGuidOrDate = true;
+        return `DateTime${q}`;
+      }
+    }
     return `string${q}`;
   };
 
@@ -147,18 +179,27 @@ function generateCSharpClasses(val: unknown, opts: CSharpOptions): string {
   }
 
   const usings: string[] = [];
+  if (usesGuidOrDate) usings.push('using System;');
   if (!opts.useArray) usings.push('using System.Collections.Generic;');
-  if (opts.attrMode === 'system-text-json') {
-    usings.push('using System.Text.Json.Serialization;');
-  } else if (opts.attrMode === 'newtonsoft') {
+  if (
+    opts.attrMode === 'system-text-json' ||
+    opts.ignoreMode !== 'none'
+  ) {
+    if (opts.attrMode !== 'newtonsoft') {
+      usings.push('using System.Text.Json.Serialization;');
+    }
+  }
+  if (opts.attrMode === 'newtonsoft') {
     usings.push('using Newtonsoft.Json;');
   }
 
-  return `${usings.length ? `${usings.join('\n')}\n\n` : ''}${classes.reverse().join('\n\n')}`;
+  const ns = opts.namespace.trim();
+  const nsLine = ns ? `namespace ${ns};\n\n` : '';
+  return `${usings.length ? `${usings.join('\n')}\n\n` : ''}${nsLine}${classes.reverse().join('\n\n')}`;
 }
 
 const CODE_TOKEN_RE =
-  /(\/\/[^\n]*|"(?:\\.|[^"\\])*"|\b(?:using|public|private|protected|internal|class|record|struct|interface|export|type|get|set|init|string|int|double|bool|object|number|boolean|unknown|null|void|List)\b|\[[A-Za-z0-9_]+(?:\([^\]]*\))?\]|\b[A-Z][A-Za-z0-9_]*\b|-?\d+(?:\.\d+)?)/g;
+  /(\/\/[^\n]*|"(?:\\.|[^"\\])*"|\b(?:using|namespace|public|private|protected|internal|sealed|required|class|record|struct|interface|export|type|get|set|init|string|int|double|bool|object|DateTime|Guid|number|boolean|unknown|null|void|List)\b|\[[A-Za-z0-9_]+(?:\([^\]]*\))?\]|\b[A-Z][A-Za-z0-9_]*\b|-?\d+(?:\.\d+)?)/g;
 
 function CodeSyntaxHighlight({
   code,
@@ -206,13 +247,13 @@ function CodeSyntaxHighlight({
       else if (tok.startsWith('"')) cls = 'text-emerald-400';
       else if (tok.startsWith('[')) cls = 'text-amber-300';
       else if (
-        /^(using|public|private|protected|internal|class|record|struct|interface|export|type|get|set|init)$/.test(
+        /^(using|namespace|public|private|protected|internal|sealed|required|class|record|struct|interface|export|type|get|set|init)$/.test(
           tok
         )
       ) {
         cls = 'text-violet-400 font-medium';
       } else if (
-        /^(string|int|double|bool|object|number|boolean|unknown|null|void|List)$/.test(
+        /^(string|int|double|bool|object|DateTime|Guid|number|boolean|unknown|null|void|List)$/.test(
           tok
         )
       ) {
@@ -320,12 +361,17 @@ export function JsonExplorer() {
   );
   const [csOpts, setCsOpts] = useState<CSharpOptions>({
     rootName: 'RootObject',
+    namespace: '',
     attrMode: 'system-text-json',
     naming: 'pascal',
+    ignoreMode: 'none',
     useRecord: false,
+    useSealed: false,
+    useRequired: false,
     useArray: false,
     nullable: false,
     useInit: false,
+    detectDatesGuids: true,
   });
 
   const highlightScrollRef = useRef<HTMLDivElement>(null);
@@ -437,7 +483,20 @@ export function JsonExplorer() {
               onChange={(e) =>
                 setCsOpts((o) => ({ ...o, rootName: e.target.value }))
               }
-              className="w-28 rounded border border-zinc-800 bg-zinc-950 px-2 py-0.5 font-mono text-[11px] text-zinc-100"
+              className="w-24 rounded border border-zinc-800 bg-zinc-950 px-2 py-0.5 font-mono text-[11px] text-zinc-100"
+            />
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <span className="text-[11px] text-zinc-500">Namespace:</span>
+            <input
+              type="text"
+              value={csOpts.namespace}
+              onChange={(e) =>
+                setCsOpts((o) => ({ ...o, namespace: e.target.value }))
+              }
+              placeholder="Optional"
+              className="w-28 rounded border border-zinc-800 bg-zinc-950 px-2 py-0.5 font-mono text-[11px] text-zinc-100 placeholder-zinc-600"
             />
           </div>
 
@@ -453,9 +512,27 @@ export function JsonExplorer() {
               }
               className="rounded border border-zinc-800 bg-zinc-950 px-2 py-0.5 text-[11px] text-zinc-200"
             >
-              <option value="system-text-json">[JsonPropertyName] (System.Text.Json)</option>
-              <option value="newtonsoft">[JsonProperty] (Newtonsoft.Json)</option>
-              <option value="none">No Attributes</option>
+              <option value="system-text-json">[JsonPropertyName]</option>
+              <option value="newtonsoft">[JsonProperty]</option>
+              <option value="none">None</option>
+            </select>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <span className="text-[11px] text-zinc-500">JsonIgnore:</span>
+            <select
+              value={csOpts.ignoreMode}
+              onChange={(e) =>
+                setCsOpts((o) => ({
+                  ...o,
+                  ignoreMode: e.target.value as CSharpIgnoreMode,
+                }))
+              }
+              className="rounded border border-zinc-800 bg-zinc-950 px-2 py-0.5 text-[11px] text-zinc-200"
+            >
+              <option value="none">None</option>
+              <option value="when-writing-null">WhenWritingNull</option>
+              <option value="ignore-null-fields">[JsonIgnore] on null</option>
             </select>
           </div>
 
@@ -473,7 +550,7 @@ export function JsonExplorer() {
             >
               <option value="pascal">PascalCase</option>
               <option value="camel">camelCase</option>
-              <option value="original">Keep Original</option>
+              <option value="original">Original</option>
             </select>
           </div>
 
@@ -486,6 +563,39 @@ export function JsonExplorer() {
               }
             />
             <span>record</span>
+          </label>
+
+          <label className="flex cursor-pointer items-center gap-1 text-[11px]">
+            <input
+              type="checkbox"
+              checked={csOpts.useSealed}
+              onChange={(e) =>
+                setCsOpts((o) => ({ ...o, useSealed: e.target.checked }))
+              }
+            />
+            <span>sealed</span>
+          </label>
+
+          <label className="flex cursor-pointer items-center gap-1 text-[11px]">
+            <input
+              type="checkbox"
+              checked={csOpts.useRequired}
+              onChange={(e) =>
+                setCsOpts((o) => ({ ...o, useRequired: e.target.checked }))
+              }
+            />
+            <span>required</span>
+          </label>
+
+          <label className="flex cursor-pointer items-center gap-1 text-[11px]">
+            <input
+              type="checkbox"
+              checked={csOpts.detectDatesGuids}
+              onChange={(e) =>
+                setCsOpts((o) => ({ ...o, detectDatesGuids: e.target.checked }))
+              }
+            />
+            <span>DateTime/Guid</span>
           </label>
 
           <label className="flex cursor-pointer items-center gap-1 text-[11px]">
