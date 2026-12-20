@@ -55,6 +55,7 @@ import {
 import { runLoadTest } from './loadTester.js';
 import {
   getMockServerStatus,
+  resetStatefulMockResources,
   startMockServer,
   stopMockServer,
 } from './mockServer.js';
@@ -75,8 +76,11 @@ import {
   readMcpResource,
 } from './mcpManager.js';
 import {
+  type ChaosRule,
   clearProxyEntries,
+  getChaosRules,
   getProxyStatus,
+  setChaosRules,
   startProxyCapture,
   stopProxyCapture,
   toHttpRequestItem,
@@ -1208,6 +1212,14 @@ app.post('/api/proxy/clear', async () => {
   clearProxyEntries();
   return getProxyStatus();
 });
+
+app.get('/api/proxy/chaos', async () => ({ rules: getChaosRules() }));
+
+app.post<{ Body: { rules?: ChaosRule[] } }>('/api/proxy/chaos', async (req) => {
+  return { rules: setChaosRules(req.body?.rules ?? []) };
+});
+
+app.post('/api/mock/reset-state', async () => resetStatefulMockResources());
 
 app.post<{ Body: { folderPath: string; collectionId: string; entryIds: string[] } }>(
   '/api/proxy/save',

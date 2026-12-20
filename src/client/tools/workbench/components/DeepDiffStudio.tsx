@@ -1,5 +1,9 @@
 import { ArrowLeftRight, Copy, GitCompare, Upload } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  EditorFindReplaceBar,
+  useEditorFindShortcut,
+} from '../../../components/EditorFindReplaceBar';
 import { ResizableSplit } from '../../../components/ResizableSplit';
 import { useToast } from '../../../components/ToastProvider';
 
@@ -201,6 +205,11 @@ export function DeepDiffStudio({
     };
   }, [left, right, mode, ignoreKeyOrder, ignoreDynamic, onlyChanges]);
 
+  const leftRef = useRef<HTMLTextAreaElement>(null);
+  const rightRef = useRef<HTMLTextAreaElement>(null);
+  const leftFind = useEditorFindShortcut(leftRef);
+  const rightFind = useEditorFindShortcut(rightRef);
+
   return (
     <div className="flex flex-1 flex-col overflow-hidden bg-zinc-950">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 px-4 py-2.5">
@@ -292,24 +301,44 @@ export function DeepDiffStudio({
         storageKey="lp-split-deep-diff"
         className="h-56 shrink-0 border-b border-zinc-800"
         left={
-          <div className="flex h-full flex-col">
+          <div className="flex h-full flex-col" onKeyDown={leftFind.onFindKeyDown}>
             <div className="flex items-center justify-between bg-zinc-900/50 px-3 py-1 text-[11px] font-medium text-zinc-400">
               <span>Left (Baseline / UAT)</span>
-              <label className="flex cursor-pointer items-center gap-1 text-[10px] text-zinc-300 hover:text-white">
-                <Upload className="h-3 w-3" /> Load
-                <input
-                  type="file"
-                  accept=".json,.env,.txt"
-                  className="hidden"
-                  onChange={async (e) => {
-                    const f = e.target.files?.[0];
-                    if (f) setLeft(await f.text());
-                    e.target.value = '';
-                  }}
-                />
-              </label>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={leftFind.openFind}
+                  className="text-[10px] text-zinc-400 hover:text-zinc-200"
+                >
+                  Ctrl+F
+                </button>
+                <label className="flex cursor-pointer items-center gap-1 text-[10px] text-zinc-300 hover:text-white">
+                  <Upload className="h-3 w-3" /> Load
+                  <input
+                    type="file"
+                    accept=".json,.env,.txt"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      if (f) setLeft(await f.text());
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+              </div>
             </div>
+            <EditorFindReplaceBar
+              open={leftFind.findOpen}
+              showReplace={leftFind.showReplace}
+              onToggleReplace={leftFind.toggleReplace}
+              onClose={leftFind.closeFind}
+              text={left}
+              onChangeText={setLeft}
+              textareaRef={leftRef}
+              initialQuery={leftFind.seedQuery}
+            />
             <textarea
+              ref={leftRef}
               value={left}
               onChange={(e) => setLeft(e.target.value)}
               spellCheck={false}
@@ -318,24 +347,44 @@ export function DeepDiffStudio({
           </div>
         }
         right={
-          <div className="flex h-full flex-col">
+          <div className="flex h-full flex-col" onKeyDown={rightFind.onFindKeyDown}>
           <div className="flex items-center justify-between bg-zinc-900/50 px-3 py-1 text-[11px] font-medium text-zinc-400">
             <span>Right (Target / Prod)</span>
-            <label className="flex cursor-pointer items-center gap-1 text-[10px] text-zinc-300 hover:text-white">
-              <Upload className="h-3 w-3" /> Load
-              <input
-                type="file"
-                accept=".json,.env,.txt"
-                className="hidden"
-                onChange={async (e) => {
-                  const f = e.target.files?.[0];
-                  if (f) setRight(await f.text());
-                  e.target.value = '';
-                }}
-              />
-            </label>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={rightFind.openFind}
+                className="text-[10px] text-zinc-400 hover:text-zinc-200"
+              >
+                Ctrl+F
+              </button>
+              <label className="flex cursor-pointer items-center gap-1 text-[10px] text-zinc-300 hover:text-white">
+                <Upload className="h-3 w-3" /> Load
+                <input
+                  type="file"
+                  accept=".json,.env,.txt"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    if (f) setRight(await f.text());
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+            </div>
           </div>
+          <EditorFindReplaceBar
+            open={rightFind.findOpen}
+            showReplace={rightFind.showReplace}
+            onToggleReplace={rightFind.toggleReplace}
+            onClose={rightFind.closeFind}
+            text={right}
+            onChangeText={setRight}
+            textareaRef={rightRef}
+            initialQuery={rightFind.seedQuery}
+          />
           <textarea
+            ref={rightRef}
             value={right}
             onChange={(e) => setRight(e.target.value)}
             spellCheck={false}

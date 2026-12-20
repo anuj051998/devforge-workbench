@@ -51,6 +51,7 @@ import { LoadTestModal } from './components/LoadTestModal';
 import { ImportModal } from './components/Modals';
 import { ProxyCaptureDrawer } from './components/ProxyCaptureDrawer';
 import { RequestEditor } from './components/RequestEditor';
+import { ResizableSplit } from './components/ResizableSplit';
 import { ResponseViewer } from './components/ResponseViewer';
 import { methodColor, Sidebar } from './components/Sidebar';
 import { useToast } from './components/ToastProvider';
@@ -1741,19 +1742,101 @@ export function App() {
                   }
                   onSave={handleSaveTab}
                 />
+              ) : appSettings.splitLayout === 'horizontal' ? (
+                <ResizableSplit
+                  storageKey="lp-split-http-horizontal"
+                  defaultRatio={50}
+                  left={
+                    <div className="flex h-full flex-col overflow-y-auto">
+                      <RequestEditor
+                        request={activeTab.request}
+                        isDirty={activeTab.isDirty}
+                        isSending={isSending}
+                        canSave={Boolean(activeTab.collectionId)}
+                        folderPath={project.folderPath}
+                        tabSize={appSettings.tabSize}
+                        showLineNumbers={appSettings.showLineNumbers}
+                        autoClosePairs={appSettings.autoClosePairs}
+                        availableVars={(() => {
+                          const map: Record<string, string> = {};
+                          const activeEnv = project.environments.find(
+                            (e) => e.id === project.activeEnvironmentId
+                          );
+                          const col = project.collections.find(
+                            (c) => c.id === activeTab.collectionId
+                          );
+                          const colEnv = col?.environments?.find(
+                            (e) => e.id === col.activeEnvironmentId
+                          );
+                          for (const list of [
+                            config.globalVariables,
+                            project.variables ?? [],
+                            activeEnv?.variables ?? [],
+                            col?.variables ?? [],
+                            colEnv?.variables ?? [],
+                          ]) {
+                            for (const item of list) {
+                              if (item.enabled && item.key.trim()) {
+                                map[item.key.trim()] = item.secret ? '••••••' : item.value;
+                              }
+                            }
+                          }
+                          return map;
+                        })()}
+                        onChange={(updated) =>
+                          updateActiveRequestTab({ request: updated, isDirty: true })
+                        }
+                        onSend={handleSend}
+                        onSave={handleSaveTab}
+                        onOpenLoadTest={() => {
+                          setLoadTestSeed({
+                            request: structuredClone(activeTab.request),
+                            collectionId: activeTab.collectionId,
+                            key: Date.now(),
+                          });
+                          navigate('load-test');
+                        }}
+                        onPasteCurl={handlePasteCurl}
+                      />
+                    </div>
+                  }
+                  right={
+                    <ResponseViewer
+                      response={activeTab.response}
+                      previousResponse={activeTab.previousResponse}
+                      examples={activeTab.request.examples ?? []}
+                      onSaveExample={(example) => {
+                        updateActiveRequestTab({
+                          request: {
+                            ...activeTab.request,
+                            examples: [...(activeTab.request.examples ?? []), example],
+                          },
+                          isDirty: true,
+                        });
+                      }}
+                      onGenerateSchema={(schemaJson) => {
+                        updateActiveRequestTab({
+                          request: {
+                            ...activeTab.request,
+                            responseSchema: schemaJson,
+                          },
+                          isDirty: true,
+                        });
+                      }}
+                      onSendToTools={(tab, payload) => {
+                        setToolsSeed({ tab, ...payload, key: Date.now() });
+                        navigate('tools');
+                      }}
+                      isSending={isSending}
+                      previewCapKb={appSettings.previewCapKb}
+                      fontSize={appSettings.editorFontSize}
+                      wordWrap={appSettings.wordWrap}
+                    />
+                  }
+                />
               ) : (
-                <div
-                  className={`flex flex-1 overflow-hidden ${
-                    appSettings.splitLayout === 'horizontal' ? 'flex-row' : 'flex-col'
-                  }`}
-                >
-                  <div
-                    className={
-                      appSettings.splitLayout === 'horizontal'
-                        ? 'flex w-1/2 flex-col overflow-y-auto border-r border-zinc-800'
-                        : 'flex flex-col'
-                    }
-                  >
+                <div className="flex flex-1 flex-col overflow-hidden">
+                  <div className="flex flex-col">
                     <RequestEditor
                       request={activeTab.request}
                       isDirty={activeTab.isDirty}

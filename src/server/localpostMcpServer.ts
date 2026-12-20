@@ -10,12 +10,24 @@ import type {
   MockRouteConfig,
 } from '../shared/types.js';
 import { runCollection } from './collectionRunner.js';
+import { checkContractDrift } from './controllers/contractGuardService.js';
+import {
+  buildAutoWiredFlowFromTraffic,
+  generateSequenceDiagram,
+} from './controllers/sequenceGeneratorService.js';
+import { runShadowReplay } from './controllers/shadowReplayService.js';
+import { queryJsonData } from './controllers/workbenchService.js';
 import { runApiFlow } from './flowRunner.js';
 import { executeHttpRequest } from './httpRunner.js';
 import { parseCurlCommand, parseOpenApiSpec } from './importers.js';
 import { runLoadTest } from './loadTester.js';
 import { startMockServer, stopMockServer } from './mockServer.js';
 import { exportCollectionAsOpenApi } from './openApiExporter.js';
+import {
+  getProxyStatus,
+  startProxyCapture,
+  stopProxyCapture,
+} from './proxyCapture.js';
 import { validateJsonSchema } from './schemaValidator.js';
 import { runScriptAsync } from './scriptRunner.js';
 import {
@@ -681,6 +693,158 @@ export function createLocalPostMcpServer(): McpServer {
       });
       return okText(result);
     }
+  );
+
+  server.registerTool(
+    'run_shadow_replay',
+    {
+      description: 'Replay requests against two base URLs concurrently and diff responses for parity/drift/breaking changes',
+      inputSchema: {
+        baseUrlA: z.string(),
+        baseUrlB: z.string(),
+        ignoreFields: z.array(z.string()).optional(),
+        requests: z.array(
+          z.object({
+            id: z.string().optional(),
+            name: z.string().optional(),
+            method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']).default('GET'),
+            urlOrPath: z.string(),
+            body: z.string().optional(),
+          })
+        ),
+      },
+    },
+    async ({ baseUrlA, baseUrlB, ignoreFields, requests }) => {
+      const result = await runShadowReplay({
+        baseUrlA,
+        baseUrlB,
+        ignoreFields,
+        requests: requests.map((r, i) => ({
+          id: r.id ?? `req-${i}`,
+          name: r.name ?? `${r.method} ${r.urlOrPath}`,
+          method: r.method,
+          urlOrPath: r.urlOrPath,
+          body: r.body,
+        })),
+      });
+      return okText(result);
+    }
+  );
+
+  server.registerTool(
+    'check_contract_drift',
+    {
+      description: 'Check target JSON or live URL against a baseline JSON schema for breaking changes',
+      inputSchema: {
+        baselineJson: z.string(),
+        baselineStatus: z.number().optional(),
+        targetJson: z.string().optional(),
+        targetUrl: z.string().optional(),
+        method: z.string().optional(),
+      },
+    },
+    async (args) => okText(await checkContractDrift(args))
+  );
+
+  server.registerTool(
+    'query_json',
+    {
+      description: 'Query JSON payloads using SQL-over-JSON (table data + auto child tables) or JSONPath',
+      inputSchema: {
+        jsonText: z.string(),
+        mode: z.enum(['sql', 'jsonpath']).default('sql'),
+        queryExpr: z.string(),
+      },
+    },
+    async ({ jsonText, mode, queryExpr }) =>
+      okText(queryJsonData(jsonText, mode, queryExpr))
+  );
+
+  server.registerTool(
+    'generate_sequence_diagram',
+    {
+      description: 'Generate a Mermaid sequenceDiagram from captured or provided HTTP traffic items',
+      inputSchema: {
+        groupBy: z.enum(['host', 'prefix']).optional(),
+        clientLabel: z.string().optional(),
+        items: z
+          .array(
+            z.object({
+              id: z.string().optional(),
+              method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']),
+              url: z.string(),
+              status: z.number(),
+              durationMs: z.number().default(0),
+            })
+          )
+          .optional(),
+      },
+    },
+    async ({ groupBy, clientLabel, items }) => {
+      const sourceItems =
+        items && items.length > 0
+          ? items.map((x, i) => ({ ...x, id: x.id ?? `item-${i}` }))
+          : [...getProxyStatus().entries].reverse();
+      return okText(
+        generateSequenceDiagram({ items: sourceItems, groupBy, clientLabel })
+      );
+    }
+  );
+
+  server.registerTool(
+    'traffic_to_flow',
+    {
+      description: 'Convert captured proxy or provided HTTP traffic into an auto-wired ApiFlow and save to project',
+      inputSchema: {
+        flowName: z.string().optional(),
+        folderPath: z.string().optional(),
+        saveToProject: z.boolean().optional(),
+        items: z
+          .array(
+            z.object({
+              id: z.string().optional(),
+              method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']),
+              url: z.string(),
+              status: z.number().default(200),
+              durationMs: z.number().default(0),
+              requestBody: z.string().optional(),
+              responseBody: z.string().optional(),
+            })
+          )
+          .optional(),
+      },
+    },
+    async ({ flowName, folderPath, saveToProject, items }) => {
+      const sourceItems =
+        items && items.length > 0
+          ? items.map((x, i) => ({ ...x, id: x.id ?? `item-${i}` }))
+          : [...getProxyStatus().entries].reverse();
+      const flow = buildAutoWiredFlowFromTraffic(sourceItems, flowName);
+      if (saveToProject) {
+        const { project } = await resolveProject(folderPath);
+        const existing = await getFlows(project.folderPath);
+        await saveFlows(project.folderPath, [...existing, flow]);
+      }
+      return okText({ flow });
+    }
+  );
+
+  server.registerTool(
+    'start_proxy_capture',
+    {
+      description: 'Start the local HTTP capture & chaos proxy on a localhost port',
+      inputSchema: { port: z.number().optional() },
+    },
+    async ({ port }) => okText(await startProxyCapture(port ?? 8888))
+  );
+
+  server.registerTool(
+    'stop_proxy_capture',
+    {
+      description: 'Stop the local HTTP capture proxy and return captured entries',
+      inputSchema: {},
+    },
+    async () => okText(await stopProxyCapture())
   );
 
   return server;

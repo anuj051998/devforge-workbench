@@ -2,7 +2,9 @@ import {
   Activity,
   Copy,
   Download,
+  Flame,
   Play,
+  Plus,
   RefreshCw,
   Square,
   Trash2,
@@ -38,6 +40,18 @@ export function LiveSequencePanel({ project }: { project: ProjectData }) {
   const [proxyPort, setProxyPort] = useState(8888);
   const [proxyItems, setProxyItems] = useState<SequenceTrafficItem[]>([]);
   const [historyItems, setHistoryItems] = useState<SequenceTrafficItem[]>([]);
+  const [showChaos, setShowChaos] = useState(false);
+  const [chaosRules, setChaosRules] = useState<
+    Array<{
+      id: string;
+      enabled: boolean;
+      urlPattern: string;
+      faultType: 'status' | 'latency' | 'truncate';
+      statusCode?: number;
+      delayMs?: number;
+      probability: number;
+    }>
+  >([]);
   const [excludedIds, setExcludedIds] = useState<Set<string>>(new Set());
 
   const [flowName, setFlowName] = useState('Captured Sequence Flow');
@@ -62,6 +76,10 @@ export function LiveSequencePanel({ project }: { project: ProjectData }) {
 
   useEffect(() => {
     refreshProxy();
+    workbenchApi
+      .getChaosRules()
+      .then((r) => setChaosRules(r.rules ?? []))
+      .catch(() => {});
   }, [refreshProxy]);
 
   useEffect(() => {
@@ -308,6 +326,18 @@ export function LiveSequencePanel({ project }: { project: ProjectData }) {
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
+                      onClick={() => setShowChaos((v) => !v)}
+                      className={`flex items-center gap-1 rounded border px-2 py-1 text-[11px] ${
+                        chaosRules.some((r) => r.enabled)
+                          ? 'border-amber-500/50 bg-amber-500/15 text-amber-300'
+                          : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200'
+                      }`}
+                      title="Chaos & Fault-Injection Rules"
+                    >
+                      <Flame className="h-3 w-3" /> Chaos ({chaosRules.filter((r) => r.enabled).length})
+                    </button>
+                    <button
+                      type="button"
                       onClick={refreshProxy}
                       className="rounded border border-zinc-800 bg-zinc-950 p-1 text-zinc-400 hover:text-zinc-200"
                       title="Refresh"
@@ -346,6 +376,149 @@ export function LiveSequencePanel({ project }: { project: ProjectData }) {
                 </select>
               )}
             </div>
+
+            {source === 'proxy' && showChaos && (
+              <div className="space-y-2 border-b border-zinc-800 bg-zinc-900/60 p-3 text-[11px]">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-amber-300">
+                    Chaos &amp; Fault Injection Rules
+                  </span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const next = [
+                        ...chaosRules,
+                        {
+                          id: crypto.randomUUID(),
+                          enabled: true,
+                          urlPattern: '*',
+                          faultType: 'status' as const,
+                          statusCode: 503,
+                          delayMs: 1500,
+                          probability: 0.5,
+                        },
+                      ];
+                      setChaosRules(next);
+                      await workbenchApi.setChaosRules(next);
+                    }}
+                    className="flex items-center gap-1 rounded bg-amber-600 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-amber-500"
+                  >
+                    <Plus className="h-3 w-3" /> Add Rule
+                  </button>
+                </div>
+                {chaosRules.length === 0 ? (
+                  <p className="text-[10px] text-zinc-500">
+                    No chaos rules. Add one to inject 503 errors, latency spikes, or truncated JSON through the proxy.
+                  </p>
+                ) : (
+                  chaosRules.map((rule) => {
+                    const saveRules = async (next: typeof chaosRules) => {
+                      setChaosRules(next);
+                      await workbenchApi.setChaosRules(next);
+                    };
+                    return (
+                      <div
+                        key={rule.id}
+                        className="flex flex-wrap items-center gap-1.5 rounded border border-zinc-800 bg-zinc-950 p-1.5"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={rule.enabled}
+                          onChange={(e) =>
+                            saveRules(
+                              chaosRules.map((r) =>
+                                r.id === rule.id ? { ...r, enabled: e.target.checked } : r
+                              )
+                            )
+                          }
+                        />
+                        <input
+                          type="text"
+                          value={rule.urlPattern}
+                          onChange={(e) =>
+                            saveRules(
+                              chaosRules.map((r) =>
+                                r.id === rule.id ? { ...r, urlPattern: e.target.value } : r
+                              )
+                            )
+                          }
+                          placeholder="* or /api/orders"
+                          className="w-24 rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] text-zinc-200"
+                        />
+                        <select
+                          value={rule.faultType}
+                          onChange={(e) =>
+                            saveRules(
+                              chaosRules.map((r) =>
+                                r.id === rule.id
+                                  ? { ...r, faultType: e.target.value as 'status' | 'latency' | 'truncate' }
+                                  : r
+                              )
+                            )
+                          }
+                          className="rounded border border-zinc-800 bg-zinc-900 px-1 py-0.5 text-[10px] text-zinc-200"
+                        >
+                          <option value="status">HTTP Status</option>
+                          <option value="latency">Latency (ms)</option>
+                          <option value="truncate">Truncate Body</option>
+                        </select>
+                        {rule.faultType === 'status' && (
+                          <input
+                            type="number"
+                            value={rule.statusCode ?? 503}
+                            onChange={(e) =>
+                              saveRules(
+                                chaosRules.map((r) =>
+                                  r.id === rule.id ? { ...r, statusCode: Number(e.target.value) } : r
+                                )
+                              )
+                            }
+                            className="w-14 rounded border border-zinc-800 bg-zinc-900 px-1 py-0.5 font-mono text-[10px] text-rose-300"
+                          />
+                        )}
+                        {rule.faultType === 'latency' && (
+                          <input
+                            type="number"
+                            value={rule.delayMs ?? 1500}
+                            onChange={(e) =>
+                              saveRules(
+                                chaosRules.map((r) =>
+                                  r.id === rule.id ? { ...r, delayMs: Number(e.target.value) } : r
+                                )
+                              )
+                            }
+                            className="w-16 rounded border border-zinc-800 bg-zinc-900 px-1 py-0.5 font-mono text-[10px] text-amber-300"
+                          />
+                        )}
+                        <input
+                          type="number"
+                          step="0.1"
+                          min="0"
+                          max="1"
+                          value={rule.probability}
+                          onChange={(e) =>
+                            saveRules(
+                              chaosRules.map((r) =>
+                                r.id === rule.id ? { ...r, probability: Number(e.target.value) } : r
+                              )
+                            )
+                          }
+                          title="Probability (0.0 - 1.0)"
+                          className="w-12 rounded border border-zinc-800 bg-zinc-900 px-1 py-0.5 font-mono text-[10px] text-zinc-300"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => saveRules(chaosRules.filter((r) => r.id !== rule.id))}
+                          className="ml-auto text-zinc-500 hover:text-rose-400"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
 
             {/* Call Timeline */}
             <div className="flex-1 divide-y divide-zinc-800/70 overflow-auto">

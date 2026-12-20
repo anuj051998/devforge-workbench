@@ -16,9 +16,39 @@ export interface CapturedProxyEntry {
   responseBody: string;
 }
 
+export interface ChaosRule {
+  id: string;
+  enabled: boolean;
+  urlPattern: string;
+  faultType: 'status' | 'latency' | 'truncate';
+  statusCode?: number;
+  delayMs?: number;
+  probability: number;
+}
+
 let proxyServer: http.Server | null = null;
 let proxyPort = 8888;
 const capturedEntries: CapturedProxyEntry[] = [];
+let chaosRules: ChaosRule[] = [];
+
+export function getChaosRules(): ChaosRule[] {
+  return chaosRules;
+}
+
+export function setChaosRules(rules: ChaosRule[]): ChaosRule[] {
+  chaosRules = Array.isArray(rules) ? rules : [];
+  return chaosRules;
+}
+
+function matchesChaosPattern(pattern: string, targetUrl: string): boolean {
+  const p = pattern.trim();
+  if (!p || p === '*') return true;
+  if (p.includes('*')) {
+    const escaped = p.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+    return new RegExp(escaped, 'i').test(targetUrl);
+  }
+  return targetUrl.toLowerCase().includes(p.toLowerCase());
+}
 
 function normalizeMethod(m?: string): HttpMethod {
   const upper = (m ?? 'GET').toUpperCase();
@@ -59,12 +89,66 @@ export async function startProxyCapture(port = 8888) {
     }
 
     try {
+      const matchedChaos = chaosRules.find(
+        (r) =>
+          r.enabled &&
+          matchesChaosPattern(r.urlPattern, targetUrl) &&
+          Math.random() <= Math.max(0, Math.min(1, r.probability ?? 1))
+      );
+
+      if (matchedChaos?.faultType === 'latency') {
+        await new Promise((r) => setTimeout(r, Math.max(0, matchedChaos.delayMs ?? 1500)));
+      }
+
+      if (matchedChaos?.faultType === 'status') {
+        const injectStatus = matchedChaos.statusCode ?? 503;
+        const injectBody = JSON.stringify({
+          error: 'Chaos fault injected by LocalPost Proxy',
+          faultType: 'status',
+          statusCode: injectStatus,
+          ruleId: matchedChaos.id,
+        });
+        const durationMs = Math.round(performance.now() - start);
+        const entry: CapturedProxyEntry = {
+          id: randomUUID(),
+          timestamp: new Date().toISOString(),
+          method,
+          url: targetUrl,
+          status: injectStatus,
+          durationMs,
+          requestHeaders: fwdHeaders,
+          requestBody: reqBody,
+          responseBody: injectBody,
+        };
+        capturedEntries.unshift(entry);
+        if (capturedEntries.length > 200) capturedEntries.length = 200;
+        pushConsoleLog('http', 'warn', `Chaos Proxy ${method} ${targetUrl} -> ${injectStatus} (${durationMs}ms)`);
+        emitRealtime({
+          channel: 'proxy',
+          timestamp: entry.timestamp,
+          entry: {
+            id: entry.id,
+            timestamp: entry.timestamp,
+            method: entry.method,
+            url: entry.url,
+            status: entry.status,
+            durationMs: entry.durationMs,
+          },
+        });
+        res.writeHead(injectStatus, { 'Content-Type': 'application/json', 'X-LocalPost-Chaos': 'status' });
+        res.end(injectBody);
+        return;
+      }
+
       const upstream = await fetch(targetUrl, {
         method,
         headers: fwdHeaders,
         body: method !== 'GET' && method !== 'HEAD' && reqBody ? reqBody : undefined,
       });
-      const respBuf = Buffer.from(await upstream.arrayBuffer());
+      let respBuf = Buffer.from(await upstream.arrayBuffer());
+      if (matchedChaos?.faultType === 'truncate' && respBuf.length > 1) {
+        respBuf = respBuf.subarray(0, Math.max(1, Math.floor(respBuf.length / 2)));
+      }
       const respText = respBuf.toString('utf8');
       const durationMs = Math.round(performance.now() - start);
 
@@ -133,6 +217,7 @@ export function getProxyStatus() {
     port: proxyPort,
     url: `http://127.0.0.1:${proxyPort}`,
     entries: capturedEntries,
+    chaosRules,
   };
 }
 

@@ -6,6 +6,7 @@ import type {
   CollectionFolder,
   HttpRequestItem,
   MockRouteConfig,
+  StatefulMockResource,
 } from '../shared/types.js';
 import { pushConsoleLog } from './consoleLog.js';
 
@@ -21,10 +22,155 @@ interface CompiledMockRoute {
   validationScript?: string;
 }
 
+interface StatefulStoreEntry {
+  resource: StatefulMockResource;
+  basePath: string;
+  idField: string;
+  rows: Array<Record<string, unknown>>;
+}
+
 let server: http.Server | null = null;
 let activePort = 4311;
 let activeCollectionName = '';
 let activeRoutes: CompiledMockRoute[] = [];
+let statefulStores: StatefulStoreEntry[] = [];
+
+function parseSeedRows(seedJson: string): Array<Record<string, unknown>> {
+  try {
+    const parsed = JSON.parse(seedJson);
+    if (Array.isArray(parsed)) {
+      return parsed.filter(
+        (x): x is Record<string, unknown> => Boolean(x) && typeof x === 'object' && !Array.isArray(x)
+      );
+    }
+  } catch {
+    // ignore invalid seed json
+  }
+  return [];
+}
+
+function initStatefulStores(col: Collection) {
+  statefulStores = (col.statefulResources ?? [])
+    .filter((r) => r.enabled && r.basePath.trim())
+    .map((r) => ({
+      resource: r,
+      basePath: normalizeRoutePath(r.basePath).replace(/\/+$/, '') || '/',
+      idField: r.idField?.trim() || 'id',
+      rows: parseSeedRows(r.seedJson).map((row) => ({ ...row })),
+    }));
+}
+
+export function resetStatefulMockResources(): { count: number } {
+  for (const s of statefulStores) {
+    s.rows = parseSeedRows(s.resource.seedJson).map((row) => ({ ...row }));
+  }
+  return { count: statefulStores.length };
+}
+
+async function handleStatefulCrud(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  reqMethod: string,
+  reqPath: string,
+  parsedUrl: URL
+): Promise<boolean> {
+  const cleanPath = reqPath.replace(/\/+$/, '') || '/';
+  const store = statefulStores.find(
+    (s) => cleanPath === s.basePath || cleanPath.startsWith(`${s.basePath}/`)
+  );
+  if (!store) return false;
+
+  const itemId =
+    cleanPath === store.basePath
+      ? null
+      : decodeURIComponent(cleanPath.slice(store.basePath.length + 1));
+  if (itemId && itemId.includes('/')) return false;
+
+  const cors = {
+    'Content-Type': 'application/json',
+    'Access-Control-Allow-Origin': '*',
+    'X-LocalPost-Stateful-Mock': store.resource.name,
+  };
+
+  if (reqMethod === 'GET' && !itemId) {
+    let items = store.rows;
+    parsedUrl.searchParams.forEach((v, k) => {
+      items = items.filter((row) => String(row[k] ?? '') === v);
+    });
+    res.writeHead(200, cors);
+    res.end(JSON.stringify(items, null, 2));
+    return true;
+  }
+
+  if (reqMethod === 'GET' && itemId) {
+    const found = store.rows.find((r) => String(r[store.idField]) === itemId);
+    res.writeHead(found ? 200 : 404, cors);
+    res.end(JSON.stringify(found ?? { error: 'Not found', id: itemId }, null, 2));
+    return true;
+  }
+
+  if (reqMethod === 'POST' && !itemId) {
+    const raw = await readRawBody(req);
+    let bodyObj: Record<string, unknown> = {};
+    try {
+      const p = JSON.parse(raw || '{}');
+      if (p && typeof p === 'object' && !Array.isArray(p)) bodyObj = p;
+    } catch {
+      res.writeHead(400, cors);
+      res.end(JSON.stringify({ error: 'Invalid JSON body' }));
+      return true;
+    }
+    const newRow: Record<string, unknown> = {
+      [store.idField]: bodyObj[store.idField] ?? randomUUID().slice(0, 8),
+      ...bodyObj,
+    };
+    store.rows.push(newRow);
+    res.writeHead(201, cors);
+    res.end(JSON.stringify(newRow, null, 2));
+    return true;
+  }
+
+  if ((reqMethod === 'PUT' || reqMethod === 'PATCH') && itemId) {
+    const idx = store.rows.findIndex((r) => String(r[store.idField]) === itemId);
+    if (idx === -1) {
+      res.writeHead(404, cors);
+      res.end(JSON.stringify({ error: 'Not found', id: itemId }));
+      return true;
+    }
+    const raw = await readRawBody(req);
+    let bodyObj: Record<string, unknown> = {};
+    try {
+      const p = JSON.parse(raw || '{}');
+      if (p && typeof p === 'object' && !Array.isArray(p)) bodyObj = p;
+    } catch {
+      res.writeHead(400, cors);
+      res.end(JSON.stringify({ error: 'Invalid JSON body' }));
+      return true;
+    }
+    store.rows[idx] =
+      reqMethod === 'PUT'
+        ? { ...bodyObj, [store.idField]: store.rows[idx][store.idField] }
+        : { ...store.rows[idx], ...bodyObj, [store.idField]: store.rows[idx][store.idField] };
+    res.writeHead(200, cors);
+    res.end(JSON.stringify(store.rows[idx], null, 2));
+    return true;
+  }
+
+  if (reqMethod === 'DELETE' && itemId) {
+    const idx = store.rows.findIndex((r) => String(r[store.idField]) === itemId);
+    if (idx === -1) {
+      res.writeHead(404, cors);
+      res.end(JSON.stringify({ error: 'Not found', id: itemId }));
+      return true;
+    }
+    const [removed] = store.rows.splice(idx, 1);
+    res.writeHead(200, cors);
+    res.end(JSON.stringify({ deleted: true, item: removed }, null, 2));
+    return true;
+  }
+
+  return false;
+}
 
 function normalizeRoutePath(rawUrl: string): string {
   let cleaned = rawUrl.replace(/\{\{[^}]+\}\}/g, '');
@@ -167,6 +313,7 @@ export async function startMockServer(
 }> {
   await stopMockServer();
   activeRoutes = collectRoutes(collection);
+  initStatefulStores(collection);
   activeCollectionName = collection.name;
   activePort = port;
   const mockDb: Record<string, unknown> = {};
@@ -186,6 +333,11 @@ export async function startMockServer(
         'Access-Control-Allow-Headers': '*',
       });
       res.end();
+      return;
+    }
+
+    if (await handleStatefulCrud(req, res, reqMethod, reqPath, parsedUrl)) {
+      pushConsoleLog('http', 'info', `Stateful Mock ${reqMethod} ${reqPath}`);
       return;
     }
 

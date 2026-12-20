@@ -6,6 +6,7 @@ import type {
   HttpRequestItem,
   MockRouteConfig,
   ProjectData,
+  StatefulMockResource,
 } from '../../shared/types';
 import { api } from '../api';
 import { CodeEditor } from '../components/CodeEditor';
@@ -557,6 +558,143 @@ export function MockPage({
                   );
                 })
               )}
+
+              {/* Stateful In-Memory CRUD Resources */}
+              <div className="mt-4 rounded-lg border border-zinc-800 bg-zinc-900/20 p-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-semibold text-zinc-100">
+                      Stateful In-Memory CRUD Resources ({draft.statefulResources?.length ?? 0})
+                    </h3>
+                    <p className="text-[11px] text-zinc-500">
+                      Automatically serves GET (list/filter/:id), POST, PUT/PATCH, and DELETE in memory.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const res = await fetch('/api/mock/reset-state', { method: 'POST' });
+                          const data = (await res.json()) as { count: number };
+                          notify(`Reset ${data.count} stateful resource(s) to seed`, 'success');
+                        } catch {
+                          notify('Failed to reset state', 'error');
+                        }
+                      }}
+                      className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-zinc-800"
+                    >
+                      Reset Seed State
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextRes: StatefulMockResource = {
+                          id: crypto.randomUUID(),
+                          enabled: true,
+                          name: 'Users Resource',
+                          basePath: '/api/users',
+                          idField: 'id',
+                          seedJson: JSON.stringify(
+                            [
+                              { id: '1', name: 'Alice', role: 'admin' },
+                              { id: '2', name: 'Bob', role: 'member' },
+                            ],
+                            null,
+                            2
+                          ),
+                        };
+                        setDraft({
+                          ...draft,
+                          statefulResources: [...(draft.statefulResources ?? []), nextRes],
+                        });
+                        setDirty(true);
+                      }}
+                      className="flex items-center gap-1 rounded bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> Add CRUD Resource
+                    </button>
+                  </div>
+                </div>
+
+                {(draft.statefulResources ?? []).length === 0 ? (
+                  <p className="text-[11px] text-zinc-500">
+                    No stateful resources yet. Click &ldquo;Add CRUD Resource&rdquo; to mock full REST endpoints offline.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {(draft.statefulResources ?? []).map((sr) => {
+                      const updateSr = (patch: Partial<StatefulMockResource>) => {
+                        setDraft({
+                          ...draft,
+                          statefulResources: (draft.statefulResources ?? []).map((x) =>
+                            x.id === sr.id ? { ...x, ...patch } : x
+                          ),
+                        });
+                        setDirty(true);
+                      };
+                      return (
+                        <div
+                          key={sr.id}
+                          className="rounded-lg border border-zinc-800 bg-zinc-950 p-3 space-y-2"
+                        >
+                          <div className="flex flex-wrap items-center gap-2">
+                            <ToggleSwitch
+                              checked={sr.enabled}
+                              onChange={(enabled) => updateSr({ enabled })}
+                              ariaLabel={`Enable ${sr.name}`}
+                            />
+                            <input
+                              type="text"
+                              value={sr.name}
+                              onChange={(e) => updateSr({ name: e.target.value })}
+                              placeholder="Resource Name"
+                              className="w-40 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-xs text-zinc-100"
+                            />
+                            <input
+                              type="text"
+                              value={sr.basePath}
+                              onChange={(e) => updateSr({ basePath: e.target.value })}
+                              placeholder="/api/users"
+                              className="flex-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 font-mono text-xs text-emerald-300"
+                            />
+                            <input
+                              type="text"
+                              value={sr.idField ?? 'id'}
+                              onChange={(e) => updateSr({ idField: e.target.value })}
+                              placeholder="id"
+                              title="Primary ID field name"
+                              className="w-20 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 font-mono text-xs text-zinc-300"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDraft({
+                                  ...draft,
+                                  statefulResources: (draft.statefulResources ?? []).filter(
+                                    (x) => x.id !== sr.id
+                                  ),
+                                });
+                                setDirty(true);
+                              }}
+                              className="rounded p-1 text-zinc-500 hover:bg-zinc-900 hover:text-rose-400"
+                              title="Delete resource"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                          <CodeEditor
+                            rows={4}
+                            value={sr.seedJson}
+                            onChange={(seedJson) => updateSr({ seedJson })}
+                            className="text-sky-300"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>

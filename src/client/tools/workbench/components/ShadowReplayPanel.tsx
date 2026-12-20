@@ -53,7 +53,13 @@ function parseQuickPaths(raw: string): ShadowReplayRequestItem[] {
     });
 }
 
-export function ShadowReplayPanel({ project }: { project: ProjectData }) {
+export function ShadowReplayPanel({
+  project,
+  onOpenDeepDiff,
+}: {
+  project: ProjectData;
+  onOpenDeepDiff?: (leftText: string, rightText: string) => void;
+}) {
   const { notify } = useToast();
   const [sourceMode, setSourceMode] = useState<'collection' | 'proxy' | 'custom'>(
     project.collections.length > 0 ? 'collection' : 'custom'
@@ -557,6 +563,20 @@ export function ShadowReplayPanel({ project }: { project: ProjectData }) {
                       {labelB}: {selectedResult.right.status} ({selectedResult.right.durationMs}ms)
                     </div>
                   </div>
+                  {onOpenDeepDiff && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onOpenDeepDiff(
+                          selectedResult.left.bodyText || '',
+                          selectedResult.right.bodyText || ''
+                        )
+                      }
+                      className="flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-zinc-800"
+                    >
+                      <GitCompareArrows className="h-3.5 w-3.5 text-amber-400" /> Open in Deep Diff
+                    </button>
+                  )}
                 </div>
 
                 {selectedResult.diffs.length > 0 ? (

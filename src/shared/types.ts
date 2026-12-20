@@ -115,6 +115,7 @@ export interface Collection {
   folders: CollectionFolder[];
   requests: HttpRequestItem[];
   mockRoutes?: MockRouteConfig[];
+  statefulResources?: StatefulMockResource[];
 }
 
 export interface Environment {
@@ -144,6 +145,16 @@ export interface ProjectMeta {
   preRequestScript?: string;
   postResponseScript?: string;
   mockRoutes?: MockRouteConfig[];
+  statefulResources?: StatefulMockResource[];
+}
+
+export interface StatefulMockResource {
+  id: string;
+  enabled: boolean;
+  name: string;
+  basePath: string;
+  idField?: string;
+  seedJson: string;
 }
 
 export interface MockRouteConfig {
@@ -175,6 +186,16 @@ export interface ProjectData {
   preRequestScript?: string;
   postResponseScript?: string;
   mockRoutes?: MockRouteConfig[];
+  statefulResources?: StatefulMockResource[];
+}
+
+export interface StatefulMockResource {
+  id: string;
+  enabled: boolean;
+  name: string;
+  basePath: string;
+  idField?: string;
+  seedJson: string;
 }
 
 export interface MockRouteConfig {

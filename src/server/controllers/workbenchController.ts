@@ -6,6 +6,7 @@ import type {
   ShadowReplayPayload,
 } from '../../shared/workbenchTypes.js';
 import { getFlows, saveFlows } from '../storage.js';
+import { checkContractDrift } from './contractGuardService.js';
 import {
   buildAutoWiredFlowFromTraffic,
   generateSequenceDiagram,
@@ -98,5 +99,31 @@ export async function workbenchController(app: FastifyInstance): Promise<void> {
       await saveFlows(body.folderPath, [...existing, flow]);
     }
     return { flow };
+  });
+
+  app.post('/contract/check', async (req, reply) => {
+    const body = req.body as {
+      baselineJson?: string;
+      baselineStatus?: number;
+      targetJson?: string;
+      targetUrl?: string;
+      method?: string;
+    };
+    if (!body?.baselineJson?.trim()) {
+      return reply.code(400).send({ error: 'baselineJson is required' });
+    }
+    try {
+      return await checkContractDrift({
+        baselineJson: body.baselineJson,
+        baselineStatus: body.baselineStatus,
+        targetJson: body.targetJson,
+        targetUrl: body.targetUrl,
+        method: body.method,
+      });
+    } catch (err) {
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : 'Contract check failed',
+      });
+    }
   });
 }

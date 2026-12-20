@@ -113,6 +113,61 @@ export const workbenchApi = {
       body: JSON.stringify({}),
     }),
 
+  getChaosRules: () =>
+    wbFetch<{
+      rules: Array<{
+        id: string;
+        enabled: boolean;
+        urlPattern: string;
+        faultType: 'status' | 'latency' | 'truncate';
+        statusCode?: number;
+        delayMs?: number;
+        probability: number;
+      }>;
+    }>('/api/proxy/chaos'),
+
+  setChaosRules: (
+    rules: Array<{
+      id: string;
+      enabled: boolean;
+      urlPattern: string;
+      faultType: 'status' | 'latency' | 'truncate';
+      statusCode?: number;
+      delayMs?: number;
+      probability: number;
+    }>
+  ) =>
+    wbFetch<{ rules: unknown[] }>('/api/proxy/chaos', {
+      method: 'POST',
+      body: JSON.stringify({ rules }),
+    }),
+
+  checkContract: (payload: {
+    baselineJson: string;
+    baselineStatus?: number;
+    targetJson?: string;
+    targetUrl?: string;
+    method?: string;
+  }) =>
+    wbFetch<{
+      passed: boolean;
+      breakingCount: number;
+      additiveCount: number;
+      baselineStatus: number;
+      targetStatus: number;
+      issues: Array<{
+        path: string;
+        severity: 'breaking' | 'additive';
+        kind: 'status_mismatch' | 'missing_field' | 'type_changed' | 'added_field';
+        expected?: string;
+        actual?: string;
+      }>;
+      targetBodyText?: string;
+    }>('/api/workbench/contract/check', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
   getHistory: (folderPath: string) =>
     wbFetch<{ history: HistoryEntry[] }>(
       `/api/history?folderPath=${encodeURIComponent(folderPath)}`

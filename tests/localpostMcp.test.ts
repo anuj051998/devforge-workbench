@@ -35,7 +35,14 @@ describe('LocalPost Agent MCP Server', () => {
       assert.ok(names.includes('create_request'));
       assert.ok(names.includes('create_flow'));
       assert.ok(names.includes('export_openapi'));
-      assert.equal(names.length, 16);
+      assert.ok(names.includes('run_shadow_replay'));
+      assert.ok(names.includes('check_contract_drift'));
+      assert.ok(names.includes('query_json'));
+      assert.ok(names.includes('generate_sequence_diagram'));
+      assert.ok(names.includes('traffic_to_flow'));
+      assert.ok(names.includes('start_proxy_capture'));
+      assert.ok(names.includes('stop_proxy_capture'));
+      assert.equal(names.length, 23);
 
       const parseText = (res: { content: Array<{ type: string; text?: string }> }) => {
         const text = res.content.find((c) => c.type === 'text')?.text ?? '{}';

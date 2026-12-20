@@ -9,6 +9,7 @@ import {
   KeyRound,
   RefreshCw,
   Regex,
+  ShieldAlert,
   Table2,
   Workflow,
 } from 'lucide-react';
@@ -17,6 +18,7 @@ import type { HttpRequestItem, ProjectData } from '../../shared/types';
 import type { ToolsSeed, WorkbenchTabId } from '../../shared/workbenchTypes';
 import { DevToolboxModal } from '../components/DevToolboxModal';
 import { CollapsibleSidePanel } from '../components/shared/CollapsibleSidePanel';
+import { ContractGuardPanel } from '../tools/workbench/components/ContractGuardPanel';
 import { DataFormatLab } from '../tools/workbench/components/DataFormatLab';
 import { DeepDiffStudio } from '../tools/workbench/components/DeepDiffStudio';
 import { DiagramStudio } from '../tools/workbench/components/DiagramStudio';
@@ -32,6 +34,7 @@ type ToolSidebarItemId =
   | WorkbenchTabId
   | 'shadow-replay'
   | 'live-sequence'
+  | 'contract-guard'
   | 'json-preview'
   | 'md-preview'
   | 'regex-cron'
@@ -64,6 +67,12 @@ const CATEGORIES: ToolCategory[] = [
         label: 'Live Sequence & Flow Gen',
         desc: 'Capture traffic -> Diagram & Flow',
         icon: Activity,
+      },
+      {
+        id: 'contract-guard',
+        label: 'Contract Drift Guard',
+        desc: 'Breaking schema change gate',
+        icon: ShieldAlert,
       },
     ],
   },
@@ -157,6 +166,12 @@ export function ToolsPage({
     seed?.tab === 'toolbox' ? 'toolbox-jwt' : seed?.tab ?? 'diagrams'
   );
 
+  const [diffSeed, setDiffSeed] = useState<{
+    left?: string;
+    right?: string;
+    key?: number;
+  }>({});
+
   useEffect(() => {
     if (seed?.tab) {
       setSelected(seed.tab === 'toolbox' ? 'toolbox-jwt' : seed.tab);
@@ -206,8 +221,17 @@ export function ToolsPage({
       </CollapsibleSidePanel>
 
       <div className="flex flex-1 flex-col overflow-hidden">
-        {selected === 'shadow-replay' && <ShadowReplayPanel project={project} />}
+        {selected === 'shadow-replay' && (
+          <ShadowReplayPanel
+            project={project}
+            onOpenDeepDiff={(leftText, rightText) => {
+              setDiffSeed({ left: leftText, right: rightText, key: Date.now() });
+              setSelected('diff');
+            }}
+          />
+        )}
         {selected === 'live-sequence' && <LiveSequencePanel project={project} />}
+        {selected === 'contract-guard' && <ContractGuardPanel />}
         {selected === 'diagrams' && (
           <DiagramStudio
             project={project}
@@ -222,9 +246,9 @@ export function ToolsPage({
         )}
         {selected === 'diff' && (
           <DeepDiffStudio
-            initialLeft={seed?.diffLeft}
-            initialRight={seed?.diffRight}
-            seedKey={seed?.key}
+            initialLeft={diffSeed.left ?? seed?.diffLeft}
+            initialRight={diffSeed.right ?? seed?.diffRight}
+            seedKey={diffSeed.key ?? seed?.key}
           />
         )}
         {selected === 'json' && (
