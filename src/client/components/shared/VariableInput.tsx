@@ -1,5 +1,6 @@
-import { forwardRef, type InputHTMLAttributes, useRef } from 'react';
+import { forwardRef, type InputHTMLAttributes, useRef, useState } from 'react';
 import type { KeyValuePair } from '../../../shared/types';
+import { VariableHoverTooltip } from './RichTooltip';
 
 function renderHighlightedSegments(
   value: string,
@@ -50,15 +51,27 @@ function renderHighlightedSegments(
   return parts.map((p, i) => {
     if (p.kind === 'resolved') {
       return (
-        <span key={i} className="rounded bg-emerald-500/20 text-emerald-300">
+        <span
+          key={i}
+          data-var-name={p.text.slice(2, -2).trim()}
+          className="rounded bg-emerald-500/20 text-emerald-300"
+        >
           {p.text}
         </span>
       );
     }
     if (p.kind === 'unresolved' || p.kind === 'placeholder-missing') {
+      const isVar = p.text.startsWith('{{');
+      const vName = isVar
+        ? p.text.slice(2, -2).trim()
+        : p.text.startsWith(':')
+          ? p.text.slice(1)
+          : p.text.slice(1, -1);
       return (
         <span
           key={i}
+          data-var-name={vName}
+          data-is-path={isVar ? undefined : '1'}
           className="rounded bg-rose-500/25 text-rose-400 underline decoration-rose-500/80"
         >
           {p.text}
@@ -66,8 +79,14 @@ function renderHighlightedSegments(
       );
     }
     if (p.kind === 'placeholder-ok') {
+      const pName = p.text.startsWith(':') ? p.text.slice(1) : p.text.slice(1, -1);
       return (
-        <span key={i} className="rounded bg-sky-500/20 text-sky-300">
+        <span
+          key={i}
+          data-var-name={pName}
+          data-is-path="1"
+          className="rounded bg-sky-500/20 text-sky-300"
+        >
           {p.text}
         </span>
       );
@@ -93,6 +112,11 @@ export const VariableInput = forwardRef<
   ref
 ) {
   const overlayRef = useRef<HTMLDivElement>(null);
+  const [hoverToken, setHoverToken] = useState<{
+    name: string;
+    isPath: boolean;
+    rect: DOMRect;
+  } | null>(null);
 
   return (
     <div className="relative w-full rounded-md bg-zinc-900/70">
@@ -111,7 +135,33 @@ export const VariableInput = forwardRef<
         ref={ref}
         type="text"
         value={value}
-        onChange={(e) => onChangeValue(e.target.value)}
+        onChange={(e) => {
+          setHoverToken(null);
+          onChangeValue(e.target.value);
+        }}
+        onMouseMove={(e) => {
+          const ov = overlayRef.current;
+          if (!ov) return;
+          const spans = ov.querySelectorAll<HTMLElement>('[data-var-name]');
+          let hit: { name: string; isPath: boolean; rect: DOMRect } | null = null;
+          for (const sp of spans) {
+            const r = sp.getBoundingClientRect();
+            if (
+              e.clientX >= r.left &&
+              e.clientX <= r.right &&
+              e.clientY >= r.top &&
+              e.clientY <= r.bottom
+            ) {
+              const name = sp.dataset.varName;
+              if (name) {
+                hit = { name, isPath: sp.dataset.isPath === '1', rect: r };
+                break;
+              }
+            }
+          }
+          setHoverToken(hit);
+        }}
+        onMouseLeave={() => setHoverToken(null)}
         onScroll={(e) => {
           if (overlayRef.current) {
             overlayRef.current.scrollLeft = e.currentTarget.scrollLeft;
@@ -121,6 +171,18 @@ export const VariableInput = forwardRef<
         placeholder=""
         className={`relative z-10 w-full rounded-md border border-zinc-700 bg-transparent px-3 py-2 font-mono text-xs text-transparent caret-zinc-100 focus:border-indigo-500 focus:outline-none ${className}`}
       />
+      {hoverToken && (
+        <VariableHoverTooltip
+          varName={hoverToken.name}
+          rect={hoverToken.rect}
+          availableVars={availableVars}
+          pathParamValue={
+            hoverToken.isPath
+              ? pathParams?.find((p) => p.enabled && p.key === hoverToken.name)?.value ?? ''
+              : undefined
+          }
+        />
+      )}
     </div>
   );
 });

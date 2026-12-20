@@ -1228,30 +1228,28 @@ export function RequestEditor({
         {subTab === 'body' && (
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3 text-xs">
-                {(['none', 'json', 'raw', 'urlencoded', 'formdata', 'binary', 'graphql'] as const).map(
-                  (mode) => (
-                    <label
-                      key={mode}
-                      className="inline-flex cursor-pointer items-center gap-1.5 text-zinc-300"
-                    >
-                      <input
-                        type="radio"
-                        name="bodyMode"
-                        checked={request.body.mode === mode}
-                        onChange={() =>
-                          onChange({
-                            ...request,
-                            body: { ...request.body, mode },
-                          })
-                        }
-                        className="accent-indigo-500"
-                      />
-                      <span className="uppercase">{mode}</span>
-                    </label>
-                  )
-                )}
-              </div>
+              <select
+                aria-label="Body type"
+                value={request.body.mode}
+                onChange={(e) =>
+                  onChange({
+                    ...request,
+                    body: {
+                      ...request.body,
+                      mode: e.target.value as HttpRequestItem['body']['mode'],
+                    },
+                  })
+                }
+                className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs font-medium text-zinc-200 focus:border-indigo-500 focus:outline-none"
+              >
+                <option value="none">None</option>
+                <option value="json">JSON (application/json)</option>
+                <option value="raw">Raw Text</option>
+                <option value="urlencoded">x-www-form-urlencoded</option>
+                <option value="formdata">Form-Data (multipart)</option>
+                <option value="binary">Binary File</option>
+                <option value="graphql">GraphQL</option>
+              </select>
 
               {request.body.mode === 'raw' && (
                 <select
@@ -1304,6 +1302,13 @@ export function RequestEditor({
                 tabSize={tabSize}
                 showLineNumbers={showLineNumbers}
                 autoClosePairs={autoClosePairs}
+                language={
+                  request.body.mode === 'json' ||
+                  (request.body.mode === 'raw' && request.body.rawLanguage === 'json')
+                    ? 'json'
+                    : 'text'
+                }
+                availableVars={availableVars}
                 value={request.body.raw ?? ''}
                 onChange={(raw) =>
                   onChange({

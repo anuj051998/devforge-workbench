@@ -506,6 +506,7 @@ export function MockPage({
                           </div>
                           <CodeEditor
                             rows={6}
+                            language="json"
                             value={route.responseBody}
                             onChange={(responseBody) => updateRoute({ responseBody })}
                             className="text-emerald-200"
@@ -685,6 +686,7 @@ export function MockPage({
                           </div>
                           <CodeEditor
                             rows={4}
+                            language="json"
                             value={sr.seedJson}
                             onChange={(seedJson) => updateSr({ seedJson })}
                             className="text-sky-300"

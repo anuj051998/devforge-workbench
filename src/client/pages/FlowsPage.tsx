@@ -1361,6 +1361,8 @@ export function FlowsPage({
                     <CodeEditor
                       rows={8}
                       ariaLabel="Flow step JSON body"
+                      language="json"
+                      availableVars={liveExtractedVars}
                       value={activeStep.request.body.raw ?? ''}
                       onChange={(raw) =>
                         updateStep(activeStep.id, {

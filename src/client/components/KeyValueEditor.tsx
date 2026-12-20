@@ -1,6 +1,7 @@
 import { Eye, EyeOff, Upload, X } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { KeyValuePair } from '../../shared/types';
+import { VariableHoverTooltip } from './shared/RichTooltip';
 import { type EditableColumn, EditableTable } from './shared/EditableTable';
 
 interface KeyValueEditorProps {
@@ -27,6 +28,7 @@ export function KeyValueEditor({
   availableVars,
 }: KeyValueEditorProps) {
   const [revealed, setRevealed] = useState<Record<string, boolean>>({});
+  const [hoverInfo, setHoverInfo] = useState<{ name: string; rect: DOMRect } | null>(null);
   const listId = useId();
 
   const columns: EditableColumn<KeyValuePair>[] = [
@@ -239,7 +241,17 @@ export function KeyValueEditor({
             aria-label={valuePlaceholder}
             value={item.value}
             placeholder={valuePlaceholder}
-            title={hasUnresolvedVar ? 'Contains unresolved {{variable}}' : undefined}
+            onMouseEnter={(e) => {
+              if (!availableVars || !item.value) return;
+              const m = item.value.match(/\{\{([^}]+)\}\}/);
+              if (m) {
+                setHoverInfo({
+                  name: m[1].trim(),
+                  rect: e.currentTarget.getBoundingClientRect(),
+                });
+              }
+            }}
+            onMouseLeave={() => setHoverInfo(null)}
             onChange={(e) => patchRow({ value: e.target.value })}
             className={`w-full rounded bg-transparent px-1.5 py-1 font-mono placeholder:text-zinc-600 focus:bg-zinc-800/80 focus:outline-none ${
               hasUnresolvedVar ? 'text-rose-400 underline decoration-rose-500/70' : 'text-zinc-100'
@@ -351,6 +363,13 @@ export function KeyValueEditor({
             <option key={s} value={s} />
           ))}
         </datalist>
+      )}
+      {hoverInfo && availableVars && (
+        <VariableHoverTooltip
+          varName={hoverInfo.name}
+          rect={hoverInfo.rect}
+          availableVars={availableVars}
+        />
       )}
     </div>
   );
