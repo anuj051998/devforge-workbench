@@ -166,26 +166,38 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  importPostmanCollection: (folderPath: string, content: string) =>
+  importPostmanCollection: (folderPath: string, content?: string, filePath?: string) =>
     jsonFetch<{ collection: Collection }>('/api/import/postman-collection', {
       method: 'POST',
-      body: JSON.stringify({ folderPath, content }),
+      body: JSON.stringify({ folderPath, content, filePath }),
     }),
   importPostmanEnvironment: (folderPath: string, content: string) =>
     jsonFetch<{ environment: Environment }>('/api/import/postman-environment', {
       method: 'POST',
       body: JSON.stringify({ folderPath, content }),
     }),
-  importOpenApi: (folderPath: string, content?: string, url?: string) =>
+  importOpenApi: (folderPath: string, content?: string, url?: string, filePath?: string) =>
     jsonFetch<{ collection: Collection }>('/api/import/openapi', {
       method: 'POST',
-      body: JSON.stringify({ folderPath, content, url }),
+      body: JSON.stringify({ folderPath, content, url, filePath }),
     }),
-  importHar: (folderPath: string, content: string, name?: string) =>
+  importHar: (folderPath: string, content?: string, name?: string, filePath?: string) =>
     jsonFetch<{ collection: Collection }>('/api/import/har', {
       method: 'POST',
-      body: JSON.stringify({ folderPath, content, name }),
+      body: JSON.stringify({ folderPath, content, name, filePath }),
     }),
+  syncCollection: (
+    folderPath: string,
+    collectionId: string,
+    source?: Collection['importSource']
+  ) =>
+    jsonFetch<{ collection: Collection; addedCount: number; addedNames: string[] }>(
+      `/api/collections/${encodeURIComponent(collectionId)}/sync`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ folderPath, source }),
+      }
+    ),
   importCurl: (curl: string) =>
     jsonFetch<{ request: HttpRequestItem }>('/api/import/curl', {
       method: 'POST',

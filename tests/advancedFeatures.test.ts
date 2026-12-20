@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { describe, it } from 'node:test';
 import { compareContractShapes } from '../src/server/controllers/contractGuardService.js';
+import { mergeImportedCollection } from '../src/server/importers.js';
 import {
   resetStatefulMockResources,
   startMockServer,
@@ -117,5 +118,68 @@ describe('Advanced LocalPost Features', () => {
       await stopProxyCapture();
       await new Promise<void>((r) => upstream.close(() => r()));
     }
+  });
+
+  it('merges newly imported endpoints non-destructively without overwriting existing requests', () => {
+    const existing = {
+      id: 'c1',
+      name: 'API',
+      folders: [],
+      variables: [],
+      requests: [
+        {
+          id: 'r1',
+          kind: 'http' as const,
+          name: 'Custom Users Name',
+          method: 'GET' as const,
+          url: 'https://api.example.com/users',
+          params: [],
+          pathParams: [],
+          headers: [{ id: 'h1', key: 'X-Custom', value: 'keep-me', enabled: true }],
+          auth: { type: 'none' as const },
+          body: { mode: 'none' as const },
+        },
+      ],
+    };
+
+    const incoming = {
+      id: 'c2',
+      name: 'API',
+      folders: [],
+      variables: [],
+      requests: [
+        {
+          id: 'r-dup',
+          kind: 'http' as const,
+          name: 'Overwritten Name',
+          method: 'GET' as const,
+          url: 'https://api.example.com/users',
+          params: [],
+          pathParams: [],
+          headers: [],
+          auth: { type: 'none' as const },
+          body: { mode: 'none' as const },
+        },
+        {
+          id: 'r2',
+          kind: 'http' as const,
+          name: 'Create User',
+          method: 'POST' as const,
+          url: 'https://api.example.com/users',
+          params: [],
+          pathParams: [],
+          headers: [],
+          auth: { type: 'none' as const },
+          body: { mode: 'none' as const },
+        },
+      ],
+    };
+
+    const res = mergeImportedCollection(existing, incoming);
+    assert.equal(res.addedCount, 1);
+    assert.equal(res.collection.requests.length, 2);
+    assert.equal(res.collection.requests[0].name, 'Custom Users Name');
+    assert.equal(res.collection.requests[0].headers[0].value, 'keep-me');
+    assert.equal(res.collection.requests[1].method, 'POST');
   });
 });

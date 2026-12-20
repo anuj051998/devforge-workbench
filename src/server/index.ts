@@ -13,6 +13,7 @@ import { fetch as undiciFetch, request as undiciRequest } from 'undici';
 import type {
   ApiFlow,
   Collection,
+  CollectionImportSource,
   CollectionRunPayload,
   Environment,
   ExecuteRequestPayload,
@@ -46,6 +47,8 @@ import { pickNativeFolder } from './folderPicker.js';
 import { inspectProto, invokeGrpcUnary } from './grpcManager.js';
 import { executeHttpRequest } from './httpRunner.js';
 import {
+  mergeImportedCollection,
+  parseCollectionByFormat,
   parseCurlCommand,
   parseHarArchive,
   parseOpenApiSpec,
@@ -488,11 +491,23 @@ app.post<{ Body: ExecuteRequestPayload }>('/api/execute', async (req) => {
   return { response, history };
 });
 
-app.post<{ Body: { folderPath: string; content: string } }>(
+app.post<{ Body: { folderPath: string; content?: string; filePath?: string } }>(
   '/api/import/postman-collection',
   async (req, reply) => {
     try {
-      const collection = parsePostmanCollection(req.body.content);
+      let text = req.body.content ?? '';
+      if (!text.trim() && req.body.filePath?.trim()) {
+        text = await fs.readFile(req.body.filePath.trim(), 'utf8');
+      }
+      const collection = parsePostmanCollection(text);
+      if (req.body.filePath?.trim()) {
+        collection.importSource = {
+          kind: 'file',
+          location: req.body.filePath.trim(),
+          format: 'postman',
+          lastSyncedAt: new Date().toISOString(),
+        };
+      }
       await saveCollection(req.body.folderPath, collection);
       return { collection };
     } catch (err) {
@@ -518,7 +533,7 @@ app.post<{ Body: { folderPath: string; content: string } }>(
   }
 );
 
-app.post<{ Body: { folderPath: string; content?: string; url?: string } }>(
+app.post<{ Body: { folderPath: string; content?: string; url?: string; filePath?: string } }>(
   '/api/import/openapi',
   async (req, reply) => {
     try {
@@ -526,8 +541,25 @@ app.post<{ Body: { folderPath: string; content?: string; url?: string } }>(
       if (!specText.trim() && req.body.url?.trim()) {
         const res = await undiciRequest(req.body.url.trim());
         specText = await res.body.text();
+      } else if (!specText.trim() && req.body.filePath?.trim()) {
+        specText = await fs.readFile(req.body.filePath.trim(), 'utf8');
       }
       const collection = parseOpenApiSpec(specText);
+      if (req.body.url?.trim()) {
+        collection.importSource = {
+          kind: 'url',
+          location: req.body.url.trim(),
+          format: 'openapi',
+          lastSyncedAt: new Date().toISOString(),
+        };
+      } else if (req.body.filePath?.trim()) {
+        collection.importSource = {
+          kind: 'file',
+          location: req.body.filePath.trim(),
+          format: 'openapi',
+          lastSyncedAt: new Date().toISOString(),
+        };
+      }
       await saveCollection(req.body.folderPath, collection);
       return { collection };
     } catch (err) {
@@ -538,11 +570,23 @@ app.post<{ Body: { folderPath: string; content?: string; url?: string } }>(
   }
 );
 
-app.post<{ Body: { folderPath: string; content: string; name?: string } }>(
+app.post<{ Body: { folderPath: string; content?: string; name?: string; filePath?: string } }>(
   '/api/import/har',
   async (req, reply) => {
     try {
-      const collection = parseHarArchive(req.body.content, req.body.name || 'HAR Import');
+      let text = req.body.content ?? '';
+      if (!text.trim() && req.body.filePath?.trim()) {
+        text = await fs.readFile(req.body.filePath.trim(), 'utf8');
+      }
+      const collection = parseHarArchive(text, req.body.name || 'HAR Import');
+      if (req.body.filePath?.trim()) {
+        collection.importSource = {
+          kind: 'file',
+          location: req.body.filePath.trim(),
+          format: 'har',
+          lastSyncedAt: new Date().toISOString(),
+        };
+      }
       await saveCollection(req.body.folderPath, collection);
       return { collection };
     } catch (err) {
@@ -552,6 +596,43 @@ app.post<{ Body: { folderPath: string; content: string; name?: string } }>(
     }
   }
 );
+
+app.post<{
+  Params: { id: string };
+  Body: { folderPath: string; source?: CollectionImportSource };
+}>('/api/collections/:id/sync', async (req, reply) => {
+  try {
+    const project = await ensureProjectFolder(req.body.folderPath);
+    const col = project.collections.find((c) => c.id === req.params.id);
+    if (!col) return reply.code(404).send({ error: 'Collection not found' });
+
+    const source = req.body.source ?? col.importSource;
+    if (!source?.location?.trim()) {
+      return reply.code(400).send({ error: 'No import source URL or file path configured' });
+    }
+
+    let rawText = '';
+    if (source.kind === 'url') {
+      const res = await undiciRequest(source.location.trim());
+      rawText = await res.body.text();
+    } else {
+      rawText = await fs.readFile(source.location.trim(), 'utf8');
+    }
+
+    const incoming = parseCollectionByFormat(rawText, source.format);
+    const { collection: merged, addedCount, addedNames } = mergeImportedCollection(col, incoming);
+    merged.importSource = {
+      ...source,
+      lastSyncedAt: new Date().toISOString(),
+    };
+    await saveCollection(req.body.folderPath, merged);
+    return { collection: merged, addedCount, addedNames };
+  } catch (err) {
+    return reply.code(400).send({
+      error: err instanceof Error ? err.message : 'Failed to sync collection from source',
+    });
+  }
+});
 
 app.post<{ Body: { curl: string } }>('/api/import/curl', async (req, reply) => {
   try {

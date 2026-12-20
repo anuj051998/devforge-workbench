@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import type {
   ApiFlow,
@@ -55,7 +54,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   },
 };
 
-const GLOBAL_DIR = path.join(os.homedir(), '.local-api-client');
+const GLOBAL_DIR =
+  process.env.LOCALPOST_DATA_DIR || path.join(process.cwd(), 'localpost-data');
 const GLOBAL_CONFIG_PATH = path.join(GLOBAL_DIR, 'config.json');
 const DEFAULT_PROJECT_DIR = path.join(GLOBAL_DIR, 'default-workspace');
 

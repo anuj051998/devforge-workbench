@@ -116,6 +116,14 @@ export interface Collection {
   requests: HttpRequestItem[];
   mockRoutes?: MockRouteConfig[];
   statefulResources?: StatefulMockResource[];
+  importSource?: CollectionImportSource;
+}
+
+export interface CollectionImportSource {
+  kind: 'url' | 'file';
+  location: string;
+  format?: 'openapi' | 'postman' | 'har';
+  lastSyncedAt?: string;
 }
 
 export interface Environment {

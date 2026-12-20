@@ -717,3 +717,99 @@ export function parseHarArchive(rawText: string, fallbackName = 'HAR Capture'): 
     variables: [],
   };
 }
+
+function requestIdentityKey(r: HttpRequestItem): string {
+  const urlClean = r.url.trim().split('?')[0].replace(/\/+$/, '');
+  return `${r.method.toUpperCase()}::${urlClean}`;
+}
+
+function collectExistingKeys(col: Collection, out = new Set<string>()): Set<string> {
+  col.requests.forEach((r) => out.add(requestIdentityKey(r)));
+  const walk = (f: CollectionFolder) => {
+    f.requests.forEach((r) => out.add(requestIdentityKey(r)));
+    f.folders.forEach(walk);
+  };
+  col.folders.forEach(walk);
+  return out;
+}
+
+export function mergeImportedCollection(
+  existing: Collection,
+  incoming: Collection
+): { collection: Collection; addedCount: number; addedNames: string[] } {
+  const merged = structuredClone(existing);
+  const seenKeys = collectExistingKeys(merged);
+  const addedNames: string[] = [];
+
+  for (const r of incoming.requests) {
+    const key = requestIdentityKey(r);
+    if (!seenKeys.has(key)) {
+      seenKeys.add(key);
+      merged.requests.push(structuredClone(r));
+      addedNames.push(`${r.method} ${r.name}`);
+    }
+  }
+
+  const mergeFolder = (targetList: CollectionFolder[], incomingFolder: CollectionFolder) => {
+    const match = targetList.find(
+      (f) => f.name.trim().toLowerCase() === incomingFolder.name.trim().toLowerCase()
+    );
+    if (!match) {
+      const cloned = structuredClone(incomingFolder);
+      const countNew = (f: CollectionFolder) => {
+        f.requests = f.requests.filter((r) => {
+          const k = requestIdentityKey(r);
+          if (seenKeys.has(k)) return false;
+          seenKeys.add(k);
+          addedNames.push(`${r.method} ${r.name}`);
+          return true;
+        });
+        f.folders.forEach(countNew);
+      };
+      countNew(cloned);
+      if (cloned.requests.length > 0 || cloned.folders.length > 0) {
+        targetList.push(cloned);
+      }
+      return;
+    }
+
+    for (const r of incomingFolder.requests) {
+      const key = requestIdentityKey(r);
+      if (!seenKeys.has(key)) {
+        seenKeys.add(key);
+        match.requests.push(structuredClone(r));
+        addedNames.push(`${r.method} ${r.name}`);
+      }
+    }
+    for (const sub of incomingFolder.folders) {
+      mergeFolder(match.folders, sub);
+    }
+  };
+
+  for (const f of incoming.folders) {
+    mergeFolder(merged.folders, f);
+  }
+
+  return {
+    collection: merged,
+    addedCount: addedNames.length,
+    addedNames,
+  };
+}
+
+export function parseCollectionByFormat(
+  rawText: string,
+  format?: 'openapi' | 'postman' | 'har'
+): Collection {
+  if (format === 'postman') return parsePostmanCollection(rawText);
+  if (format === 'har') return parseHarArchive(rawText, 'HAR Import');
+  if (format === 'openapi') return parseOpenApiSpec(rawText);
+  try {
+    const parsed = JSON.parse(rawText);
+    if (parsed?.info && Array.isArray(parsed?.item)) return parsePostmanCollection(rawText);
+    if (parsed?.log?.entries) return parseHarArchive(rawText, 'HAR Import');
+  } catch {
+    // YAML or OpenAPI fallback
+  }
+  return parseOpenApiSpec(rawText);
+}

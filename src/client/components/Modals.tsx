@@ -488,6 +488,7 @@ export function ImportModal({
   );
   const [content, setContent] = useState('');
   const [specUrl, setSpecUrl] = useState('');
+  const [filePath, setFilePath] = useState('');
   const [fileName, setFileName] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [error, setError] = useState('');
@@ -575,16 +576,16 @@ export function ImportModal({
     setError('');
     try {
       if (kind === 'postman-col') {
-        const res = await api.importPostmanCollection(folderPath, content);
+        const res = await api.importPostmanCollection(folderPath, content, filePath);
         onImportedCollection(res.collection);
       } else if (kind === 'postman-env') {
         const res = await api.importPostmanEnvironment(folderPath, content);
         onImportedEnvironment(res.environment);
       } else if (kind === 'openapi') {
-        const res = await api.importOpenApi(folderPath, content, specUrl);
+        const res = await api.importOpenApi(folderPath, content, specUrl, filePath);
         onImportedCollection(res.collection);
       } else if (kind === 'har') {
-        const res = await api.importHar(folderPath, content);
+        const res = await api.importHar(folderPath, content, undefined, filePath);
         onImportedCollection(res.collection);
       } else if (kind === 'workspace') {
         const res = await api.importWorkspace(folderPath, content);
@@ -647,6 +648,18 @@ export function ImportModal({
               value={specUrl}
               onChange={(e) => setSpecUrl(e.target.value)}
               placeholder="Fetch from URL: https://petstore3.swagger.io/api/v3/openapi.json"
+              className="flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
+            />
+          </div>
+        )}
+
+        {kind !== 'curl' && kind !== 'postman-env' && kind !== 'workspace' && (
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              value={filePath}
+              onChange={(e) => setFilePath(e.target.value)}
+              placeholder="Optional local file path (remembered for Fetch Updates): e.g. C:\specs\openapi.json"
               className="flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
             />
           </div>

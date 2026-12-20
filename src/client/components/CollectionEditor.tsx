@@ -5,6 +5,7 @@ import {
   Play,
   Plus,
   Radio,
+  RefreshCw,
   Save,
   Square,
   Trash2,
@@ -121,6 +122,8 @@ export function CollectionEditor({
   const totalRequests =
     collection.requests.length + countRequestsInFolders(collection.folders);
 
+  const [syncing, setSyncing] = useState(false);
+
   const handleSaveClick = async () => {
     setSaving(true);
     try {
@@ -146,17 +149,55 @@ export function CollectionEditor({
               placeholder="Collection Name"
               className="w-full rounded border border-transparent bg-transparent px-1.5 py-0.5 text-sm font-semibold text-zinc-100 outline-none hover:border-zinc-800 focus:border-indigo-500 focus:bg-zinc-900"
             />
-            <div className="mt-0.5 flex items-center gap-3 px-1.5 text-[11px] text-zinc-500">
+            <div className="mt-0.5 flex flex-wrap items-center gap-3 px-1.5 text-[11px] text-zinc-500">
               <span>{totalRequests} requests</span>
               <span>•</span>
               <span>{collection.folders.length} folders</span>
               <span>•</span>
               <span>{collection.variables.length} variables</span>
+              {collection.importSource?.location && (
+                <>
+                  <span>•</span>
+                  <span className="truncate font-mono text-[10px] text-indigo-300" title={collection.importSource.location}>
+                    Source ({collection.importSource.kind}): {collection.importSource.location}
+                  </span>
+                </>
+              )}
             </div>
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={syncing || !collection.importSource?.location?.trim()}
+            onClick={async () => {
+              setSyncing(true);
+              try {
+                const res = await api.syncCollection(folderPath, collection.id);
+                onChange(res.collection);
+                notify(
+                  res.addedCount > 0
+                    ? `Fetched ${res.addedCount} new endpoint(s) without modifying existing ones`
+                    : 'Collection is already up to date (0 new endpoints)',
+                  'success'
+                );
+              } catch (err) {
+                notify((err as Error).message, 'error');
+              } finally {
+                setSyncing(false);
+              }
+            }}
+            title={
+              collection.importSource?.location
+                ? `Fetch new endpoints from ${collection.importSource.location}`
+                : 'Set an Import Source URL or File Path below to enable Fetch'
+            }
+            className="flex items-center gap-1.5 rounded-md border border-indigo-500/40 bg-indigo-500/10 px-2.5 py-1.5 text-xs font-medium text-indigo-300 transition hover:bg-indigo-500/20 disabled:opacity-40"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
+            {syncing ? 'Fetching...' : 'Fetch'}
+          </button>
           <button
             type="button"
             onClick={async () => {
@@ -291,6 +332,60 @@ export function CollectionEditor({
                 placeholder="Collection Name"
                 className="w-full rounded-md border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100 outline-none focus:border-indigo-500"
               />
+            </div>
+
+            <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-3">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="font-medium text-zinc-300">
+                  Import Source (for non-destructive Fetch)
+                </span>
+                {collection.importSource?.lastSyncedAt && (
+                  <span className="font-mono text-[10px] text-zinc-500">
+                    Last synced: {new Date(collection.importSource.lastSyncedAt).toLocaleString()}
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Import source type"
+                  value={collection.importSource?.kind ?? 'url'}
+                  onChange={(e) =>
+                    onChange({
+                      ...collection,
+                      importSource: {
+                        kind: e.target.value as 'url' | 'file',
+                        location: collection.importSource?.location ?? '',
+                        format: collection.importSource?.format ?? 'openapi',
+                      },
+                    })
+                  }
+                  className="rounded border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-200"
+                >
+                  <option value="url">Endpoint / Spec URL</option>
+                  <option value="file">Local File Path</option>
+                </select>
+                <input
+                  type="text"
+                  value={collection.importSource?.location ?? ''}
+                  onChange={(e) =>
+                    onChange({
+                      ...collection,
+                      importSource: {
+                        kind: collection.importSource?.kind ?? 'url',
+                        location: e.target.value,
+                        format: collection.importSource?.format,
+                        lastSyncedAt: collection.importSource?.lastSyncedAt,
+                      },
+                    })
+                  }
+                  placeholder={
+                    collection.importSource?.kind === 'file'
+                      ? 'C:\\specs\\openapi.json'
+                      : 'https://petstore3.swagger.io/api/v3/openapi.json'
+                  }
+                  className="min-w-[220px] flex-1 rounded border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
             </div>
 
             <div>
