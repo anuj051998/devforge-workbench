@@ -61,6 +61,17 @@ export function LiveSequencePanel({ project }: { project: ProjectData }) {
   const [svg, setSvg] = useState('');
   const [renderErr, setRenderErr] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
+  const [isLight, setIsLight] = useState(() =>
+    typeof document !== 'undefined' && document.documentElement.classList.contains('light')
+  );
+
+  useEffect(() => {
+    const obs = new MutationObserver(() => {
+      setIsLight(document.documentElement.classList.contains('light'));
+    });
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    return () => obs.disconnect();
+  }, []);
 
   const refreshProxy = useCallback(async () => {
     try {
@@ -148,7 +159,6 @@ export function LiveSequencePanel({ project }: { project: ProjectData }) {
         });
         if (cancelled) return;
         setMermaidCode(res.mermaidCode);
-        const isLight = document.documentElement.classList.contains('theme-light');
         mermaid.initialize({
           startOnLoad: false,
           theme: isLight ? 'default' : 'dark',
@@ -168,7 +178,7 @@ export function LiveSequencePanel({ project }: { project: ProjectData }) {
     return () => {
       cancelled = true;
     };
-  }, [includedItems, groupBy]);
+  }, [includedItems, groupBy, isLight]);
 
   const toggleProxy = async () => {
     try {
