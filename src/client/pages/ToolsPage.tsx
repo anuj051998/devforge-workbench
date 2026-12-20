@@ -9,6 +9,7 @@ import {
   FolderSearch,
   GitCompare,
   GitCompareArrows,
+  Inbox,
   KeyRound,
   Layers,
   LayoutGrid,
@@ -62,6 +63,11 @@ const ArchitectureDesigner = lazy(() =>
     default: m.ArchitectureDesigner,
   }))
 );
+const ServiceBusEmulator = lazy(() =>
+  import('../tools/workbench/components/ServiceBusEmulator').then((m) => ({
+    default: m.ServiceBusEmulator,
+  }))
+);
 const FolderComparePanel = lazy(() =>
   import('../tools/workbench/components/FolderComparePanel').then((m) => ({
     default: m.FolderComparePanel,
@@ -107,6 +113,7 @@ type ToolSidebarItemId =
   | WorkbenchTabId
   | 'browser-recorder'
   | 'architecture-designer'
+  | 'service-bus-emulator'
   | 'shadow-replay'
   | 'live-sequence'
   | 'contract-guard'
@@ -154,6 +161,17 @@ const CATEGORIES: ToolCategory[] = [
         label: 'Contract Drift Guard',
         desc: 'Breaking schema change gate',
         icon: ShieldAlert,
+      },
+    ],
+  },
+  {
+    title: 'Cloud & Messaging',
+    items: [
+      {
+        id: 'service-bus-emulator',
+        label: 'Service Bus Emulator',
+        desc: 'Local Azure AMQP 1.0 broker',
+        icon: Inbox,
       },
     ],
   },
@@ -729,6 +747,7 @@ export function ToolsPage({
         {selected === 'architecture-designer' && (
           <ArchitectureDesigner project={project} />
         )}
+        {selected === 'service-bus-emulator' && <ServiceBusEmulator />}
         {selected === 'diagrams' && (
           <DiagramStudio
             project={project}
