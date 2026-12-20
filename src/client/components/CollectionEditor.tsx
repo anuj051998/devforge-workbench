@@ -18,6 +18,7 @@ import type {
   HttpRequestItem,
   MockRouteConfig,
 } from '../../shared/types';
+import { collectionToHttpFile } from '../../shared/httpFileExporter';
 import { api } from '../api';
 import { CodeEditor } from './CodeEditor';
 import { KeyValueEditor } from './KeyValueEditor';
@@ -244,6 +245,26 @@ export function CollectionEditor({
           >
             <Download className="h-3.5 w-3.5 text-emerald-400" />
             Export Stub
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const content = collectionToHttpFile(collection);
+              const blob = new Blob([content], { type: 'text/plain' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = `${collection.name.replace(/[^a-z0-9-_]+/gi, '_') || 'collection'}.http`;
+              a.click();
+              URL.revokeObjectURL(url);
+              notify('Exported VS Code / JetBrains .http file', 'success');
+            }}
+            title="Export collection as a .http file (VS Code REST Client / JetBrains HTTP)"
+            className="flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800"
+          >
+            <Download className="h-3.5 w-3.5 text-amber-400" />
+            Export .http
           </button>
 
           <button

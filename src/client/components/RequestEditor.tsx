@@ -1,6 +1,7 @@
 import { Braces, Code2, Copy, Gauge, KeyRound, Play, Save, Sparkles, Upload } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { HttpMethod, HttpRequestItem } from '../../shared/types';
+import { requestToHttpBlock } from '../../shared/httpFileExporter';
 import { api } from '../api';
 import { CodeEditor } from './CodeEditor';
 import { KeyValueEditor } from './KeyValueEditor';
@@ -119,7 +120,7 @@ export function RequestEditor({
   const [copiedCurl, setCopiedCurl] = useState(false);
   const [showMocks, setShowMocks] = useState(false);
   const [showCodeGen, setShowCodeGen] = useState(false);
-  const [codeLang, setCodeLang] = useState<'curl' | 'fetch' | 'axios' | 'python' | 'go'>('fetch');
+  const [codeLang, setCodeLang] = useState<'curl' | 'fetch' | 'axios' | 'python' | 'go' | 'http'>('fetch');
   const [mockVars, setMockVars] = useState<Array<{ name: string; description: string }>>([]);
   const [fetchingOAuth, setFetchingOAuth] = useState(false);
   const [urlFocused, setUrlFocused] = useState(false);
@@ -279,6 +280,9 @@ export function RequestEditor({
           ? request.body.raw ?? ''
           : '';
 
+    if (lang === 'http') {
+      return requestToHttpBlock(request);
+    }
     if (lang === 'curl') {
       const parts = [`curl -X ${request.method} "${request.url}"`];
       for (const [k, v] of Object.entries(hdrObj)) parts.push(`-H "${k}: ${v}"`);
@@ -450,7 +454,7 @@ export function RequestEditor({
             <div className="absolute right-0 top-8 z-30 w-[440px] rounded-lg border border-zinc-800 bg-zinc-950 p-3 shadow-xl">
               <div className="mb-2 flex items-center justify-between">
                 <div className="flex gap-1 text-[11px]">
-                  {(['fetch', 'axios', 'curl', 'python', 'go'] as const).map((lang) => (
+                  {(['fetch', 'axios', 'curl', 'python', 'go', 'http'] as const).map((lang) => (
                     <button
                       key={lang}
                       type="button"
@@ -476,7 +480,25 @@ export function RequestEditor({
               <pre className="max-h-60 overflow-auto rounded border border-zinc-800 bg-zinc-900/70 p-2 font-mono text-[11px] text-zinc-200">
                 {generateCodeSnippet(codeLang)}
               </pre>
-              <div className="mt-2 flex justify-end">
+              <div className="mt-2 flex justify-end gap-2">
+                {codeLang === 'http' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const blob = new Blob([generateCodeSnippet('http') + '\n'], { type: 'text/plain' });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `${request.name.replace(/[^a-z0-9-_]+/gi, '_') || 'request'}.http`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                      notify('Downloaded .http file', 'success');
+                    }}
+                    className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1 text-[11px] font-medium text-zinc-200 hover:bg-zinc-800"
+                  >
+                    Download .http
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={async () => {

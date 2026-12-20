@@ -3,6 +3,7 @@ import http from 'node:http';
 import { describe, it } from 'node:test';
 import { compareContractShapes } from '../src/server/controllers/contractGuardService.js';
 import { mergeImportedCollection } from '../src/server/importers.js';
+import { collectionToHttpFile } from '../src/shared/httpFileExporter.js';
 import {
   resetStatefulMockResources,
   startMockServer,
@@ -181,5 +182,35 @@ describe('Advanced LocalPost Features', () => {
     assert.equal(res.collection.requests[0].name, 'Custom Users Name');
     assert.equal(res.collection.requests[0].headers[0].value, 'keep-me');
     assert.equal(res.collection.requests[1].method, 'POST');
+  });
+
+  it('exports a Collection and Request as a standard .http file', () => {
+    const col = {
+      id: 'c-http',
+      name: 'Orders API',
+      folders: [],
+      variables: [{ id: 'v1', key: 'baseUrl', value: 'http://127.0.0.1:4315', enabled: true }],
+      requests: [
+        {
+          id: 'r1',
+          kind: 'http' as const,
+          name: 'Create Order',
+          method: 'POST' as const,
+          url: '{{baseUrl}}/api/orders',
+          params: [],
+          pathParams: [],
+          headers: [],
+          auth: { type: 'bearer' as const, bearerToken: 'tok_123' },
+          body: { mode: 'json' as const, raw: '{"item":"laptop"}' },
+        },
+      ],
+    };
+    const out = collectionToHttpFile(col);
+    assert.match(out, /@baseUrl = http:\/\/127\.0\.0\.1:4315/);
+    assert.match(out, /### Create Order/);
+    assert.match(out, /POST \{\{baseUrl\}\}\/api\/orders/);
+    assert.match(out, /Authorization: Bearer tok_123/);
+    assert.match(out, /Content-Type: application\/json/);
+    assert.match(out, /\{"item":"laptop"\}/);
   });
 });
