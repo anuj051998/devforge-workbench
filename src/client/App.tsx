@@ -53,6 +53,7 @@ import { ProxyCaptureDrawer } from './components/ProxyCaptureDrawer';
 import { RequestEditor } from './components/RequestEditor';
 import { ResizableSplit } from './components/ResizableSplit';
 import { ResponseViewer } from './components/ResponseViewer';
+import { GlobalRichTooltip } from './components/shared/GlobalRichTooltip';
 import { methodColor, Sidebar } from './components/Sidebar';
 import { useToast } from './components/ToastProvider';
 import { useRealtimeEvent, useRealtimeStatus } from './realtime';
@@ -2154,6 +2155,7 @@ export function App() {
         </div>
       )}
       </div>
+      <GlobalRichTooltip />
     </ContextMenuProvider>
   );
 }
