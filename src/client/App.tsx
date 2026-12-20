@@ -561,32 +561,53 @@ export function App() {
         setConfig(data.config);
         setProject(data.project);
         setHistory(data.history);
-        const firstReq = data.project.collections[0]?.requests[0];
-        if (firstReq) {
-          const tabId = crypto.randomUUID();
-          setTabs([
-            {
-              tabId,
-              tabType: 'request',
-              request: structuredClone(firstReq),
-              collectionId: data.project.collections[0].id,
-              isDirty: false,
-              response: null,
-            },
-          ]);
-          setActiveTabId(tabId);
-        } else {
-          const tabId = crypto.randomUUID();
-          setTabs([
-            {
-              tabId,
-              tabType: 'request',
-              request: makeBlankRequest('Scratch Request'),
-              isDirty: false,
-              response: null,
-            },
-          ]);
-          setActiveTabId(tabId);
+        let restored = false;
+        try {
+          const rawSession = localStorage.getItem(
+            `devforge.session.${data.project.folderPath}`
+          );
+          if (rawSession) {
+            const parsed = JSON.parse(rawSession) as {
+              tabs?: WorkspaceTab[];
+              activeTabId?: string | null;
+            };
+            if (Array.isArray(parsed.tabs) && parsed.tabs.length > 0) {
+              setTabs(parsed.tabs);
+              setActiveTabId(parsed.activeTabId ?? parsed.tabs[0].tabId);
+              restored = true;
+            }
+          }
+        } catch {
+          // ignore malformed session storage
+        }
+        if (!restored) {
+          const firstReq = data.project.collections[0]?.requests[0];
+          if (firstReq) {
+            const tabId = crypto.randomUUID();
+            setTabs([
+              {
+                tabId,
+                tabType: 'request',
+                request: structuredClone(firstReq),
+                collectionId: data.project.collections[0].id,
+                isDirty: false,
+                response: null,
+              },
+            ]);
+            setActiveTabId(tabId);
+          } else {
+            const tabId = crypto.randomUUID();
+            setTabs([
+              {
+                tabId,
+                tabType: 'request',
+                request: makeBlankRequest('Scratch Request'),
+                isDirty: false,
+                response: null,
+              },
+            ]);
+            setActiveTabId(tabId);
+          }
         }
       } catch {
         if (!cancelled && attempt < 8) {
@@ -601,6 +622,90 @@ export function App() {
   }, []);
 
   const activeTab = tabs.find((t) => t.tabId === activeTabId) ?? null;
+
+  // Persist open workspace tabs per project folder
+  useEffect(() => {
+    if (!project?.folderPath || tabs.length === 0) return;
+    try {
+      const compactTabs = tabs.map((t) =>
+        t.tabType === 'request'
+          ? { ...t, response: null, previousResponse: null }
+          : t
+      );
+      localStorage.setItem(
+        `devforge.session.${project.folderPath}`,
+        JSON.stringify({ tabs: compactTabs, activeTabId })
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [project?.folderPath, tabs, activeTabId]);
+
+  const handleSaveVarToEnv = useCallback(
+    async (varName: string, value: string) => {
+      if (!project) return;
+      const cleanName = varName.trim();
+      if (!cleanName) return;
+
+      const activeEnv = project.environments.find(
+        (e) => e.id === project.activeEnvironmentId
+      );
+      if (activeEnv) {
+        const nextVars = [...activeEnv.variables];
+        const idx = nextVars.findIndex((v) => v.key === cleanName);
+        if (idx >= 0) {
+          nextVars[idx] = { ...nextVars[idx], value, enabled: true };
+        } else {
+          nextVars.push({
+            id: crypto.randomUUID(),
+            key: cleanName,
+            value,
+            enabled: true,
+          });
+        }
+        const updatedEnv = await api.saveEnvironment(project.folderPath, {
+          ...activeEnv,
+          variables: nextVars,
+        });
+        setProject({
+          ...project,
+          environments: project.environments.map((e) =>
+            e.id === updatedEnv.id ? updatedEnv : e
+          ),
+        });
+        void navigator.clipboard.writeText(`{{${cleanName}}}`);
+        notify(`Saved ${cleanName} to ${activeEnv.name} & copied {{${cleanName}}}`, 'success');
+      } else {
+        const nextVars = [...(project.variables ?? [])];
+        const idx = nextVars.findIndex((v) => v.key === cleanName);
+        if (idx >= 0) {
+          nextVars[idx] = { ...nextVars[idx], value, enabled: true };
+        } else {
+          nextVars.push({
+            id: crypto.randomUUID(),
+            key: cleanName,
+            value,
+            enabled: true,
+          });
+        }
+        const res = await api.saveProjectMeta(project.folderPath, {
+          id: project.id,
+          name: project.name,
+          settings: project.settings,
+          variables: nextVars,
+          activeEnvironmentId: project.activeEnvironmentId,
+          headers: project.headers,
+          auth: project.auth,
+          preRequestScript: project.preRequestScript,
+          postResponseScript: project.postResponseScript,
+        });
+        setProject({ ...project, variables: res.meta.variables });
+        void navigator.clipboard.writeText(`{{${cleanName}}}`);
+        notify(`Saved ${cleanName} to Project vars & copied {{${cleanName}}}`, 'success');
+      }
+    },
+    [project, notify]
+  );
 
   const updateActiveRequestTab = (
     patch: Partial<Extract<WorkspaceTab, { tabType: 'request' }>>
@@ -1965,6 +2070,7 @@ export function App() {
                       response={activeTab.response}
                       previousResponse={activeTab.previousResponse}
                       examples={activeTab.request.examples ?? []}
+                      onSaveVarToEnv={handleSaveVarToEnv}
                       onSaveExample={(example) => {
                         updateActiveRequestTab({
                           request: {
@@ -2066,6 +2172,7 @@ export function App() {
                     response={activeTab.response}
                     previousResponse={activeTab.previousResponse}
                     examples={activeTab.request.examples ?? []}
+                    onSaveVarToEnv={handleSaveVarToEnv}
                     onSaveExample={(example) => {
                       updateActiveRequestTab({
                         request: {

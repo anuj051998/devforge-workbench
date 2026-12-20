@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import test from 'node:test';
 import { evaluateCondition, extractByPath, runApiFlow } from '../src/server/flowRunner.js';
 import {
+  fetchOpenApiSpecFromUrl,
   parseCurlCommand,
   parseOpenApiSpec,
   parsePostmanCollection,
@@ -180,4 +182,41 @@ test('flowRunner evaluateCondition handles comparisons and truthy checks', async
   assert.equal(res.ok, true);
   assert.equal(res.stepResults.length, 1);
   assert.equal(res.stepResults[0]?.name, 'Admin Delay');
+});
+
+test('fetchOpenApiSpecFromUrl auto-discovers spec from Swagger UI HTML', async () => {
+  const specJson = JSON.stringify({
+    openapi: '3.0.1',
+    info: { title: 'SwaggerUI Discovered API', version: '1.0' },
+    paths: {
+      '/health': { get: { summary: 'Health Check', responses: { '200': { description: 'OK' } } } },
+    },
+  });
+
+  const srv = http.createServer((req, res) => {
+    if (req.url === '/swagger/index.html') {
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      res.end('<script>SwaggerUIBundle({ url: "/swagger/v1/swagger.json" });</script>');
+      return;
+    }
+    if (req.url === '/swagger/v1/swagger.json') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(specJson);
+      return;
+    }
+    res.writeHead(404).end();
+  });
+
+  await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', () => resolve()));
+  try {
+    const addr = srv.address() as { port: number };
+    const fetched = await fetchOpenApiSpecFromUrl(`http://127.0.0.1:${addr.port}/swagger/index.html`);
+    const col = parseOpenApiSpec(fetched);
+    assert.equal(col.name, 'SwaggerUI Discovered API');
+    const totalReqs =
+      col.requests.length + col.folders.reduce((s, f) => s + f.requests.length, 0);
+    assert.equal(totalReqs, 1);
+  } finally {
+    await new Promise<void>((resolve) => srv.close(() => resolve()));
+  }
 });

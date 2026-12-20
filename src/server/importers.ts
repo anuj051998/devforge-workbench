@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { faker } from '@faker-js/faker';
 import yaml from 'js-yaml';
+import { Agent as UndiciAgent, fetch as undiciFetch } from 'undici';
 import type {
   AuthConfig,
   BodyConfig,
@@ -361,6 +362,7 @@ export function parseOpenApiSpec(rawText: string): Collection {
       const queryParams: KeyValuePair[] = [];
       const pathParams: KeyValuePair[] = [];
       const headers: KeyValuePair[] = [];
+      const formDataFields: NonNullable<BodyConfig['formData']> = [];
       let body: BodyConfig = { mode: 'none' };
 
       for (const p of opParams) {
@@ -389,6 +391,36 @@ export function parseOpenApiSpec(rawText: string): Collection {
             raw: JSON.stringify(sample, null, 2),
             rawLanguage: 'json',
           };
+        } else if (pIn === 'formData') {
+          const isFile = resolvedParam.type === 'file';
+          formDataFields.push({
+            id: randomUUID(),
+            key: pName,
+            value: isFile ? '' : exampleVal,
+            enabled: true,
+            description: pDesc,
+            fieldType: isFile ? 'file' : 'text',
+          });
+        }
+      }
+
+      if (formDataFields.length > 0 && body.mode === 'none') {
+        const consumes = Array.isArray(op.consumes)
+          ? (op.consumes as string[]).map((c) => c.toLowerCase())
+          : [];
+        const hasFile = formDataFields.some((f) => f.fieldType === 'file');
+        if (!hasFile && consumes.includes('application/x-www-form-urlencoded')) {
+          body = {
+            mode: 'urlencoded',
+            urlencoded: formDataFields.map((f) =>
+              kv(f.key, f.value, f.enabled, f.description)
+            ),
+          };
+        } else {
+          body = {
+            mode: 'formdata',
+            formData: formDataFields,
+          };
         }
       }
 
@@ -396,12 +428,46 @@ export function parseOpenApiSpec(rawText: string): Collection {
       if (op.requestBody && typeof op.requestBody === 'object') {
         const rb = resolveRef(op.requestBody, doc) as Record<string, unknown>;
         const content = (rb.content as Record<string, Record<string, unknown>>) ?? {};
-        const jsonMedia = content['application/json'] ?? Object.values(content)[0];
+        const jsonMedia = content['application/json'];
+        const formMedia = content['multipart/form-data'];
+        const urlEncMedia = content['application/x-www-form-urlencoded'];
+        const fallbackMedia = Object.values(content)[0];
+
         if (jsonMedia?.schema) {
           const sample =
             jsonMedia.example !== undefined
               ? jsonMedia.example
               : generateSampleFromSchema(jsonMedia.schema, doc);
+          body = {
+            mode: 'json',
+            raw: JSON.stringify(sample, null, 2),
+            rawLanguage: 'json',
+          };
+        } else if (formMedia?.schema) {
+          const schemaObj = resolveRef(formMedia.schema, doc) as Record<string, unknown>;
+          const props = (schemaObj?.properties as Record<string, Record<string, unknown>>) ?? {};
+          body = {
+            mode: 'formdata',
+            formData: Object.entries(props).map(([k, pSchema]) => ({
+              id: randomUUID(),
+              key: k,
+              value: '',
+              enabled: true,
+              fieldType: pSchema?.format === 'binary' ? 'file' : 'text',
+            })),
+          };
+        } else if (urlEncMedia?.schema) {
+          const schemaObj = resolveRef(urlEncMedia.schema, doc) as Record<string, unknown>;
+          const props = (schemaObj?.properties as Record<string, Record<string, unknown>>) ?? {};
+          body = {
+            mode: 'urlencoded',
+            urlencoded: Object.keys(props).map((k) => kv(k, '', true)),
+          };
+        } else if (fallbackMedia?.schema) {
+          const sample =
+            fallbackMedia.example !== undefined
+              ? fallbackMedia.example
+              : generateSampleFromSchema(fallbackMedia.schema, doc);
           body = {
             mode: 'json',
             raw: JSON.stringify(sample, null, 2),
@@ -820,4 +886,166 @@ export function parseCollectionByFormat(
     // YAML or OpenAPI fallback
   }
   return parseOpenApiSpec(rawText);
+}
+
+function isOpenApiText(text: string): boolean {
+  const t = text.trim();
+  if (!t || t.startsWith('<')) return false;
+  try {
+    const obj = JSON.parse(t) as Record<string, unknown>;
+    return Boolean(obj && typeof obj === 'object' && (obj.openapi || obj.swagger));
+  } catch {
+    try {
+      const obj = yaml.load(t) as Record<string, unknown>;
+      return Boolean(obj && typeof obj === 'object' && (obj.openapi || obj.swagger));
+    } catch {
+      return false;
+    }
+  }
+}
+
+async function fetchTextSmart(targetUrl: string): Promise<{ ok: boolean; status: number; text: string; finalUrl: string }> {
+  const headers = {
+    Accept: 'application/json, application/yaml, text/yaml, application/x-yaml, text/html, */*',
+  };
+  try {
+    const res = await undiciFetch(targetUrl, {
+      redirect: 'follow',
+      headers,
+      signal: AbortSignal.timeout(15_000),
+    });
+    return {
+      ok: res.ok,
+      status: res.status,
+      text: await res.text(),
+      finalUrl: res.url || targetUrl,
+    };
+  } catch (err) {
+    // Retry with relaxed TLS for localhost / internal self-signed dev servers
+    const u = new URL(targetUrl);
+    if (u.protocol === 'https:') {
+      const agent = new UndiciAgent({ connect: { rejectUnauthorized: false } });
+      try {
+        const res = await undiciFetch(targetUrl, {
+          redirect: 'follow',
+          headers,
+          dispatcher: agent,
+          signal: AbortSignal.timeout(15_000),
+        });
+        return {
+          ok: res.ok,
+          status: res.status,
+          text: await res.text(),
+          finalUrl: res.url || targetUrl,
+        };
+      } finally {
+        await agent.close().catch(() => {});
+      }
+    }
+    throw err;
+  }
+}
+
+function extractSpecUrlsFromHtmlOrConfig(body: string, baseUrl: string): string[] {
+  const candidates: string[] = [];
+  const addCandidate = (raw: string) => {
+    try {
+      const resolved = new URL(raw.trim(), baseUrl).toString();
+      if (!candidates.includes(resolved)) candidates.push(resolved);
+    } catch {
+      // ignore invalid URL
+    }
+  };
+
+  // 1. swagger-config JSON: { "url": "...", "urls": [{ "url": "..." }] } or { "configUrl": "..." }
+  try {
+    const json = JSON.parse(body) as Record<string, unknown>;
+    if (typeof json.url === 'string') addCandidate(json.url);
+    if (typeof json.configUrl === 'string') addCandidate(json.configUrl);
+    if (Array.isArray(json.urls)) {
+      for (const item of json.urls) {
+        if (item && typeof item === 'object' && typeof (item as { url?: unknown }).url === 'string') {
+          addCandidate((item as { url: string }).url);
+        }
+      }
+    }
+  } catch {
+    // Not JSON — inspect HTML / JS
+  }
+
+  // 2. Swagger UI / Redoc HTML patterns
+  const patterns = [
+    /url\s*:\s*["']([^"']+\.(?:json|ya?ml)[^"']*)["']/gi,
+    /url\s*:\s*["']([^"']*api-docs[^"']*)["']/gi,
+    /spec-url\s*=\s*["']([^"']+)["']/gi,
+    /configUrl\s*:\s*["']([^"']+)["']/gi,
+    /<script[^>]+src=["']([^"']*swagger-ui-init\.js[^"']*)["']/gi,
+  ];
+  for (const rx of patterns) {
+    let m: RegExpExecArray | null;
+    while ((m = rx.exec(body)) !== null) {
+      if (m[1]) addCandidate(m[1]);
+    }
+  }
+
+  // 3. Common sibling spec endpoints
+  try {
+    const u = new URL(baseUrl);
+    const origin = u.origin;
+    const baseDir = u.pathname.endsWith('/') ? u.pathname : u.pathname.replace(/\/[^/]*$/, '/');
+    for (const rel of [
+      `${baseDir}swagger.json`,
+      `${baseDir}openapi.json`,
+      `${baseDir}v1/swagger.json`,
+      `${origin}/swagger/v1/swagger.json`,
+      `${origin}/v3/api-docs`,
+      `${origin}/v3/api-docs/swagger-config`,
+      `${origin}/v2/api-docs`,
+      `${origin}/openapi.json`,
+      `${origin}/swagger.json`,
+      `${origin}/api-json`,
+    ]) {
+      addCandidate(rel);
+    }
+  } catch {
+    // ignore
+  }
+
+  return candidates;
+}
+
+export async function fetchOpenApiSpecFromUrl(inputUrl: string): Promise<string> {
+  const first = await fetchTextSmart(inputUrl);
+  if (!first.ok) {
+    throw new Error(`Failed to fetch OpenAPI URL: HTTP ${first.status}`);
+  }
+  if (isOpenApiText(first.text)) {
+    return first.text;
+  }
+
+  // Attempt auto-discovery from Swagger UI HTML, swagger-ui-init.js, or swagger-config
+  const candidates = extractSpecUrlsFromHtmlOrConfig(first.text, first.finalUrl);
+  for (const candidateUrl of candidates) {
+    try {
+      const next = await fetchTextSmart(candidateUrl);
+      if (!next.ok) continue;
+      if (isOpenApiText(next.text)) {
+        return next.text;
+      }
+      // One more hop for swagger-ui-init.js or swagger-config JSON
+      const nested = extractSpecUrlsFromHtmlOrConfig(next.text, next.finalUrl);
+      for (const nestedUrl of nested.slice(0, 4)) {
+        const deep = await fetchTextSmart(nestedUrl);
+        if (deep.ok && isOpenApiText(deep.text)) {
+          return deep.text;
+        }
+      }
+    } catch {
+      // try next candidate
+    }
+  }
+
+  throw new Error(
+    'URL did not return a valid OpenAPI 3.x or Swagger 2.0 specification (and no spec link was found in the page)'
+  );
 }

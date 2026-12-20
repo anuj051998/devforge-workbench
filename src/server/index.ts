@@ -48,6 +48,7 @@ import { pickNativeFolder } from './folderPicker.js';
 import { inspectProto, invokeGrpcUnary } from './grpcManager.js';
 import { executeHttpRequest } from './httpRunner.js';
 import {
+  fetchOpenApiSpecFromUrl,
   mergeImportedCollection,
   parseCollectionByFormat,
   parseCurlCommand,
@@ -665,9 +666,11 @@ app.post<{ Body: { folderPath: string; content?: string; url?: string; filePath?
   async (req, reply) => {
     try {
       let specText = req.body.content ?? '';
-      if (!specText.trim() && req.body.url?.trim()) {
-        const res = await undiciRequest(req.body.url.trim());
-        specText = await res.body.text();
+      const urlToFetch =
+        req.body.url?.trim() ||
+        (/^https?:\/\/\S+$/i.test(specText.trim()) ? specText.trim() : '');
+      if (urlToFetch) {
+        specText = await fetchOpenApiSpecFromUrl(urlToFetch);
       } else if (!specText.trim() && req.body.filePath?.trim()) {
         specText = await fs.readFile(req.body.filePath.trim(), 'utf8');
       }
@@ -740,8 +743,7 @@ app.post<{
 
     let rawText = '';
     if (source.kind === 'url') {
-      const res = await undiciRequest(source.location.trim());
-      rawText = await res.body.text();
+      rawText = await fetchOpenApiSpecFromUrl(source.location.trim());
     } else {
       rawText = await fs.readFile(source.location.trim(), 'utf8');
     }
@@ -1580,12 +1582,11 @@ app.post<{ Body: { specText?: string; url?: string } }>(
   async (req, reply) => {
     try {
       let rawText = req.body?.specText ?? '';
-      if (!rawText.trim() && req.body?.url?.trim()) {
-        const res = await undiciFetch(req.body.url.trim());
-        if (!res.ok) {
-          return reply.code(400).send({ error: `Failed to fetch OpenAPI URL: HTTP ${res.status}` });
-        }
-        rawText = await res.text();
+      const urlToFetch =
+        req.body?.url?.trim() ||
+        (/^https?:\/\/\S+$/i.test(rawText.trim()) ? rawText.trim() : '');
+      if (urlToFetch) {
+        rawText = await fetchOpenApiSpecFromUrl(urlToFetch);
       }
       if (!rawText.trim()) {
         return reply.code(400).send({ error: 'specText or url is required' });

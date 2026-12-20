@@ -1,4 +1,4 @@
-import { BookmarkPlus, Braces, Check, CheckCircle2, Code2, Copy, Download, GitCompare, Pin, Search, Sparkles, XCircle } from 'lucide-react';
+import { BookmarkPlus, Braces, Check, CheckCircle2, Code2, Copy, Download, GitCompare, KeyRound, Pin, Search, Sparkles, XCircle } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { ExecuteResponsePayload, SavedExample } from '../../shared/types';
 import { JsonHighlight } from './JsonHighlight';
@@ -48,12 +48,42 @@ function inferJsonSchema(val: unknown): Record<string, unknown> {
   }
 }
 
+function flattenJsonLeaves(
+  val: unknown,
+  prefix = '',
+  out: Array<{ path: string; key: string; value: string }> = []
+): Array<{ path: string; key: string; value: string }> {
+  if (out.length >= 40) return out;
+  if (val === null || val === undefined) return out;
+  if (typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean') {
+    if (prefix) {
+      const lastSeg = prefix.split(/[.[\]]+/).filter(Boolean).pop() || 'var';
+      out.push({ path: prefix, key: lastSeg, value: String(val) });
+    }
+    return out;
+  }
+  if (Array.isArray(val)) {
+    val.slice(0, 5).forEach((item, idx) => {
+      flattenJsonLeaves(item, `${prefix}[${idx}]`, out);
+    });
+    return out;
+  }
+  if (typeof val === 'object') {
+    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+      if (out.length >= 40) break;
+      flattenJsonLeaves(v, prefix ? `${prefix}.${k}` : k, out);
+    }
+  }
+  return out;
+}
+
 export function ResponseViewer({
   response,
   previousResponse,
   examples = [],
   onSaveExample,
   onGenerateSchema,
+  onSaveVarToEnv,
   onSendToTools,
   isSending,
   previewCapKb = 200,
@@ -65,6 +95,7 @@ export function ResponseViewer({
   examples?: SavedExample[];
   onSaveExample?: (example: SavedExample) => void;
   onGenerateSchema?: (schemaJson: string) => void;
+  onSaveVarToEnv?: (varName: string, value: string) => void | Promise<void>;
   onSendToTools?: (
     tab: 'json-query' | 'json' | 'diff',
     payload: { jsonText?: string; diffLeft?: string; diffRight?: string }
@@ -79,6 +110,9 @@ export function ResponseViewer({
   >('pretty');
   const [selectedExampleId, setSelectedExampleId] = useState<string>('');
   const [pinnedBaseline, setPinnedBaseline] = useState<ExecuteResponsePayload | null>(null);
+  const [showExtractVars, setShowExtractVars] = useState(false);
+  const [extractFilter, setExtractFilter] = useState('');
+  const [customVarNames, setCustomVarNames] = useState<Record<string, string>>({});
   const [search, setSearch] = useState('');
   const [copied, setCopied] = useState(false);
   const { notify } = useToast();
@@ -139,6 +173,15 @@ export function ResponseViewer({
       : response.status >= 300 && response.status < 400
         ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
         : 'bg-rose-500/15 text-rose-400 border-rose-500/30';
+
+  const jsonLeaves = useMemo(() => {
+    if (!response?.body || !showExtractVars) return [];
+    try {
+      return flattenJsonLeaves(JSON.parse(response.body));
+    } catch {
+      return [];
+    }
+  }, [response?.body, showExtractVars]);
 
   const headerEntries = Object.entries(response.headers);
   const sentHeaderEntries = Object.entries(response.requestHeaders ?? {});
@@ -292,6 +335,21 @@ export function ResponseViewer({
               Generate Schema
             </button>
           )}
+          {isJsonResponse && onSaveVarToEnv && (
+            <button
+              type="button"
+              onClick={() => setShowExtractVars((v) => !v)}
+              data-tooltip="Extract JSON field into active Environment & copy {{var}}"
+              className={`inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] transition ${
+                showExtractVars
+                  ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
+                  : 'border-zinc-800 bg-zinc-900 text-emerald-300 hover:bg-zinc-800'
+              }`}
+            >
+              <KeyRound className="h-3 w-3" />
+              Extract Var
+            </button>
+          )}
           {onSendToTools && response.body && (
             <>
               <button
@@ -336,6 +394,73 @@ export function ResponseViewer({
           )}
         </div>
       </div>
+
+      {/* 1-Click Extract JSON Value -> {{var}} Bar */}
+      {showExtractVars && isJsonResponse && onSaveVarToEnv && (
+        <div className="border-b border-zinc-800 bg-zinc-900/50 px-3 py-2 text-xs">
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <span className="font-semibold text-emerald-300">
+              Extract JSON Value → Save to Env & Copy {'{{var}}'}
+            </span>
+            <input
+              type="text"
+              value={extractFilter}
+              onChange={(e) => setExtractFilter(e.target.value)}
+              placeholder="Filter path or value..."
+              className="w-48 rounded border border-zinc-700 bg-zinc-950 px-2 py-0.5 text-[11px] text-zinc-200"
+            />
+          </div>
+          {jsonLeaves.length === 0 ? (
+            <div className="text-[11px] text-zinc-500">
+              No primitive JSON fields found to extract.
+            </div>
+          ) : (
+            <div className="max-h-40 space-y-1 overflow-y-auto">
+              {jsonLeaves
+                .filter(
+                  (l) =>
+                    !extractFilter.trim() ||
+                    l.path.toLowerCase().includes(extractFilter.toLowerCase()) ||
+                    l.value.toLowerCase().includes(extractFilter.toLowerCase())
+                )
+                .map((leaf) => {
+                  const varName = customVarNames[leaf.path] ?? leaf.key;
+                  return (
+                    <div
+                      key={leaf.path}
+                      className="flex items-center justify-between gap-2 rounded border border-zinc-800/80 bg-zinc-950/70 px-2 py-1"
+                    >
+                      <span className="w-40 truncate font-mono text-[11px] text-sky-300">
+                        {leaf.path}
+                      </span>
+                      <span className="flex-1 truncate font-mono text-[11px] text-zinc-300">
+                        {leaf.value}
+                      </span>
+                      <input
+                        type="text"
+                        value={varName}
+                        onChange={(e) =>
+                          setCustomVarNames((prev) => ({
+                            ...prev,
+                            [leaf.path]: e.target.value,
+                          }))
+                        }
+                        className="w-28 rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[11px] text-zinc-100"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void onSaveVarToEnv(varName, leaf.value)}
+                        className="shrink-0 rounded bg-emerald-600 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-emerald-500"
+                      >
+                        Save & Copy {'{{' + varName + '}}'}
+                      </button>
+                    </div>
+                  );
+                })}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Error banner if network error */}
       {response.error && (
