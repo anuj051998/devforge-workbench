@@ -247,10 +247,25 @@ export async function executeHttpRequest(
       const durationMs = Math.round(performance.now() - start);
       const buffer = Buffer.from(arrayBuf);
       const contentType = response.headers.get('content-type') ?? 'text/plain';
+      const contentDisposition = response.headers.get('content-disposition') ?? '';
+      const mimeOnly = contentType.split(';')[0].trim().toLowerCase();
       const MAX_BODY_BYTES = 5 * 1024 * 1024;
-      const isImage = contentType.toLowerCase().startsWith('image/') && !contentType.includes('svg');
-      const responseText = isImage
-        ? `data:${contentType.split(';')[0]};base64,${buffer.subarray(0, MAX_BODY_BYTES).toString('base64')}`
+      const isBinary =
+        (mimeOnly.startsWith('image/') && !mimeOnly.includes('svg')) ||
+        mimeOnly === 'application/pdf' ||
+        mimeOnly.startsWith('audio/') ||
+        mimeOnly.startsWith('video/') ||
+        mimeOnly === 'application/octet-stream' ||
+        mimeOnly === 'application/zip' ||
+        mimeOnly === 'application/gzip' ||
+        mimeOnly.startsWith('application/vnd.') ||
+        mimeOnly.startsWith('font/') ||
+        (/attachment/i.test(contentDisposition) &&
+          !mimeOnly.startsWith('text/') &&
+          !mimeOnly.includes('json') &&
+          !mimeOnly.includes('xml'));
+      const responseText = isBinary
+        ? `data:${mimeOnly || 'application/octet-stream'};base64,${buffer.subarray(0, MAX_BODY_BYTES).toString('base64')}`
         : buffer.byteLength > MAX_BODY_BYTES
           ? buffer.subarray(0, MAX_BODY_BYTES).toString('utf8') +
             `\n\n/* ... truncated (${buffer.byteLength} bytes total) ... */`

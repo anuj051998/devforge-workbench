@@ -85,6 +85,10 @@ export async function startProxyCapture(port = 8888) {
     const fwdHeaders: Record<string, string> = {};
     for (const [k, v] of Object.entries(req.headers)) {
       if (!v || k.toLowerCase() === 'host' || k.toLowerCase() === 'proxy-connection') continue;
+      if (k.toLowerCase() === 'accept-encoding') {
+        fwdHeaders[k] = 'gzip, deflate, br';
+        continue;
+      }
       fwdHeaders[k] = Array.isArray(v) ? v.join(', ') : v;
     }
 

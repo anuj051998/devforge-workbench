@@ -141,7 +141,22 @@ export function ResponseViewer({
 
   const headerEntries = Object.entries(response.headers);
   const sentHeaderEntries = Object.entries(response.requestHeaders ?? {});
-  const isImageResponse = response.contentType.toLowerCase().startsWith('image/') && response.body.startsWith('data:image/');
+  const mimeType = (response.contentType || 'text/plain').split(';')[0].trim().toLowerCase();
+  const contentDisp =
+    Object.entries(response.headers).find(
+      ([k]) => k.toLowerCase() === 'content-disposition'
+    )?.[1] ?? '';
+  const dispFileMatch = contentDisp.match(/filename\*?=(?:UTF-8'')?["']?([^"';\n]+)["']?/i);
+  const attachmentFileName = dispFileMatch?.[1]?.trim() || 'download';
+  const isImageResponse = mimeType.startsWith('image/') && response.body.startsWith('data:image/');
+  const isSvgResponse = mimeType === 'image/svg+xml' || (mimeType.startsWith('image/svg') && response.body.includes('<svg'));
+  const isPdfResponse = mimeType === 'application/pdf' && response.body.startsWith('data:application/pdf');
+  const isAudioResponse = mimeType.startsWith('audio/') && response.body.startsWith('data:audio/');
+  const isVideoResponse = mimeType.startsWith('video/') && response.body.startsWith('data:video/');
+  const isBinaryDataUrl = response.body.startsWith('data:') && !isImageResponse && !isPdfResponse && !isAudioResponse && !isVideoResponse;
+  const isJsonResponse = mimeType === 'application/json' || mimeType.endsWith('+json');
+  const isHtmlResponse = mimeType === 'text/html' || mimeType === 'application/xhtml+xml';
+  const isCsvResponse = mimeType === 'text/csv';
   const testResults = response.testResults ?? [];
   const passedTests = testResults.filter((t) => t.passed).length;
   const scriptLogs = response.scriptLogs ?? [];
@@ -383,20 +398,141 @@ export function ResponseViewer({
 
         {tab === 'preview' &&
           (isImageResponse ? (
-            <div className="flex h-full items-center justify-center p-4">
+            <div className="flex h-full flex-col items-center justify-center gap-3 p-4">
               <img
                 src={response.body}
                 alt="Response preview"
-                className="max-h-full rounded border border-zinc-800 object-contain"
+                className="max-h-[75vh] rounded border border-zinc-800 object-contain"
+              />
+              <a
+                href={response.body}
+                download={attachmentFileName === 'download' ? `image.${mimeType.split('/')[1] || 'png'}` : attachmentFileName}
+                className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-3 py-1 text-xs text-zinc-200 hover:bg-zinc-800"
+              >
+                <Download className="h-3.5 w-3.5" /> Download Image ({formatBytes(response.sizeBytes)})
+              </a>
+            </div>
+          ) : isSvgResponse ? (
+            <div className="flex h-full flex-col items-center justify-center gap-3 p-4">
+              <img
+                src={`data:image/svg+xml;utf8,${encodeURIComponent(response.body)}`}
+                alt="SVG preview"
+                className="max-h-[75vh] rounded border border-zinc-800 bg-white p-2 object-contain"
+              />
+              <button
+                type="button"
+                onClick={downloadFullBody}
+                className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-3 py-1 text-xs text-zinc-200 hover:bg-zinc-800"
+              >
+                <Download className="h-3.5 w-3.5" /> Download SVG
+              </button>
+            </div>
+          ) : isPdfResponse ? (
+            <div className="flex h-full flex-col gap-2">
+              <div className="flex items-center justify-between text-xs text-zinc-400">
+                <span>PDF Document ({formatBytes(response.sizeBytes)})</span>
+                <a
+                  href={response.body}
+                  download={attachmentFileName === 'download' ? 'document.pdf' : attachmentFileName}
+                  className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 hover:bg-zinc-800"
+                >
+                  <Download className="h-3.5 w-3.5" /> Download PDF
+                </a>
+              </div>
+              <iframe
+                title="PDF Preview"
+                src={response.body}
+                className="h-full min-h-96 w-full flex-1 rounded border border-zinc-800 bg-white"
               />
             </div>
-          ) : (
+          ) : isAudioResponse ? (
+            <div className="flex h-full flex-col items-center justify-center gap-3 p-6">
+              <audio controls src={response.body} className="w-full max-w-md" />
+              <a
+                href={response.body}
+                download={attachmentFileName}
+                className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-3 py-1 text-xs text-zinc-200 hover:bg-zinc-800"
+              >
+                <Download className="h-3.5 w-3.5" /> Download Audio ({mimeType})
+              </a>
+            </div>
+          ) : isVideoResponse ? (
+            <div className="flex h-full flex-col items-center justify-center gap-3 p-4">
+              <video controls src={response.body} className="max-h-[75vh] rounded border border-zinc-800" />
+              <a
+                href={response.body}
+                download={attachmentFileName}
+                className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-3 py-1 text-xs text-zinc-200 hover:bg-zinc-800"
+              >
+                <Download className="h-3.5 w-3.5" /> Download Video ({mimeType})
+              </a>
+            </div>
+          ) : isBinaryDataUrl ? (
+            <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+              <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 px-6 py-5">
+                <div className="text-sm font-semibold text-zinc-100">{attachmentFileName}</div>
+                <div className="mt-1 font-mono text-xs text-zinc-400">
+                  {mimeType} · {formatBytes(response.sizeBytes)}
+                </div>
+                <a
+                  href={response.body}
+                  download={attachmentFileName}
+                  className="mt-4 inline-flex items-center gap-1.5 rounded bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
+                >
+                  <Download className="h-3.5 w-3.5" /> Download File
+                </a>
+              </div>
+            </div>
+          ) : isJsonResponse ? (
+            <div className="space-y-2">
+              <div className="text-[11px] font-mono text-zinc-500">
+                JSON Preview ({mimeType})
+              </div>
+              <JsonHighlight
+                code={formattedBody}
+                fontSize={fontSize}
+                wordWrap={wordWrap}
+              />
+            </div>
+          ) : isCsvResponse ? (
+            <div className="overflow-auto rounded border border-zinc-800">
+              <table className="w-full border-collapse font-mono text-xs">
+                <tbody>
+                  {response.body
+                    .split(/\r?\n/)
+                    .filter(Boolean)
+                    .slice(0, 200)
+                    .map((line, rIdx) => (
+                      <tr
+                        key={rIdx}
+                        className={rIdx === 0 ? 'bg-zinc-900 font-semibold text-zinc-200' : 'border-t border-zinc-800/70 text-zinc-300'}
+                      >
+                        {line.split(',').map((cell, cIdx) => (
+                          <td key={cIdx} className="px-2.5 py-1.5 border-r border-zinc-800/50">
+                            {cell.replace(/^"|"$/g, '')}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          ) : isHtmlResponse ? (
             <iframe
               title="HTML Preview"
               sandbox=""
               srcDoc={formattedBody}
-              className="h-full w-full rounded border border-zinc-800 bg-white"
+              className="h-full min-h-96 w-full rounded border border-zinc-800 bg-white"
             />
+          ) : (
+            <pre
+              style={{ fontSize: `${fontSize}px` }}
+              className={`font-mono leading-relaxed text-zinc-200 ${
+                wordWrap ? 'whitespace-pre-wrap break-words' : 'whitespace-pre'
+              }`}
+            >
+              {formattedBody || '(Empty response body)'}
+            </pre>
           ))}
 
         {tab === 'visualize' && response.visualizerHtml && (
