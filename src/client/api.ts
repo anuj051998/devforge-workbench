@@ -84,6 +84,11 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify({ folderPath, meta }),
     }),
+  importProjectBundle: (folderPath: string, bundle: Record<string, unknown>) =>
+    jsonFetch<{ project: ProjectData }>('/api/projects/import-bundle', {
+      method: 'POST',
+      body: JSON.stringify({ folderPath, bundle }),
+    }),
   saveCollection: (folderPath: string, collection: Collection) =>
     jsonFetch<Collection>(`/api/collections/${encodeURIComponent(collection.id)}`, {
       method: 'PUT',

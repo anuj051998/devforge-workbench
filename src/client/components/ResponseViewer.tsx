@@ -1,4 +1,4 @@
-import { BookmarkPlus, Braces, Check, CheckCircle2, Code2, Copy, Download, GitCompare, Search, Sparkles, XCircle } from 'lucide-react';
+import { BookmarkPlus, Braces, Check, CheckCircle2, Code2, Copy, Download, GitCompare, Pin, Search, Sparkles, XCircle } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { ExecuteResponsePayload, SavedExample } from '../../shared/types';
 import { JsonHighlight } from './JsonHighlight';
@@ -78,6 +78,7 @@ export function ResponseViewer({
     'pretty' | 'raw' | 'preview' | 'visualize' | 'headers' | 'sent' | 'cookies' | 'tests' | 'console' | 'examples' | 'diff'
   >('pretty');
   const [selectedExampleId, setSelectedExampleId] = useState<string>('');
+  const [pinnedBaseline, setPinnedBaseline] = useState<ExecuteResponsePayload | null>(null);
   const [search, setSearch] = useState('');
   const [copied, setCopied] = useState(false);
   const { notify } = useToast();
@@ -221,6 +222,23 @@ export function ResponseViewer({
           </span>
           <span className="font-mono text-zinc-400">{response.durationMs} ms</span>
           <span className="font-mono text-zinc-400">{formatBytes(response.sizeBytes)}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setPinnedBaseline(response);
+              setSelectedExampleId('__pinned__');
+              notify('Pinned current response as Compare baseline', 'success');
+            }}
+            data-tooltip="Pin this response as baseline for Compare diff"
+            className={`inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] transition ${
+              pinnedBaseline
+                ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                : 'border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
+            }`}
+          >
+            <Pin className="h-3 w-3" />
+            {pinnedBaseline ? 'Baseline Pinned' : 'Pin Baseline'}
+          </button>
           <button
             type="button"
             onClick={copyBody}
@@ -701,17 +719,46 @@ export function ResponseViewer({
                 className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-200"
               >
                 <option value="">Previous Run</option>
+                {pinnedBaseline && (
+                  <option value="__pinned__">
+                    Pinned Baseline ({pinnedBaseline.status} • {pinnedBaseline.durationMs}ms)
+                  </option>
+                )}
                 {examples.map((ex) => (
                   <option key={ex.id} value={ex.id}>
                     Example: {ex.name}
                   </option>
                 ))}
               </select>
+              {onSendToTools && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const baseline =
+                      selectedExampleId === '__pinned__'
+                        ? (pinnedBaseline?.body ?? '')
+                        : selectedExampleId
+                        ? (examples.find((e) => e.id === selectedExampleId)?.body ?? '')
+                        : (previousResponse?.body ?? '');
+                    onSendToTools('diff', {
+                      diffLeft: baseline,
+                      diffRight: response.body,
+                    });
+                  }}
+                  className="ml-auto flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] text-indigo-300 hover:bg-zinc-800"
+                >
+                  <GitCompare className="h-3 w-3" />
+                  Open in Deep Diff
+                </button>
+              )}
             </div>
             {(() => {
-              const baselineText = selectedExampleId
-                ? (examples.find((e) => e.id === selectedExampleId)?.body ?? '')
-                : (previousResponse?.body ?? '');
+              const baselineText =
+                selectedExampleId === '__pinned__'
+                  ? (pinnedBaseline?.body ?? '')
+                  : selectedExampleId
+                  ? (examples.find((e) => e.id === selectedExampleId)?.body ?? '')
+                  : (previousResponse?.body ?? '');
               if (!baselineText) {
                 return (
                   <div className="p-4 text-center text-zinc-500">

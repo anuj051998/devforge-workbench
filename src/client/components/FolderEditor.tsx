@@ -1,6 +1,7 @@
 import { FolderOpen, Save } from 'lucide-react';
 import { useState } from 'react';
 import type { AuthConfig, CollectionFolder } from '../../shared/types';
+import { KeyValueEditor } from './KeyValueEditor';
 
 export function FolderEditor({
   folder,
@@ -164,6 +165,22 @@ export function FolderEditor({
                 />
               </div>
             )}
+          </div>
+
+          <div className="mt-6 border-t border-zinc-800 pt-5">
+            <h3 className="mb-1 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+              Shared Folder Headers (Inherited by Requests & Subfolders)
+            </h3>
+            <p className="mb-3 text-[11px] text-zinc-500">
+              Automatically sent with every request inside this folder unless overridden.
+            </p>
+            <KeyValueEditor
+              items={folder.headers ?? []}
+              onChange={(headers) => onChange({ ...folder, headers })}
+              keyPlaceholder="Shared Folder Header"
+              valuePlaceholder="Value"
+              showDescription
+            />
           </div>
         </div>
       </div>

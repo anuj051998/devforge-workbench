@@ -2,6 +2,116 @@ import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
+
+async function runGitBuffer(cwd: string, args: string[]): Promise<Buffer> {
+  const { stdout } = await execFileAsync('git', args, {
+    cwd,
+    encoding: 'buffer',
+    maxBuffer: 25 * 1024 * 1024,
+  });
+  return stdout;
+}
+
+export async function listGitRefs(repoPath: string): Promise<{
+  isGitRepo: boolean;
+  repoRoot?: string;
+  currentBranch?: string;
+  refs: string[];
+}> {
+  try {
+    const abs = path.resolve(repoPath);
+    const rootBuf = await runGitBuffer(abs, ['rev-parse', '--show-toplevel']);
+    const repoRoot = rootBuf.toString('utf8').trim();
+    const branchBuf = await runGitBuffer(repoRoot, ['rev-parse', '--abbrev-ref', 'HEAD']).catch(
+      () => Buffer.from('HEAD')
+    );
+    const currentBranch = branchBuf.toString('utf8').trim();
+    const refsOut = await runGitBuffer(repoRoot, [
+      'for-each-ref',
+      '--format=%(refname:short)',
+      'refs/heads',
+      'refs/remotes',
+      'refs/tags',
+    ]).catch(() => Buffer.alloc(0));
+    const refs = Array.from(
+      new Set([
+        'HEAD',
+        'HEAD~1',
+        ...refsOut
+          .toString('utf8')
+          .split(/\r?\n/)
+          .map((s) => s.trim())
+          .filter(Boolean),
+      ])
+    );
+    return { isGitRepo: true, repoRoot, currentBranch, refs };
+  } catch {
+    return { isGitRepo: false, refs: [] };
+  }
+}
+
+async function walkGitTree(
+  repoRoot: string,
+  gitRef: string,
+  ignorePatterns: string[],
+  includePatterns: string[]
+): Promise<Map<string, ScannedNode>> {
+  const map = new Map<string, ScannedNode>();
+  const buf = await runGitBuffer(repoRoot, ['ls-tree', '-r', '-l', '-z', gitRef]);
+  const records = buf.toString('utf8').split('\0').filter(Boolean);
+  const dirsAdded = new Set<string>();
+
+  for (const rec of records) {
+    const tabIdx = rec.indexOf('\t');
+    if (tabIdx === -1) continue;
+    const meta = rec.slice(0, tabIdx).trim().split(/\s+/);
+    const relPath = rec.slice(tabIdx + 1);
+    const size = Number(meta[3]) || 0;
+    const name = path.posix.basename(relPath);
+    if (shouldIgnore(relPath, name, false, ignorePatterns, includePatterns)) continue;
+
+    const parts = relPath.split('/');
+    for (let i = 1; i < parts.length; i++) {
+      const dirRel = parts.slice(0, i).join('/');
+      const dirName = parts[i - 1];
+      if (shouldIgnore(dirRel, dirName, true, ignorePatterns, includePatterns)) {
+        break;
+      }
+      if (!dirsAdded.has(dirRel)) {
+        dirsAdded.add(dirRel);
+        map.set(dirRel, {
+          relativePath: dirRel,
+          name: dirName,
+          isDir: true,
+          size: 0,
+          mtimeMs: 0,
+          mtimeIso: '',
+        });
+      }
+    }
+
+    map.set(relPath, {
+      relativePath: relPath,
+      name,
+      isDir: false,
+      size,
+      mtimeMs: 0,
+      mtimeIso: '',
+    });
+  }
+  return map;
+}
+
+async function readGitBlob(repoRoot: string, gitRef: string, relPath: string): Promise<Buffer | null> {
+  try {
+    return await runGitBuffer(repoRoot, ['show', `${gitRef}:${relPath}`]);
+  } catch {
+    return null;
+  }
+}
 import type {
   FolderCompareEntry,
   FolderCompareMode,
@@ -201,6 +311,7 @@ async function walkFolder(
 export async function scanFolders(opts: {
   leftPath: string;
   rightPath: string;
+  rightGitRef?: string;
   mode?: FolderCompareMode;
   ignorePatterns?: string[];
   includePatterns?: string[];
@@ -208,16 +319,17 @@ export async function scanFolders(opts: {
   const start = Date.now();
   const mode: FolderCompareMode = opts.mode ?? 'content';
   const leftRoot = path.resolve(opts.leftPath);
-  const rightRoot = path.resolve(opts.rightPath);
+  const rightGitRef = opts.rightGitRef?.trim() || undefined;
+  const rightRoot = rightGitRef ? leftRoot : path.resolve(opts.rightPath);
 
   const [leftStat, rightStat] = await Promise.all([
     fs.stat(leftRoot).catch(() => null),
-    fs.stat(rightRoot).catch(() => null),
+    rightGitRef ? Promise.resolve(null) : fs.stat(rightRoot).catch(() => null),
   ]);
   if (!leftStat || !leftStat.isDirectory()) {
     throw new Error(`Left path is not an accessible directory: ${leftRoot}`);
   }
-  if (!rightStat || !rightStat.isDirectory()) {
+  if (!rightGitRef && (!rightStat || !rightStat.isDirectory())) {
     throw new Error(`Right path is not an accessible directory: ${rightRoot}`);
   }
 
@@ -226,7 +338,9 @@ export async function scanFolders(opts: {
 
   const [leftMap, rightMap] = await Promise.all([
     walkFolder(leftRoot, ignorePatterns, includePatterns),
-    walkFolder(rightRoot, ignorePatterns, includePatterns),
+    rightGitRef
+      ? walkGitTree(leftRoot, rightGitRef, ignorePatterns, includePatterns)
+      : walkFolder(rightRoot, ignorePatterns, includePatterns),
   ]);
 
   const allPaths = Array.from(new Set([...leftMap.keys(), ...rightMap.keys()])).sort((a, b) =>
@@ -355,12 +469,19 @@ export async function scanFolders(opts: {
       let addedLines: number | undefined;
       let removedLines: number | undefined;
       if (!isBinary && l.size <= MAX_LINE_COUNT_BYTES && r.size <= MAX_LINE_COUNT_BYTES) {
-        const [lb, rb] = await Promise.all([fs.readFile(leftFull), fs.readFile(rightFull)]);
-        isBinary = isBinaryBuffer(lb, leftFull) || isBinaryBuffer(rb, rightFull);
-        if (!isBinary) {
-          const counts = countLineDiff(lb.toString('utf8'), rb.toString('utf8'));
-          addedLines = counts.added;
-          removedLines = counts.removed;
+        const [lb, rb] = await Promise.all([
+          fs.readFile(leftFull),
+          rightGitRef
+            ? readGitBlob(leftRoot, rightGitRef, relPath)
+            : fs.readFile(rightFull),
+        ]);
+        if (rb) {
+          isBinary = isBinaryBuffer(lb, leftFull) || isBinaryBuffer(rb, rightFull);
+          if (!isBinary) {
+            const counts = countLineDiff(lb.toString('utf8'), rb.toString('utf8'));
+            addedLines = counts.added;
+            removedLines = counts.removed;
+          }
         }
       }
       entries.push({
@@ -381,7 +502,13 @@ export async function scanFolders(opts: {
       continue;
     }
 
-    const [lb, rb] = await Promise.all([fs.readFile(leftFull), fs.readFile(rightFull)]);
+    const [lb, rbRaw] = await Promise.all([
+      fs.readFile(leftFull),
+      rightGitRef
+        ? readGitBlob(leftRoot, rightGitRef, relPath)
+        : fs.readFile(rightFull),
+    ]);
+    const rb = rbRaw ?? Buffer.alloc(0);
     const isBinary = isBinaryBuffer(lb, leftFull) || isBinaryBuffer(rb, rightFull);
     const lHash = sha256(lb);
     const rHash = sha256(rb);
@@ -443,7 +570,8 @@ export async function scanFolders(opts: {
 
   return {
     leftPath: leftRoot,
-    rightPath: rightRoot,
+    rightPath: rightGitRef ? `${leftRoot} (${rightGitRef})` : rightRoot,
+    rightGitRef,
     mode,
     durationMs: Date.now() - start,
     stats,
@@ -454,18 +582,23 @@ export async function scanFolders(opts: {
 export async function readFolderFileDiff(opts: {
   leftPath: string;
   rightPath: string;
+  rightGitRef?: string;
   relativePath: string;
 }): Promise<FolderFileDiffResponse> {
   const leftFull = resolveSafePath(opts.leftPath, opts.relativePath);
-  const rightFull = resolveSafePath(opts.rightPath, opts.relativePath);
+  const rightGitRef = opts.rightGitRef?.trim() || undefined;
+  const rightFull = resolveSafePath(
+    rightGitRef ? opts.leftPath : opts.rightPath,
+    opts.relativePath
+  );
 
   const [lStat, rStat] = await Promise.all([
     fs.stat(leftFull).catch(() => null),
-    fs.stat(rightFull).catch(() => null),
+    rightGitRef ? Promise.resolve(null) : fs.stat(rightFull).catch(() => null),
   ]);
 
   const leftExists = Boolean(lStat && lStat.isFile());
-  const rightExists = Boolean(rStat && rStat.isFile());
+  let rightExists = Boolean(rStat && rStat.isFile());
   const ext = path.extname(opts.relativePath).toLowerCase();
   const imgMime = IMAGE_MIME[ext];
 
@@ -485,7 +618,14 @@ export async function readFolderFileDiff(opts: {
     }
   }
 
-  if (rightExists && rStat) {
+  if (rightGitRef) {
+    rb = await readGitBlob(path.resolve(opts.leftPath), rightGitRef, opts.relativePath);
+    rightExists = rb !== null;
+    if (rb && rb.length > MAX_TEXT_DIFF_BYTES && !imgMime) {
+      truncated = true;
+      rb = rb.subarray(0, MAX_TEXT_DIFF_BYTES);
+    }
+  } else if (rightExists && rStat) {
     if (rStat.size > MAX_TEXT_DIFF_BYTES && !imgMime) {
       truncated = true;
       const fh = await fs.open(rightFull, 'r');
@@ -509,7 +649,7 @@ export async function readFolderFileDiff(opts: {
     leftText: !isBinary && lb ? lb.toString('utf8') : '',
     rightText: !isBinary && rb ? rb.toString('utf8') : '',
     leftSize: lStat?.size,
-    rightSize: rStat?.size,
+    rightSize: rightGitRef ? rb?.length : rStat?.size,
     leftHash: lb ? sha256(lb) : undefined,
     rightHash: rb ? sha256(rb) : undefined,
     leftImageDataUrl:

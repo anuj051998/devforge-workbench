@@ -177,6 +177,7 @@ export interface FolderCompareStats {
 export interface FolderCompareResponse {
   leftPath: string;
   rightPath: string;
+  rightGitRef?: string;
   mode: FolderCompareMode;
   durationMs: number;
   stats: FolderCompareStats;

@@ -100,6 +100,7 @@ interface RequestEditorProps {
   showLineNumbers?: boolean;
   autoClosePairs?: boolean;
   appDefaultHeaders?: Array<{ key: string; value: string; enabled: boolean }>;
+  inheritedHeaders?: Array<{ source: string; key: string; value: string }>;
   onChange: (updated: HttpRequestItem) => void;
   onSend: () => void;
   onSave: () => void;
@@ -118,6 +119,7 @@ export function RequestEditor({
   showLineNumbers = true,
   autoClosePairs = true,
   appDefaultHeaders = [],
+  inheritedHeaders = [],
   onChange,
   onSend,
   onSave,
@@ -133,7 +135,9 @@ export function RequestEditor({
   const [copiedCurl, setCopiedCurl] = useState(false);
   const [showMocks, setShowMocks] = useState(false);
   const [showCodeGen, setShowCodeGen] = useState(false);
-  const [codeLang, setCodeLang] = useState<'curl' | 'fetch' | 'axios' | 'python' | 'go' | 'http'>('fetch');
+  const [codeLang, setCodeLang] = useState<
+    'curl' | 'fetch' | 'axios' | 'python' | 'go' | 'http' | 'playwright' | 'vitest' | 'xunit'
+  >('fetch');
   const [mockVars, setMockVars] = useState<Array<{ name: string; description: string }>>([]);
   const [fetchingOAuth, setFetchingOAuth] = useState(false);
   const [urlFocused, setUrlFocused] = useState(false);
@@ -311,6 +315,31 @@ export function RequestEditor({
     if (lang === 'python') {
       return `import requests\n\nres = requests.request(\n    ${JSON.stringify(request.method)},\n    ${JSON.stringify(request.url)},\n    headers=${JSON.stringify(hdrObj, null, 4)}${bodyStr ? `,\n    data=${JSON.stringify(bodyStr)}` : ''}\n)\nprint(res.status_code, res.text)`;
     }
+    if (lang === 'playwright') {
+      return `import { test, expect } from '@playwright/test';\n\ntest(${JSON.stringify(request.name || request.url)}, async ({ request }) => {\n  const res = await request.fetch(${JSON.stringify(request.url)}, {\n    method: ${JSON.stringify(request.method)},\n    headers: ${JSON.stringify(hdrObj, null, 4)}${bodyStr ? `,\n    data: ${JSON.stringify(bodyStr)}` : ''}\n  });\n  expect(res.ok()).toBeTruthy();\n  const body = await res.json();\n  expect(body).toBeDefined();\n});`;
+    }
+    if (lang === 'vitest') {
+      return `import { describe, it, expect } from 'vitest';\n\ndescribe(${JSON.stringify(request.name || 'API Test')}, () => {\n  it('returns expected response', async () => {\n    const res = await fetch(${JSON.stringify(request.url)}, {\n      method: ${JSON.stringify(request.method)},\n      headers: ${JSON.stringify(hdrObj, null, 6)}${bodyStr ? `,\n      body: ${JSON.stringify(bodyStr)}` : ''}\n    });\n    expect(res.status).toBeLessThan(400);\n    const data = await res.json();\n    expect(data).toBeTruthy();\n  });\n});`;
+    }
+    if (lang === 'xunit') {
+      const csharpMethod =
+        request.method === 'GET'
+          ? 'HttpMethod.Get'
+          : request.method === 'POST'
+            ? 'HttpMethod.Post'
+            : request.method === 'PUT'
+              ? 'HttpMethod.Put'
+              : request.method === 'DELETE'
+                ? 'HttpMethod.Delete'
+                : `new HttpMethod(${JSON.stringify(request.method)})`;
+      const hdrLines = Object.entries(hdrObj)
+        .map(([k, v]) => `        req.Headers.TryAddWithoutValidation(${JSON.stringify(k)}, ${JSON.stringify(v)});`)
+        .join('\n');
+      const contentLine = bodyStr
+        ? `\n        req.Content = new StringContent(${JSON.stringify(bodyStr)}, System.Text.Encoding.UTF8, "application/json");`
+        : '';
+      return `using System.Net.Http;\nusing System.Threading.Tasks;\nusing Xunit;\n\npublic class ApiTests\n{\n    [Fact]\n    public async Task TestEndpoint()\n    {\n        using var client = new HttpClient();\n        using var req = new HttpRequestMessage(${csharpMethod}, ${JSON.stringify(request.url)});\n${hdrLines}${contentLine}\n        var res = await client.SendAsync(req);\n        Assert.True(res.IsSuccessStatusCode);\n    }\n}`;
+    }
     return `package main\n\nimport (\n\t"fmt"\n\t"io"\n\t"net/http"\n)\n\nfunc main() {\n\treq, _ := http.NewRequest(${JSON.stringify(request.method)}, ${JSON.stringify(request.url)}, nil)\n\tres, _ := http.DefaultClient.Do(req)\n\tdefer res.Body.Close()\n\tbody, _ := io.ReadAll(res.Body)\n\tfmt.Println(string(body))\n}`;
   };
 
@@ -464,10 +493,10 @@ export function RequestEditor({
           )}
 
           {showCodeGen && (
-            <div className="absolute right-0 top-8 z-30 w-[440px] rounded-lg border border-zinc-800 bg-zinc-950 p-3 shadow-xl">
-              <div className="mb-2 flex items-center justify-between">
-                <div className="flex gap-1 text-[11px]">
-                  {(['fetch', 'axios', 'curl', 'python', 'go', 'http'] as const).map((lang) => (
+            <div className="absolute right-0 top-8 z-30 w-[520px] rounded-lg border border-zinc-800 bg-zinc-950 p-3 shadow-xl">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-1 text-[11px]">
+                  {(['fetch', 'axios', 'curl', 'python', 'go', 'http', 'playwright', 'vitest', 'xunit'] as const).map((lang) => (
                     <button
                       key={lang}
                       type="button"
@@ -915,9 +944,14 @@ export function RequestEditor({
                   .filter((h) => h.enabled && h.key.trim())
                   .map((h, i) => (
                     <span key={`${h.key}-${i}`} className="truncate text-indigo-300">
-                      {h.key}: {h.value}
+                      {h.key}: {h.value} (App Default)
                     </span>
                   ))}
+                {inheritedHeaders.map((h, i) => (
+                  <span key={`inh-${h.key}-${i}`} className="truncate text-emerald-300">
+                    {h.key}: {h.value} ({h.source})
+                  </span>
+                ))}
               </div>
             </details>
             <KeyValueEditor

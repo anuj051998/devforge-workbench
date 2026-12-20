@@ -13,6 +13,7 @@ import { fetch as undiciFetch, request as undiciRequest } from 'undici';
 import type {
   ApiFlow,
   Collection,
+  CollectionFolder,
   CollectionImportSource,
   CollectionRunPayload,
   Environment,
@@ -104,6 +105,7 @@ import {
   getGlobalConfig,
   getHistory,
   getMcpProfiles,
+  rememberFolder,
   saveCollection,
   saveEnvironment,
   saveFlows,
@@ -121,6 +123,42 @@ declare const __LOCALPOST_EMBEDDED_HTML__: string | undefined;
 // ============================================================================
 async function maybeRunCli(): Promise<boolean> {
   const args = process.argv.slice(2);
+  if (args.includes('--help') || args.includes('-h') || args[0] === 'help') {
+    console.log(`
+LocalPost — Local-First API, Mock, Flow, MCP & Developer Tools Workbench
+
+Usage:
+  localpost [start] [--port 4310] [--no-open]   Start LocalPost server & open UI
+  localpost init [--dir <path>] [--name <name>] Initialize workspace in current folder
+  localpost run <collection.json> [-e <env.json>] [-n <iterations>]
+                                                Run a collection headlessly (CI/CD)
+  localpost mcp                                 Start LocalPost MCP server (stdio)
+`);
+    return true;
+  }
+
+  if (args[0] === 'init') {
+    const dirIdx = args.indexOf('--dir');
+    const nameIdx = args.indexOf('--name');
+    const baseDir =
+      dirIdx !== -1 && args[dirIdx + 1]
+        ? path.resolve(args[dirIdx + 1])
+        : process.cwd();
+    const projectName =
+      nameIdx !== -1 && args[nameIdx + 1]
+        ? args[nameIdx + 1]
+        : path.basename(baseDir) || 'LocalPost Workspace';
+    const dataFolder = path.join(baseDir, 'localpost-data', 'default');
+    await ensureProjectFolder(dataFolder, projectName);
+    await rememberFolder(dataFolder, projectName);
+    console.log(`\nInitialized LocalPost workspace in: ${dataFolder}`);
+    console.log('Next steps:');
+    console.log('  npx localpost          # Start LocalPost UI & all tools');
+    console.log('  npx localpost mcp      # Start LocalPost MCP server (stdio)');
+    console.log('  npx localpost run <collection.json>\n');
+    return true;
+  }
+
   if (args[0] === 'mcp') {
     const server = createLocalPostMcpServer();
     const transport = new StdioServerTransport();
@@ -276,6 +314,53 @@ app.put<{ Body: { folderPath: string; meta: ProjectMeta } }>(
   }
 );
 
+app.post<{
+  Body: {
+    folderPath: string;
+    bundle: {
+      projectName?: string;
+      settings?: ProjectMeta['settings'];
+      variables?: KeyValuePair[];
+      headers?: KeyValuePair[];
+      collections?: Collection[];
+      environments?: Environment[];
+      flows?: ApiFlow[];
+    };
+  };
+}>('/api/projects/import-bundle', async (req) => {
+  const { folderPath, bundle } = req.body;
+  const existing = await ensureProjectFolder(folderPath, bundle.projectName);
+  if (bundle.settings || bundle.variables || bundle.headers) {
+    await saveProjectMeta(folderPath, {
+      id: existing.id,
+      name: bundle.projectName || existing.name,
+      settings: bundle.settings ?? existing.settings,
+      variables: bundle.variables ?? existing.variables,
+      activeEnvironmentId: existing.activeEnvironmentId,
+      headers: bundle.headers ?? existing.headers,
+      auth: existing.auth,
+      preRequestScript: existing.preRequestScript,
+      postResponseScript: existing.postResponseScript,
+    });
+  }
+  for (const col of bundle.collections ?? []) {
+    await saveCollection(folderPath, col);
+  }
+  for (const env of bundle.environments ?? []) {
+    await saveEnvironment(folderPath, env);
+  }
+  if (bundle.flows?.length) {
+    const currentFlows = await getFlows(folderPath);
+    const merged = [...currentFlows];
+    for (const f of bundle.flows) {
+      if (!merged.some((x) => x.id === f.id)) merged.push(f);
+    }
+    await saveFlows(folderPath, merged);
+  }
+  const project = await ensureProjectFolder(folderPath);
+  return { project };
+});
+
 app.post<{ Body: { folderPath: string; collection: Collection } }>(
   '/api/collections',
   async (req) => {
@@ -374,20 +459,45 @@ app.post<{ Body: ExecuteRequestPayload }>('/api/execute', async (req) => {
     preLogs.push(...resPre.logs);
   }
 
-  // Merge inherited headers: Project -> Collection -> Request
+  // Merge inherited headers: Project -> Collection -> Folder(s) -> Request
+  const folderChain: CollectionFolder[] = [];
+  if (collection) {
+    const walkChain = (folders: CollectionFolder[]): boolean => {
+      for (const f of folders) {
+        if (f.requests.some((r) => r.id === req.body.request.id)) {
+          folderChain.push(f);
+          return true;
+        }
+        if (walkChain(f.folders)) {
+          folderChain.unshift(f);
+          return true;
+        }
+      }
+      return false;
+    };
+    walkChain(collection.folders);
+  }
+  const folderHeaders = folderChain.flatMap((f) => f.headers ?? []);
   const mergedHeaders = [
     ...(project.headers ?? []),
     ...(collection?.headers ?? []),
+    ...folderHeaders,
     ...(req.body.request.headers ?? []),
   ];
   const effectiveRequest = { ...req.body.request, headers: mergedHeaders };
 
+  const folderChainAuth = [...folderChain]
+    .reverse()
+    .find((f) => f.auth && f.auth.type !== 'inherit')?.auth;
+
   const inheritedAuth =
     req.body.folderAuth && req.body.folderAuth.type !== 'inherit'
       ? req.body.folderAuth
-      : collection?.auth && collection.auth.type !== 'inherit'
-        ? collection.auth
-        : project.auth;
+      : folderChainAuth
+        ? folderChainAuth
+        : collection?.auth && collection.auth.type !== 'inherit'
+          ? collection.auth
+          : project.auth;
 
   const response = await executeHttpRequest(
     effectiveRequest,
@@ -1840,16 +1950,26 @@ async function startServer() {
   }
 
   try {
+    const cliArgs = process.argv.slice(2);
+    const portFlagIdx = cliArgs.indexOf('--port');
+    const cliPort =
+      portFlagIdx !== -1 && Number(cliArgs[portFlagIdx + 1]) > 0
+        ? Number(cliArgs[portFlagIdx + 1])
+        : undefined;
+    const noOpen = cliArgs.includes('--no-open');
+    const basePort = cliPort ?? PORT;
     const isBundled =
       typeof __LOCALPOST_EMBEDDED_HTML__ === 'string' &&
       __LOCALPOST_EMBEDDED_HTML__.length > 0;
     const chosenPort =
-      process.env.PORT || !isBundled ? PORT : await findAvailablePort(PORT);
+      cliPort || process.env.PORT || !isBundled
+        ? basePort
+        : await findAvailablePort(basePort);
     await app.listen({ port: chosenPort, host: '127.0.0.1' });
     initRealtimeBus(app.server);
     const appUrl = `http://127.0.0.1:${chosenPort}`;
     console.log(`LocalPost server listening on ${appUrl}`);
-    if (isBundled) {
+    if (isBundled && !noOpen) {
       openBrowserUrl(appUrl);
     }
 

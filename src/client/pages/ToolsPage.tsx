@@ -2,6 +2,7 @@ import {
   Activity,
   ArrowUpRight,
   Braces,
+  Chrome,
   Code2,
   Eye,
   FileText,
@@ -17,30 +18,88 @@ import {
   Regex,
   Search,
   ShieldAlert,
+  Star,
   Table2,
   Workflow,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import type { HttpRequestItem, ProjectData } from '../../shared/types';
 import type { ToolsSeed, WorkbenchTabId } from '../../shared/workbenchTypes';
-import { DevToolboxModal } from '../components/DevToolboxModal';
 import { useToast } from '../components/ToastProvider';
 import { CollapsibleSidePanel } from '../components/shared/CollapsibleSidePanel';
-import { ContractGuardPanel } from '../tools/workbench/components/ContractGuardPanel';
-import { DataFormatLab } from '../tools/workbench/components/DataFormatLab';
-import { DeepDiffStudio } from '../tools/workbench/components/DeepDiffStudio';
-import { DiagramStudio } from '../tools/workbench/components/DiagramStudio';
-import { FolderComparePanel } from '../tools/workbench/components/FolderComparePanel';
-import { JsonExplorer } from '../tools/workbench/components/JsonExplorer';
-import { JsonPreviewPanel } from '../tools/workbench/components/JsonPreviewPanel';
-import { JsonQueryPanel } from '../tools/workbench/components/JsonQueryPanel';
-import { LiveSequencePanel } from '../tools/workbench/components/LiveSequencePanel';
-import { MarkdownPreviewPanel } from '../tools/workbench/components/MarkdownPreviewPanel';
-import { RegexCronLab } from '../tools/workbench/components/RegexCronLab';
-import { ShadowReplayPanel } from '../tools/workbench/components/ShadowReplayPanel';
+
+const DevToolboxModal = lazy(() =>
+  import('../components/DevToolboxModal').then((m) => ({ default: m.DevToolboxModal }))
+);
+const ContractGuardPanel = lazy(() =>
+  import('../tools/workbench/components/ContractGuardPanel').then((m) => ({
+    default: m.ContractGuardPanel,
+  }))
+);
+const BrowserRecorderPanel = lazy(() =>
+  import('../tools/workbench/components/BrowserRecorderPanel').then((m) => ({
+    default: m.BrowserRecorderPanel,
+  }))
+);
+const DataFormatLab = lazy(() =>
+  import('../tools/workbench/components/DataFormatLab').then((m) => ({
+    default: m.DataFormatLab,
+  }))
+);
+const DeepDiffStudio = lazy(() =>
+  import('../tools/workbench/components/DeepDiffStudio').then((m) => ({
+    default: m.DeepDiffStudio,
+  }))
+);
+const DiagramStudio = lazy(() =>
+  import('../tools/workbench/components/DiagramStudio').then((m) => ({
+    default: m.DiagramStudio,
+  }))
+);
+const FolderComparePanel = lazy(() =>
+  import('../tools/workbench/components/FolderComparePanel').then((m) => ({
+    default: m.FolderComparePanel,
+  }))
+);
+const JsonExplorer = lazy(() =>
+  import('../tools/workbench/components/JsonExplorer').then((m) => ({
+    default: m.JsonExplorer,
+  }))
+);
+const JsonPreviewPanel = lazy(() =>
+  import('../tools/workbench/components/JsonPreviewPanel').then((m) => ({
+    default: m.JsonPreviewPanel,
+  }))
+);
+const JsonQueryPanel = lazy(() =>
+  import('../tools/workbench/components/JsonQueryPanel').then((m) => ({
+    default: m.JsonQueryPanel,
+  }))
+);
+const LiveSequencePanel = lazy(() =>
+  import('../tools/workbench/components/LiveSequencePanel').then((m) => ({
+    default: m.LiveSequencePanel,
+  }))
+);
+const MarkdownPreviewPanel = lazy(() =>
+  import('../tools/workbench/components/MarkdownPreviewPanel').then((m) => ({
+    default: m.MarkdownPreviewPanel,
+  }))
+);
+const RegexCronLab = lazy(() =>
+  import('../tools/workbench/components/RegexCronLab').then((m) => ({
+    default: m.RegexCronLab,
+  }))
+);
+const ShadowReplayPanel = lazy(() =>
+  import('../tools/workbench/components/ShadowReplayPanel').then((m) => ({
+    default: m.ShadowReplayPanel,
+  }))
+);
 
 type ToolSidebarItemId =
   | WorkbenchTabId
+  | 'browser-recorder'
   | 'shadow-replay'
   | 'live-sequence'
   | 'contract-guard'
@@ -65,6 +124,12 @@ const CATEGORIES: ToolCategory[] = [
   {
     title: 'Traffic & Replay',
     items: [
+      {
+        id: 'browser-recorder',
+        label: 'Browser Tab Recorder',
+        desc: 'Record tab APIs & timings -> Collection',
+        icon: Chrome,
+      },
       {
         id: 'shadow-replay',
         label: 'Shadow Traffic Replay',
@@ -183,6 +248,36 @@ export function ToolsPage({
 }) {
   const { notify } = useToast();
   const [hubQuery, setHubQuery] = useState('');
+  const [favorites, setFavorites] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('localpost.tools.favorites');
+      return raw ? (JSON.parse(raw) as string[]) : ['folder-compare', 'diff', 'json-query'];
+    } catch {
+      return [];
+    }
+  });
+  const [recentTools, setRecentTools] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('localpost.tools.recent');
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const allItems = useMemo(() => CATEGORIES.flatMap((c) => c.items), []);
+
+  const toggleFavorite = useCallback((id: string) => {
+    setFavorites((prev) => {
+      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+      try {
+        localStorage.setItem('localpost.tools.favorites', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
 
   const validToolIds = useMemo(
     () => new Set<string>(CATEGORIES.flatMap((c) => c.items.map((i) => i.id))),
@@ -214,6 +309,17 @@ export function ToolsPage({
   const selectTool = useCallback((id: ToolSidebarItemId | 'hub') => {
     setSelected(id);
     window.location.hash = id === 'hub' ? '#/tools' : `#/tools/${id}`;
+    if (id !== 'hub') {
+      setRecentTools((prev) => {
+        const next = [id, ...prev.filter((x) => x !== id)].slice(0, 6);
+        try {
+          localStorage.setItem('localpost.tools.recent', JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+    }
   }, []);
 
   const [diffSeed, setDiffSeed] = useState<{
@@ -280,6 +386,38 @@ export function ToolsPage({
               </div>
             </div>
           </button>
+
+          {favorites.length > 0 && (
+            <div>
+              <div className="mb-1.5 flex items-center gap-1 px-2 text-[10px] font-semibold uppercase tracking-wider text-amber-400">
+                <Star className="h-3 w-3 fill-amber-400" />
+                <span>Pinned</span>
+              </div>
+              <div className="space-y-1">
+                {allItems
+                  .filter((i) => favorites.includes(i.id))
+                  .map((item) => {
+                    const Icon = item.icon;
+                    const active = selected === item.id;
+                    return (
+                      <button
+                        key={`pin-${item.id}`}
+                        type="button"
+                        onClick={() => selectTool(item.id)}
+                        className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
+                          active
+                            ? 'bg-indigo-500/20 text-indigo-300 ring-1 ring-indigo-500/40'
+                            : 'text-zinc-300 hover:bg-zinc-900 hover:text-white'
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">{item.label}</span>
+                      </button>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
 
           {CATEGORIES.map((cat) => (
             <div key={cat.title}>
@@ -418,6 +556,52 @@ export function ToolsPage({
                 </div>
               </div>
 
+              {!hubQuery.trim() && (favorites.length > 0 || recentTools.length > 0) && (
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/40 p-3">
+                  {favorites.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-amber-400">
+                        <Star className="h-3 w-3 fill-amber-400" />
+                        Pinned:
+                      </span>
+                      {allItems
+                        .filter((i) => favorites.includes(i.id))
+                        .map((item) => (
+                          <button
+                            key={`fav-chip-${item.id}`}
+                            type="button"
+                            onClick={() => selectTool(item.id)}
+                            className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-200 [html.light_&]:text-amber-800 hover:bg-amber-500/20"
+                          >
+                            {item.label}
+                          </button>
+                        ))}
+                    </div>
+                  )}
+                  {recentTools.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                        Recent:
+                      </span>
+                      {recentTools
+                        .map((id) => allItems.find((i) => i.id === id))
+                        .filter((x): x is NonNullable<typeof x> => Boolean(x))
+                        .slice(0, 4)
+                        .map((item) => (
+                          <button
+                            key={`rec-chip-${item.id}`}
+                            type="button"
+                            onClick={() => selectTool(item.id)}
+                            className="rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-zinc-300 hover:border-indigo-500/40 hover:text-indigo-300"
+                          >
+                            {item.label}
+                          </button>
+                        ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {filteredCategories.map((cat) => (
                 <div key={cat.title} className="space-y-2.5">
                   <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
@@ -461,18 +645,43 @@ export function ToolsPage({
                             <span className="font-mono text-[10px] text-zinc-500">
                               #/tools/{item.id}
                             </span>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                copyShortcutUrl(item.id);
-                              }}
-                              data-tooltip="Copy direct shortcut URL"
-                              className="flex items-center gap-1 rounded border border-zinc-800 bg-zinc-950 px-2 py-0.5 text-[10px] text-zinc-300 hover:border-indigo-500/40 hover:text-indigo-300"
-                            >
-                              <Link2 className="h-3 w-3" />
-                              Copy Link
-                            </button>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleFavorite(item.id);
+                                }}
+                                data-tooltip={
+                                  favorites.includes(item.id)
+                                    ? 'Unpin from Favorites'
+                                    : 'Pin to Favorites'
+                                }
+                                className={`rounded border p-1 transition ${
+                                  favorites.includes(item.id)
+                                    ? 'border-amber-500/40 bg-amber-500/15 text-amber-400'
+                                    : 'border-zinc-800 bg-zinc-950 text-zinc-500 hover:text-amber-400'
+                                }`}
+                              >
+                                <Star
+                                  className={`h-3 w-3 ${
+                                    favorites.includes(item.id) ? 'fill-amber-400' : ''
+                                  }`}
+                                />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  copyShortcutUrl(item.id);
+                                }}
+                                data-tooltip="Copy direct shortcut URL"
+                                className="flex items-center gap-1 rounded border border-zinc-800 bg-zinc-950 px-2 py-0.5 text-[10px] text-zinc-300 hover:border-indigo-500/40 hover:text-indigo-300"
+                              >
+                                <Link2 className="h-3 w-3" />
+                                Copy Link
+                              </button>
+                            </div>
                           </div>
                         </div>
                       );
@@ -482,6 +691,16 @@ export function ToolsPage({
               ))}
             </div>
           </div>
+        )}
+        <Suspense
+          fallback={
+            <div className="flex flex-1 items-center justify-center bg-zinc-950 text-xs text-zinc-400">
+              Loading tool...
+            </div>
+          }
+        >
+        {selected === 'browser-recorder' && (
+          <BrowserRecorderPanel project={project} />
         )}
         {selected === 'shadow-replay' && (
           <ShadowReplayPanel
@@ -536,6 +755,7 @@ export function ToolsPage({
             initialTab={selected === 'toolbox-conv' ? 'converters' : 'jwt'}
           />
         )}
+        </Suspense>
       </div>
     </div>
   );

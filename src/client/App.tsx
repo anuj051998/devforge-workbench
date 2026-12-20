@@ -365,6 +365,86 @@ export function App() {
 
   const { notify } = useToast();
 
+  // Smart Clipboard Import: paste cURL or raw HTTP request when in HTTP workspace
+  useEffect(() => {
+    const onPaste = async (e: ClipboardEvent) => {
+      if (page !== 'http') return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable ||
+          target.closest('.cm-editor'))
+      ) {
+        return;
+      }
+      const text = e.clipboardData?.getData('text/plain')?.trim();
+      if (!text) return;
+      if (/^curl\s+/i.test(text)) {
+        e.preventDefault();
+        try {
+          const { request } = await api.importCurl(text);
+          const tabId = `scratch_${crypto.randomUUID()}`;
+          setTabs((prev) => [
+            ...prev,
+            { tabId, tabType: 'request', request, isDirty: false, response: null },
+          ]);
+          setActiveTabId(tabId);
+          notify(`Imported cURL: ${request.method} ${request.url}`, 'success');
+        } catch {
+          notify('Could not parse pasted cURL command', 'error');
+        }
+        return;
+      }
+      const httpMatch = text.match(/^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+(https?:\/\/\S+)/i);
+      if (httpMatch) {
+        e.preventDefault();
+        const lines = text.split(/\r?\n/);
+        const method = httpMatch[1].toUpperCase() as HttpRequestItem['method'];
+        const url = httpMatch[2].trim();
+        const headers: HttpRequestItem['headers'] = [];
+        let i = 1;
+        for (; i < lines.length; i++) {
+          const line = lines[i].trim();
+          if (!line) {
+            i++;
+            break;
+          }
+          const colon = line.indexOf(':');
+          if (colon > 0) {
+            headers.push({
+              id: crypto.randomUUID(),
+              key: line.slice(0, colon).trim(),
+              value: line.slice(colon + 1).trim(),
+              enabled: true,
+            });
+          }
+        }
+        const bodyRaw = lines.slice(i).join('\n').trim();
+        const req: HttpRequestItem = {
+          ...makeBlankRequest(`${method} ${url}`),
+          method,
+          url,
+          headers,
+          body: bodyRaw
+            ? { mode: bodyRaw.startsWith('{') || bodyRaw.startsWith('[') ? 'json' : 'raw', raw: bodyRaw }
+            : { mode: 'none' },
+        };
+        const tabId = `scratch_${crypto.randomUUID()}`;
+        setTabs((prev) => [
+          ...prev,
+          { tabId, tabType: 'request', request: req, isDirty: false, response: null },
+        ]);
+        setActiveTabId(tabId);
+        notify(`Imported ${method} request from clipboard`, 'success');
+      }
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [page, notify]);
+
   const navigate = (next: AppPage) => {
     window.location.hash = `#/${next}`;
     setPage(next);
@@ -1824,6 +1904,19 @@ export function App() {
                         showLineNumbers={appSettings.showLineNumbers}
                         autoClosePairs={appSettings.autoClosePairs}
                         appDefaultHeaders={appSettings.defaultHeaders}
+                        inheritedHeaders={(() => {
+                          const list: Array<{ source: string; key: string; value: string }> = [];
+                          const col = project.collections.find(
+                            (c) => c.id === activeTab.collectionId
+                          );
+                          for (const h of project.headers ?? []) {
+                            if (h.enabled && h.key.trim()) list.push({ source: 'Project', key: h.key, value: h.value });
+                          }
+                          for (const h of col?.headers ?? []) {
+                            if (h.enabled && h.key.trim()) list.push({ source: col?.name ?? 'Collection', key: h.key, value: h.value });
+                          }
+                          return list;
+                        })()}
                         availableVars={(() => {
                           const map: Record<string, string> = {};
                           const activeEnv = project.environments.find(
@@ -1914,6 +2007,19 @@ export function App() {
                       showLineNumbers={appSettings.showLineNumbers}
                       autoClosePairs={appSettings.autoClosePairs}
                       appDefaultHeaders={appSettings.defaultHeaders}
+                      inheritedHeaders={(() => {
+                        const list: Array<{ source: string; key: string; value: string }> = [];
+                        const col = project.collections.find(
+                          (c) => c.id === activeTab.collectionId
+                        );
+                        for (const h of project.headers ?? []) {
+                          if (h.enabled && h.key.trim()) list.push({ source: 'Project', key: h.key, value: h.value });
+                        }
+                        for (const h of col?.headers ?? []) {
+                          if (h.enabled && h.key.trim()) list.push({ source: col?.name ?? 'Collection', key: h.key, value: h.value });
+                        }
+                        return list;
+                      })()}
                       availableVars={(() => {
                         const map: Record<string, string> = {};
                         const activeEnv = project.environments.find(

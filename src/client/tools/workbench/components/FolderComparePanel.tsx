@@ -13,6 +13,7 @@ import {
   Folder,
   FolderOpen,
   FolderSearch,
+  GitBranch,
   GitCompare,
   History,
   Image as ImageIcon,
@@ -280,6 +281,13 @@ export function FolderComparePanel({
 
   const [leftPath, setLeftPath] = useState(defaultLeftPath);
   const [rightPath, setRightPath] = useState('');
+  const [useGitRef, setUseGitRef] = useState(false);
+  const [gitRef, setGitRef] = useState('HEAD');
+  const [gitRepoInfo, setGitRepoInfo] = useState<{
+    isGitRepo: boolean;
+    currentBranch?: string;
+    refs: string[];
+  }>({ isGitRepo: false, refs: [] });
   const [mode, setMode] = useState<FolderCompareMode>('content');
   const [ignoreText, setIgnoreText] = useState(DEFAULT_IGNORE_LIST.join(', '));
   const [includeText, setIncludeText] = useState('');
@@ -381,24 +389,50 @@ export function FolderComparePanel({
     });
   }, []);
 
+  useEffect(() => {
+    const trimmed = leftPath.trim();
+    if (!trimmed) {
+      setGitRepoInfo({ isGitRepo: false, refs: [] });
+      setUseGitRef(false);
+      return;
+    }
+    let cancelled = false;
+    workbenchApi
+      .listGitRefs(trimmed)
+      .then((info) => {
+        if (!cancelled) {
+          setGitRepoInfo(info);
+          if (!info.isGitRepo) setUseGitRef(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setGitRepoInfo({ isGitRepo: false, refs: [] });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [leftPath]);
+
   const handleScan = useCallback(async (overrideLeft?: string, overrideRight?: string) => {
     const l = (overrideLeft ?? leftPath).trim();
     const r = (overrideRight ?? rightPath).trim();
-    if (!l || !r) {
-      showToast('Select both Left and Right folders first', 'error');
+    const activeGitRef = useGitRef ? gitRef.trim() || 'HEAD' : undefined;
+    if (!l || (!r && !activeGitRef)) {
+      showToast('Select both Left and Right folders (or a Git ref) first', 'error');
       return;
     }
     setScanning(true);
     try {
       const res = await workbenchApi.scanFolders({
         leftPath: l,
-        rightPath: r,
+        rightPath: r || l,
+        rightGitRef: activeGitRef,
         mode,
         ignorePatterns: parsedIgnorePatterns,
         includePatterns: parsedIncludePatterns,
       });
       setScanResult(res);
-      saveRecentPair(res.leftPath, res.rightPath);
+      if (!activeGitRef) saveRecentPair(res.leftPath, res.rightPath);
       setSelectedPaths(new Set());
       if (activeFile) {
         const stillThere = res.entries.find((e) => e.relativePath === activeFile && !e.isDir);
@@ -416,7 +450,7 @@ export function FolderComparePanel({
     } finally {
       setScanning(false);
     }
-  }, [leftPath, rightPath, mode, parsedIgnorePatterns, parsedIncludePatterns, saveRecentPair, activeFile, showToast]);
+  }, [leftPath, rightPath, useGitRef, gitRef, mode, parsedIgnorePatterns, parsedIncludePatterns, saveRecentPair, activeFile, showToast]);
 
   const loadFileDiff = useCallback(
     async (relPath: string) => {
@@ -428,6 +462,7 @@ export function FolderComparePanel({
         const res = await workbenchApi.readFolderFileDiff({
           leftPath: scanResult.leftPath,
           rightPath: scanResult.rightPath,
+          rightGitRef: scanResult.rightGitRef,
           relativePath: relPath,
         });
         setFileDiff(res);
@@ -863,30 +898,65 @@ export function FolderComparePanel({
             <ArrowLeftRight className="h-3.5 w-3.5" />
           </button>
 
-          {/* Right Folder */}
-          <div className="flex min-w-[220px] flex-1 items-center gap-1">
-            <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-400">
-              R
-            </span>
-            <input
-              type="text"
-              value={rightPath}
-              onChange={(e) => setRightPath(e.target.value)}
-              placeholder="Right folder path..."
-              className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none"
-            />
+          {/* Right Folder or Git Ref */}
+          {gitRepoInfo.isGitRepo && (
             <button
               type="button"
-              onClick={async () => {
-                const picked = await api.pickFolder();
-                if (picked.folderPath) setRightPath(picked.folderPath);
-              }}
-              data-tooltip="Browse Right Folder"
-              className="rounded-md border border-zinc-800 bg-zinc-900 p-1.5 text-zinc-300 hover:bg-zinc-800 hover:text-white"
+              onClick={() => setUseGitRef((v) => !v)}
+              data-tooltip="Compare Working Tree against a Git branch/commit"
+              className={`flex items-center gap-1 rounded-md border px-2 py-1.5 text-xs transition ${
+                useGitRef
+                  ? 'border-indigo-500/60 bg-indigo-500/20 text-indigo-300'
+                  : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
+              }`}
             >
-              <FolderOpen className="h-3.5 w-3.5" />
+              <GitBranch className="h-3.5 w-3.5" />
+              <span>Git Ref</span>
             </button>
-          </div>
+          )}
+
+          {useGitRef && gitRepoInfo.isGitRepo ? (
+            <div className="flex min-w-[220px] flex-1 items-center gap-1">
+              <span className="rounded bg-indigo-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-400">
+                GIT
+              </span>
+              <select
+                value={gitRef}
+                onChange={(e) => setGitRef(e.target.value)}
+                className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 focus:border-indigo-500 focus:outline-none"
+              >
+                {gitRepoInfo.refs.map((ref) => (
+                  <option key={ref} value={ref}>
+                    {ref}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <div className="flex min-w-[220px] flex-1 items-center gap-1">
+              <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-400">
+                R
+              </span>
+              <input
+                type="text"
+                value={rightPath}
+                onChange={(e) => setRightPath(e.target.value)}
+                placeholder="Right folder path..."
+                className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={async () => {
+                  const picked = await api.pickFolder();
+                  if (picked.folderPath) setRightPath(picked.folderPath);
+                }}
+                data-tooltip="Browse Right Folder"
+                className="rounded-md border border-zinc-800 bg-zinc-900 p-1.5 text-zinc-300 hover:bg-zinc-800 hover:text-white"
+              >
+                <FolderOpen className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
 
           {/* Mode */}
           <select

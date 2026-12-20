@@ -10,11 +10,23 @@ import type {
 import { getFlows, saveFlows } from '../storage.js';
 import { checkContractDrift } from './contractGuardService.js';
 import {
+  clearRecordedCalls,
+  getRecorderStatus,
+  launchInspectorBrowser,
+  listBrowserTabs,
+  saveRecordedAsCollection,
+  saveRecordedAsFlow,
+  startTabRecording,
+  stopTabRecording,
+  syncAuthFromRecorded,
+} from './browserRecorderService.js';
+import {
   applySyncPlan,
   buildSyncPlan,
   copyFolderItems,
   deleteFolderItems,
   generateUnifiedPatch,
+  listGitRefs,
   readFolderFileDiff,
   revealInExplorer,
   saveFolderFile,
@@ -140,21 +152,29 @@ export async function workbenchController(app: FastifyInstance): Promise<void> {
     }
   });
 
+  app.post('/folder-compare/git-refs', async (req) => {
+    const body = req.body as { repoPath?: string };
+    if (!body?.repoPath?.trim()) return { isGitRepo: false, refs: [] };
+    return listGitRefs(body.repoPath.trim());
+  });
+
   app.post('/folder-compare/scan', async (req, reply) => {
     const body = req.body as {
       leftPath?: string;
       rightPath?: string;
+      rightGitRef?: string;
       mode?: FolderCompareMode;
       ignorePatterns?: string[];
       includePatterns?: string[];
     };
-    if (!body?.leftPath?.trim() || !body?.rightPath?.trim()) {
-      return reply.code(400).send({ error: 'leftPath and rightPath are required' });
+    if (!body?.leftPath?.trim() || (!body?.rightPath?.trim() && !body?.rightGitRef?.trim())) {
+      return reply.code(400).send({ error: 'leftPath and rightPath (or rightGitRef) are required' });
     }
     try {
       return await scanFolders({
         leftPath: body.leftPath.trim(),
-        rightPath: body.rightPath.trim(),
+        rightPath: body.rightPath?.trim() || body.leftPath.trim(),
+        rightGitRef: body.rightGitRef?.trim(),
         mode: body.mode,
         ignorePatterns: body.ignorePatterns,
         includePatterns: body.includePatterns,
@@ -170,17 +190,19 @@ export async function workbenchController(app: FastifyInstance): Promise<void> {
     const body = req.body as {
       leftPath?: string;
       rightPath?: string;
+      rightGitRef?: string;
       relativePath?: string;
     };
-    if (!body?.leftPath?.trim() || !body?.rightPath?.trim() || !body?.relativePath) {
+    if (!body?.leftPath?.trim() || (!body?.rightPath?.trim() && !body?.rightGitRef?.trim()) || !body?.relativePath) {
       return reply
         .code(400)
-        .send({ error: 'leftPath, rightPath, and relativePath are required' });
+        .send({ error: 'leftPath, rightPath (or rightGitRef), and relativePath are required' });
     }
     try {
       return await readFolderFileDiff({
         leftPath: body.leftPath.trim(),
-        rightPath: body.rightPath.trim(),
+        rightPath: body.rightPath?.trim() || body.leftPath.trim(),
+        rightGitRef: body.rightGitRef?.trim(),
         relativePath: body.relativePath,
       });
     } catch (err) {
@@ -369,6 +391,103 @@ export async function workbenchController(app: FastifyInstance): Promise<void> {
     } catch (err) {
       return reply.code(400).send({
         error: err instanceof Error ? err.message : 'Failed to reveal path',
+      });
+    }
+  });
+
+  app.get('/browser-recorder/tabs', async (req) => {
+    const { port } = req.query as { port?: string };
+    return listBrowserTabs(port ? Number(port) || 9222 : 9222);
+  });
+
+  app.post('/browser-recorder/launch', async (req) => {
+    const body = req.body as { port?: number; startUrl?: string; folderPath?: string };
+    return launchInspectorBrowser({
+      port: body?.port,
+      startUrl: body?.startUrl,
+      folderPath: body?.folderPath,
+    });
+  });
+
+  app.post('/browser-recorder/start', async (req, reply) => {
+    const body = req.body as { port?: number; tabId?: string; includeAllTypes?: boolean };
+    if (!body?.tabId) {
+      return reply.code(400).send({ error: 'tabId is required' });
+    }
+    try {
+      return await startTabRecording({
+        port: body.port,
+        tabId: body.tabId,
+        includeAllTypes: body.includeAllTypes,
+      });
+    } catch (err) {
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : 'Failed to start tab recording',
+      });
+    }
+  });
+
+  app.post('/browser-recorder/stop', async () => {
+    return stopTabRecording();
+  });
+
+  app.get('/browser-recorder/status', async () => {
+    return getRecorderStatus();
+  });
+
+  app.post('/browser-recorder/clear', async () => {
+    return clearRecordedCalls();
+  });
+
+  app.post('/browser-recorder/save-collection', async (req, reply) => {
+    const body = req.body as {
+      folderPath?: string;
+      collectionName?: string;
+      callIds?: string[];
+    };
+    if (!body?.folderPath?.trim()) {
+      return reply.code(400).send({ error: 'folderPath is required' });
+    }
+    try {
+      return await saveRecordedAsCollection({
+        folderPath: body.folderPath.trim(),
+        collectionName: body.collectionName ?? '',
+        callIds: body.callIds,
+      });
+    } catch (err) {
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : 'Failed to save collection',
+      });
+    }
+  });
+
+  app.post('/browser-recorder/save-flow', async (req, reply) => {
+    const body = req.body as { folderPath?: string; flowName?: string };
+    if (!body?.folderPath?.trim()) {
+      return reply.code(400).send({ error: 'folderPath is required' });
+    }
+    try {
+      return await saveRecordedAsFlow({
+        folderPath: body.folderPath.trim(),
+        flowName: body.flowName,
+      });
+    } catch (err) {
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : 'Failed to save flow',
+      });
+    }
+  });
+
+  app.post('/browser-recorder/sync-auth', async (req, reply) => {
+    const body = req.body as { folderPath?: string };
+    if (!body?.folderPath?.trim()) {
+      return reply.code(400).send({ error: 'folderPath is required' });
+    }
+    try {
+      return await syncAuthFromRecorded({ folderPath: body.folderPath.trim() });
+    } catch (err) {
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : 'Failed to sync auth',
       });
     }
   });

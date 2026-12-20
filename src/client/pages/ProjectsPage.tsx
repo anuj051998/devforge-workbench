@@ -9,6 +9,7 @@ import {
   Sliders,
   Square,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type {
@@ -574,7 +575,32 @@ export function ProjectsPage({
                     checked={stripSecrets}
                     onChange={setStripSecrets}
                   />
-                  <div className="flex justify-end">
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-zinc-700 bg-zinc-900 px-4 py-2 font-semibold text-zinc-200 hover:bg-zinc-800">
+                      <Upload className="h-3.5 w-3.5" />
+                      Import Workspace JSON
+                      <input
+                        type="file"
+                        accept=".json,.localpost.json"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = '';
+                          if (!file) return;
+                          try {
+                            const parsed = JSON.parse(await file.text()) as Record<string, unknown>;
+                            await api.importProjectBundle(project.folderPath, parsed);
+                            await onOpenFolder(project.folderPath);
+                            notify('Imported workspace bundle into project', 'success');
+                          } catch (err) {
+                            notify(
+                              err instanceof Error ? err.message : 'Invalid workspace bundle',
+                              'error'
+                            );
+                          }
+                        }}
+                      />
+                    </label>
                     <button
                       type="button"
                       onClick={handleExportWorkspace}

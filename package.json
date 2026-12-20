@@ -1,15 +1,33 @@
 {
   "name": "localpost",
   "version": "0.1.0",
-  "description": "Fast, local-first, zero-signin API, WebSocket & MCP tester",
+  "description": "Fast, local-first, zero-signin API, WebSocket, MCP & Developer Tools workbench",
+  "license": "MIT",
+  "keywords": [
+    "api-client",
+    "postman",
+    "mcp",
+    "mock-server",
+    "folder-compare",
+    "developer-tools",
+    "local-first"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "type": "module",
   "bin": {
     "localpost": "dist/localpost.cjs"
   },
+  "files": [
+    "dist/localpost.cjs",
+    "README.md"
+  ],
   "scripts": {
     "dev": "concurrently -n server,client -c cyan,magenta \"node --import tsx --watch-path=src/server src/server/index.ts\" \"vite\"",
     "build": "vite build && tsc -p tsconfig.server.json",
     "bundle": "vite build -c vite.config.singlefile.ts && node scripts/build-single.mjs",
+    "prepublishOnly": "npm run bundle",
     "test": "tsx --test tests/*.test.ts",
     "start": "node dist/server/index.js"
   },
