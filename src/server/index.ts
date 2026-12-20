@@ -58,6 +58,7 @@ import {
 } from './importers.js';
 import { runLoadTest } from './loadTester.js';
 import {
+  generateMocksFromOpenApi,
   getMockServerStatus,
   resetStatefulMockResources,
   startMockServer,
@@ -1573,6 +1574,30 @@ app.post('/api/mock/stop', async () => {
   await stopMockServer();
   return getMockServerStatus();
 });
+
+app.post<{ Body: { specText?: string; url?: string } }>(
+  '/api/mock/from-openapi',
+  async (req, reply) => {
+    try {
+      let rawText = req.body?.specText ?? '';
+      if (!rawText.trim() && req.body?.url?.trim()) {
+        const res = await undiciFetch(req.body.url.trim());
+        if (!res.ok) {
+          return reply.code(400).send({ error: `Failed to fetch OpenAPI URL: HTTP ${res.status}` });
+        }
+        rawText = await res.text();
+      }
+      if (!rawText.trim()) {
+        return reply.code(400).send({ error: 'specText or url is required' });
+      }
+      return generateMocksFromOpenApi(rawText);
+    } catch (err) {
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : 'Failed to parse OpenAPI spec',
+      });
+    }
+  }
+);
 
 app.get<{ Querystring: { folderPath: string } }>('/api/cookies', async (req) => {
   return { cookies: await getCookies(req.query.folderPath) };

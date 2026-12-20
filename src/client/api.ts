@@ -21,8 +21,10 @@ import type {
   McpLogEntry,
   McpServerProfile,
   McpSessionInfo,
+  MockRouteConfig,
   MonitorConfig,
   MonitorRunRecord,
+  StatefulMockResource,
   ProjectData,
   RunnerStreamEvent,
   ProjectMeta,
@@ -486,6 +488,14 @@ export const api = {
     }>('/api/mock/stop', {
       method: 'POST',
       body: '{}',
+    }),
+  generateMocksFromOpenApi: (payload: { specText?: string; url?: string }) =>
+    jsonFetch<{
+      mockRoutes: MockRouteConfig[];
+      statefulResources: StatefulMockResource[];
+    }>('/api/mock/from-openapi', {
+      method: 'POST',
+      body: JSON.stringify(payload),
     }),
   getCookies: (folderPath: string) =>
     jsonFetch<{ cookies: StoredCookie[] }>(

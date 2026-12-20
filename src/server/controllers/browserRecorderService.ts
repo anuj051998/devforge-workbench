@@ -694,3 +694,58 @@ export async function syncAuthFromRecorded(opts: {
 
   return { syncedHeaders };
 }
+
+export function exportRecordedAsHar() {
+  const entries = [...recordedCalls].reverse().map((c) => ({
+    startedDateTime: c.timestamp,
+    time: c.durationMs,
+    request: {
+      method: c.method,
+      url: c.url,
+      httpVersion: 'HTTP/1.1',
+      headers: Object.entries(c.requestHeaders).map(([name, value]) => ({ name, value })),
+      queryString: [],
+      cookies: [],
+      headersSize: -1,
+      bodySize: c.requestBody ? Buffer.byteLength(c.requestBody, 'utf8') : 0,
+      ...(c.requestBody
+        ? {
+            postData: {
+              mimeType: 'application/json',
+              text: c.requestBody,
+            },
+          }
+        : {}),
+    },
+    response: {
+      status: c.status,
+      statusText: c.statusText,
+      httpVersion: 'HTTP/1.1',
+      headers: Object.entries(c.responseHeaders).map(([name, value]) => ({ name, value })),
+      cookies: [],
+      content: {
+        size: c.sizeBytes,
+        mimeType: c.responseHeaders['content-type'] ?? 'application/json',
+        text: c.responseBody,
+      },
+      redirectURL: '',
+      headersSize: -1,
+      bodySize: c.sizeBytes,
+    },
+    cache: {},
+    timings: {
+      send: 0,
+      wait: c.ttfbMs,
+      receive: Math.max(0, c.durationMs - c.ttfbMs),
+    },
+  }));
+
+  return {
+    log: {
+      version: '1.2',
+      creator: { name: 'DevForge Workbench', version: '1.0.1' },
+      pages: [],
+      entries,
+    },
+  };
+}

@@ -18,6 +18,7 @@ await esbuild.build({
   },
   define: {
     __LOCALPOST_EMBEDDED_HTML__: JSON.stringify(html),
+    'import.meta.url': '""',
   },
 });
 

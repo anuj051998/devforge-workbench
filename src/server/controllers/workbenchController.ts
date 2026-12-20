@@ -11,6 +11,7 @@ import { getFlows, saveFlows } from '../storage.js';
 import { checkContractDrift } from './contractGuardService.js';
 import {
   clearRecordedCalls,
+  exportRecordedAsHar,
   getRecorderStatus,
   launchInspectorBrowser,
   listBrowserTabs,
@@ -490,5 +491,9 @@ export async function workbenchController(app: FastifyInstance): Promise<void> {
         error: err instanceof Error ? err.message : 'Failed to sync auth',
       });
     }
+  });
+
+  app.get('/browser-recorder/export-har', async () => {
+    return exportRecordedAsHar();
   });
 }

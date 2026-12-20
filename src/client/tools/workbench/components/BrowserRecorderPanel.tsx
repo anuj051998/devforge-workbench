@@ -1,6 +1,7 @@
 import {
   Activity,
   Chrome,
+  Download,
   FolderPlus,
   GitBranch,
   Globe,
@@ -46,6 +47,8 @@ export function BrowserRecorderPanel({ project }: { project: ProjectData }) {
   const [viewTab, setViewTab] = useState<'http' | 'ws'>('http');
   const [filterText, setFilterText] = useState('');
   const [collectionName, setCollectionName] = useState('Recorded Tab Collection');
+  const [maxTtfbMs, setMaxTtfbMs] = useState(300);
+  const [maxSizeKb, setMaxSizeKb] = useState(500);
   const [saving, setSaving] = useState(false);
 
   const refreshTabs = useCallback(async () => {
@@ -179,6 +182,14 @@ export function BrowserRecorderPanel({ project }: { project: ProjectData }) {
     return counts;
   }, [status?.calls]);
 
+  const budgetViolations = useMemo(
+    () =>
+      (status?.calls ?? []).filter(
+        (c) => c.ttfbMs > maxTtfbMs || c.sizeBytes > maxSizeKb * 1024
+      ).length,
+    [status?.calls, maxTtfbMs, maxSizeKb]
+  );
+
   return (
     <div className="flex flex-1 flex-col overflow-hidden bg-zinc-950 text-zinc-100">
       {/* Top Control Bar */}
@@ -200,7 +211,33 @@ export function BrowserRecorderPanel({ project }: { project: ProjectData }) {
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-1 text-[11px] text-zinc-400">
               <span>CDP Port</span>
-              <input
+              <button
+            type="button"
+            disabled={!status?.calls.length}
+            onClick={async () => {
+              try {
+                const har = await workbenchApi.exportBrowserRecordingHar();
+                const blob = new Blob([JSON.stringify(har, null, 2)], {
+                  type: 'application/json',
+                });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `${(status?.targetTitle || 'recorded-tab').replace(/[^a-z0-9-_]+/gi, '_')}.har`;
+                a.click();
+                URL.revokeObjectURL(url);
+                notify('Exported .har archive', 'success');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'HAR export failed', 'error');
+              }
+            }}
+            data-tooltip="Export recorded calls as HAR 1.2 archive"
+            className="flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 hover:bg-zinc-800 disabled:opacity-40"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Export .har
+          </button>
+          <input
                 type="number"
                 value={port}
                 onChange={(e) => setPort(Number(e.target.value) || 9222)}
@@ -208,7 +245,33 @@ export function BrowserRecorderPanel({ project }: { project: ProjectData }) {
               />
             </label>
             <label className="flex items-center gap-1.5 text-[11px] text-zinc-400">
-              <input
+              <button
+            type="button"
+            disabled={!status?.calls.length}
+            onClick={async () => {
+              try {
+                const har = await workbenchApi.exportBrowserRecordingHar();
+                const blob = new Blob([JSON.stringify(har, null, 2)], {
+                  type: 'application/json',
+                });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `${(status?.targetTitle || 'recorded-tab').replace(/[^a-z0-9-_]+/gi, '_')}.har`;
+                a.click();
+                URL.revokeObjectURL(url);
+                notify('Exported .har archive', 'success');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'HAR export failed', 'error');
+              }
+            }}
+            data-tooltip="Export recorded calls as HAR 1.2 archive"
+            className="flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 hover:bg-zinc-800 disabled:opacity-40"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Export .har
+          </button>
+          <input
                 type="checkbox"
                 checked={includeAllTypes}
                 onChange={(e) => setIncludeAllTypes(e.target.checked)}
@@ -265,7 +328,33 @@ export function BrowserRecorderPanel({ project }: { project: ProjectData }) {
                 )}
               </div>
               <div className="flex items-center gap-1.5">
-                <input
+                <button
+            type="button"
+            disabled={!status?.calls.length}
+            onClick={async () => {
+              try {
+                const har = await workbenchApi.exportBrowserRecordingHar();
+                const blob = new Blob([JSON.stringify(har, null, 2)], {
+                  type: 'application/json',
+                });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `${(status?.targetTitle || 'recorded-tab').replace(/[^a-z0-9-_]+/gi, '_')}.har`;
+                a.click();
+                URL.revokeObjectURL(url);
+                notify('Exported .har archive', 'success');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'HAR export failed', 'error');
+              }
+            }}
+            data-tooltip="Export recorded calls as HAR 1.2 archive"
+            className="flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 hover:bg-zinc-800 disabled:opacity-40"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Export .har
+          </button>
+          <input
                   type="text"
                   value={launchUrl}
                   onChange={(e) => setLaunchUrl(e.target.value)}
@@ -359,12 +448,63 @@ export function BrowserRecorderPanel({ project }: { project: ProjectData }) {
               {formatBytes(status?.stats.totalBytes ?? 0)}
             </strong>
           </span>
+          <span className="flex items-center gap-1 border-l border-zinc-800 pl-3 text-[11px] text-zinc-400">
+            <span>Budget TTFB≤</span>
+            <input
+              type="number"
+              min={10}
+              value={maxTtfbMs}
+              onChange={(e) => setMaxTtfbMs(Math.max(10, Number(e.target.value) || 300))}
+              className="w-14 rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[11px] text-zinc-200"
+            />
+            <span>ms</span>
+            <span>Size≤</span>
+            <input
+              type="number"
+              min={1}
+              value={maxSizeKb}
+              onChange={(e) => setMaxSizeKb(Math.max(1, Number(e.target.value) || 500))}
+              className="w-14 rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[11px] text-zinc-200"
+            />
+            <span>KB</span>
+            {budgetViolations > 0 && (
+              <span className="ml-1 rounded bg-rose-500/20 px-1.5 py-0.5 font-semibold text-rose-300">
+                {budgetViolations} over budget
+              </span>
+            )}
+          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
           <div className="relative">
             <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
-            <input
+            <button
+            type="button"
+            disabled={!status?.calls.length}
+            onClick={async () => {
+              try {
+                const har = await workbenchApi.exportBrowserRecordingHar();
+                const blob = new Blob([JSON.stringify(har, null, 2)], {
+                  type: 'application/json',
+                });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `${(status?.targetTitle || 'recorded-tab').replace(/[^a-z0-9-_]+/gi, '_')}.har`;
+                a.click();
+                URL.revokeObjectURL(url);
+                notify('Exported .har archive', 'success');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'HAR export failed', 'error');
+              }
+            }}
+            data-tooltip="Export recorded calls as HAR 1.2 archive"
+            className="flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 hover:bg-zinc-800 disabled:opacity-40"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Export .har
+          </button>
+          <input
               type="text"
               value={filterText}
               onChange={(e) => setFilterText(e.target.value)}
@@ -412,6 +552,32 @@ export function BrowserRecorderPanel({ project }: { project: ProjectData }) {
           >
             <GitBranch className="h-3.5 w-3.5" />
             Save Flow
+          </button>
+          <button
+            type="button"
+            disabled={!status?.calls.length}
+            onClick={async () => {
+              try {
+                const har = await workbenchApi.exportBrowserRecordingHar();
+                const blob = new Blob([JSON.stringify(har, null, 2)], {
+                  type: 'application/json',
+                });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `${(status?.targetTitle || 'recorded-tab').replace(/[^a-z0-9-_]+/gi, '_')}.har`;
+                a.click();
+                URL.revokeObjectURL(url);
+                notify('Exported .har archive', 'success');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'HAR export failed', 'error');
+              }
+            }}
+            data-tooltip="Export recorded calls as HAR 1.2 archive"
+            className="flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 hover:bg-zinc-800 disabled:opacity-40"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Export .har
           </button>
           <input
             type="text"
@@ -473,6 +639,8 @@ export function BrowserRecorderPanel({ project }: { project: ProjectData }) {
               filteredCalls.map((c) => {
                 const isSlow = c.durationMs >= 500;
                 const isDup = (callCountsByKey.get(`${c.method} ${c.url}`) ?? 0) > 1;
+                const isOverBudget =
+                  c.ttfbMs > maxTtfbMs || c.sizeBytes > maxSizeKb * 1024;
                 const totalPct = Math.min(100, Math.max(4, Math.round((c.durationMs / maxDurationMs) * 100)));
                 const ttfbPct = Math.min(totalPct, Math.round((c.ttfbMs / maxDurationMs) * 100));
 
@@ -493,6 +661,11 @@ export function BrowserRecorderPanel({ project }: { project: ProjectData }) {
                           {c.method}
                         </span>
                         <span className="truncate font-mono text-[11px]">{c.url}</span>
+                        {isOverBudget && (
+                          <span className="shrink-0 rounded bg-rose-500/20 px-1 py-0.5 text-[9px] font-semibold text-rose-300">
+                            BUDGET
+                          </span>
+                        )}
                         {isSlow && (
                           <span className="shrink-0 rounded bg-amber-500/20 px-1 py-0.5 text-[9px] text-amber-300">
                             SLOW

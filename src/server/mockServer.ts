@@ -1,9 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import http from 'node:http';
 import vm from 'node:vm';
+import { faker } from '@faker-js/faker';
+import yaml from 'js-yaml';
+import yaml from 'js-yaml';
 import type {
   Collection,
   CollectionFolder,
+  HttpMethod,
   HttpRequestItem,
   MockRouteConfig,
   StatefulMockResource,
@@ -524,4 +528,194 @@ export function getMockServerStatus() {
     collectionName: activeCollectionName,
     routeCount: activeRoutes.length,
   };
+}
+
+function resolveSchemaRef(doc: Record<string, unknown>, ref: string): Record<string, unknown> | null {
+  if (!ref.startsWith('#/')) return null;
+  const parts = ref.slice(2).split('/');
+  let cur: unknown = doc;
+  for (const p of parts) {
+    if (!cur || typeof cur !== 'object') return null;
+    cur = (cur as Record<string, unknown>)[p];
+  }
+  return cur && typeof cur === 'object' ? (cur as Record<string, unknown>) : null;
+}
+
+function synthesizeFromSchema(
+  doc: Record<string, unknown>,
+  schema: Record<string, unknown> | undefined,
+  depth = 0,
+  propName = ''
+): unknown {
+  if (!schema || depth > 5) return {};
+  if (typeof schema.$ref === 'string') {
+    const resolved = resolveSchemaRef(doc, schema.$ref);
+    if (resolved) return synthesizeFromSchema(doc, resolved, depth + 1, propName);
+  }
+  if (schema.example !== undefined) return schema.example;
+  if (Array.isArray(schema.enum) && schema.enum.length > 0) return schema.enum[0];
+  if (Array.isArray(schema.allOf)) {
+    const merged: Record<string, unknown> = {};
+    for (const sub of schema.allOf) {
+      const val = synthesizeFromSchema(doc, sub as Record<string, unknown>, depth + 1, propName);
+      if (val && typeof val === 'object' && !Array.isArray(val)) Object.assign(merged, val);
+    }
+    return merged;
+  }
+
+  const type = schema.type;
+  if (type === 'array') {
+    const item = synthesizeFromSchema(
+      doc,
+      schema.items as Record<string, unknown> | undefined,
+      depth + 1,
+      propName
+    );
+    return [item];
+  }
+  if (type === 'object' || schema.properties) {
+    const out: Record<string, unknown> = {};
+    const props = (schema.properties as Record<string, Record<string, unknown>>) ?? {};
+    for (const [k, propSchema] of Object.entries(props)) {
+      out[k] = synthesizeFromSchema(doc, propSchema, depth + 1, k);
+    }
+    return out;
+  }
+  if (type === 'integer') {
+    if (/age/i.test(propName)) return faker.number.int({ min: 18, max: 80 });
+    if (/port/i.test(propName)) return faker.internet.port();
+    return faker.number.int({ min: 1, max: 1000 });
+  }
+  if (type === 'number') {
+    if (/price|amount|total|balance|cost/i.test(propName)) {
+      return Number(faker.commerce.price({ min: 10, max: 500 }));
+    }
+    return Number(faker.number.float({ min: 1, max: 100, fractionDigits: 2 }));
+  }
+  if (type === 'boolean') return faker.datatype.boolean();
+  if (type === 'string') {
+    switch (schema.format) {
+      case 'email':
+        return faker.internet.email();
+      case 'uuid':
+        return faker.string.uuid();
+      case 'date-time':
+        return faker.date.recent().toISOString();
+      case 'date':
+        return faker.date.recent().toISOString().slice(0, 10);
+      case 'uri':
+      case 'url':
+        return faker.internet.url();
+      default: {
+        const lower = propName.toLowerCase();
+        if (lower.includes('email')) return faker.internet.email();
+        if (lower === 'id' || lower.endsWith('id') || lower.includes('uuid')) {
+          return faker.string.uuid();
+        }
+        if (lower.includes('firstname')) return faker.person.firstName();
+        if (lower.includes('lastname')) return faker.person.lastName();
+        if (lower.includes('name')) return faker.person.fullName();
+        if (lower.includes('phone')) return faker.phone.number();
+        if (lower.includes('city')) return faker.location.city();
+        if (lower.includes('country')) return faker.location.country();
+        if (lower.includes('address') || lower.includes('street')) {
+          return faker.location.streetAddress();
+        }
+        if (lower.includes('avatar') || lower.includes('image')) return faker.image.avatar();
+        if (lower.includes('url') || lower.includes('website')) return faker.internet.url();
+        if (lower.includes('title')) return faker.lorem.words(3);
+        if (lower.includes('desc') || lower.includes('summary')) return faker.lorem.sentence();
+        if (lower.includes('company')) return faker.company.name();
+        if (lower.includes('token')) return faker.string.alphanumeric(24);
+        return faker.word.sample();
+      }
+    }
+  }
+  return {};
+}
+
+export function generateMocksFromOpenApi(rawText: string): {
+  mockRoutes: MockRouteConfig[];
+  statefulResources: StatefulMockResource[];
+} {
+  let doc: Record<string, unknown>;
+  try {
+    doc = JSON.parse(rawText) as Record<string, unknown>;
+  } catch {
+    doc = yaml.load(rawText) as Record<string, unknown>;
+  }
+  if (!doc || typeof doc !== 'object' || (!doc.openapi && !doc.swagger)) {
+    throw new Error('Not a valid OpenAPI 3.x or Swagger 2.0 specification');
+  }
+
+  const paths = (doc.paths as Record<string, Record<string, unknown>>) ?? {};
+  const mockRoutes: MockRouteConfig[] = [];
+  const statefulResources: StatefulMockResource[] = [];
+  const resourcePaths = new Set<string>();
+
+  const validMethods = new Set(['get', 'post', 'put', 'patch', 'delete', 'head', 'options']);
+
+  for (const [rawPath, pathObj] of Object.entries(paths)) {
+    if (!pathObj || typeof pathObj !== 'object') continue;
+    const colonPath = rawPath.replace(/\{([^}]+)\}/g, ':$1');
+
+    // Detect CRUD collection path (e.g. /users with /users/{id})
+    if (!rawPath.includes('{') && paths[`${rawPath.replace(/\/$/, '')}/{id}`]) {
+      resourcePaths.add(rawPath.replace(/\/$/, '') || '/');
+    }
+
+    for (const [m, opObj] of Object.entries(pathObj)) {
+      if (!validMethods.has(m.toLowerCase()) || !opObj || typeof opObj !== 'object') continue;
+      const op = opObj as Record<string, unknown>;
+      const responses = (op.responses as Record<string, Record<string, unknown>>) ?? {};
+      const okKey =
+        Object.keys(responses).find((k) => /^2\d\d$/.test(k)) ??
+        Object.keys(responses)[0] ??
+        '200';
+      const status = /^\d+$/.test(okKey) ? Number(okKey) : 200;
+      const respObj = responses[okKey] ?? {};
+      const content = (respObj.content as Record<string, Record<string, unknown>>) ?? {};
+      const jsonContent = content['application/json'] ?? Object.values(content)[0];
+      const schema =
+        (jsonContent?.schema as Record<string, unknown> | undefined) ??
+        (respObj.schema as Record<string, unknown> | undefined);
+
+      const sample = jsonContent?.example ?? synthesizeFromSchema(doc, schema);
+      const bodyStr = typeof sample === 'string' ? sample : JSON.stringify(sample, null, 2);
+
+      mockRoutes.push({
+        id: randomUUID(),
+        enabled: true,
+        name: `${m.toUpperCase()} ${colonPath}`,
+        method: m.toUpperCase() as HttpMethod,
+        path: colonPath,
+        status,
+        delayMs: 0,
+        headers: [{ id: randomUUID(), key: 'Content-Type', value: 'application/json', enabled: true }],
+        requiredParams: [],
+        requiredQuery: [],
+        responseBody: bodyStr,
+      });
+
+      if (resourcePaths.has(rawPath.replace(/\/$/, '') || '/') && m.toLowerCase() === 'get') {
+        const seedArr = Array.isArray(sample)
+          ? [
+              ...sample,
+              synthesizeFromSchema(doc, (schema?.items as Record<string, unknown>) ?? schema),
+              synthesizeFromSchema(doc, (schema?.items as Record<string, unknown>) ?? schema),
+            ]
+          : [sample, synthesizeFromSchema(doc, schema), synthesizeFromSchema(doc, schema)];
+        statefulResources.push({
+          id: randomUUID(),
+          name: `${rawPath} CRUD`,
+          basePath: rawPath.replace(/\/$/, '') || '/',
+          idField: 'id',
+          enabled: true,
+          seedJson: JSON.stringify(seedArr, null, 2),
+        });
+      }
+    }
+  }
+
+  return { mockRoutes, statefulResources };
 }

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { faker } from '@faker-js/faker';
 import yaml from 'js-yaml';
 import type {
   AuthConfig,
@@ -483,7 +484,8 @@ function resolveRef(
 function generateSampleFromSchema(
   rawSchema: unknown,
   root: Record<string, unknown>,
-  depth = 0
+  depth = 0,
+  propName = ''
 ): unknown {
   if (depth > 4 || !rawSchema || typeof rawSchema !== 'object') return {};
   const schema = resolveRef(rawSchema, root) as Record<string, unknown>;
@@ -497,19 +499,25 @@ function generateSampleFromSchema(
     const out: Record<string, unknown> = {};
     const props = (schema.properties as Record<string, unknown>) ?? {};
     for (const [k, propSchema] of Object.entries(props)) {
-      out[k] = generateSampleFromSchema(propSchema, root, depth + 1);
+      out[k] = generateSampleFromSchema(propSchema, root, depth + 1, k);
     }
     return out;
   }
   if (type === 'array') {
-    return [generateSampleFromSchema(schema.items, root, depth + 1)];
+    return [generateSampleFromSchema(schema.items, root, depth + 1, propName)];
   }
-  if (type === 'integer' || type === 'number') return 0;
-  if (type === 'boolean') return false;
-  if (schema.format === 'date-time') return '2026-01-01T00:00:00Z';
-  if (schema.format === 'email') return 'user@example.com';
-  if (schema.format === 'uuid') return '00000000-0000-0000-0000-000000000000';
-  return 'string';
+  if (type === 'integer') return faker.number.int({ min: 1, max: 1000 });
+  if (type === 'number') return Number(faker.number.float({ min: 1, max: 500, fractionDigits: 2 }));
+  if (type === 'boolean') return faker.datatype.boolean();
+  if (schema.format === 'date-time') return faker.date.recent().toISOString();
+  if (schema.format === 'date') return faker.date.recent().toISOString().slice(0, 10);
+  if (schema.format === 'email' || /email/i.test(propName)) return faker.internet.email();
+  if (schema.format === 'uuid' || /^id$|uuid/i.test(propName)) return faker.string.uuid();
+  if (schema.format === 'uri' || schema.format === 'url' || /url/i.test(propName)) {
+    return faker.internet.url();
+  }
+  if (/name/i.test(propName)) return faker.person.fullName();
+  return faker.word.sample();
 }
 
 // ============================================================================

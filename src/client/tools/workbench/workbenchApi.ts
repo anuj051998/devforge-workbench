@@ -412,4 +412,7 @@ export const workbenchApi = {
         body: JSON.stringify(payload),
       }
     ),
+
+  exportBrowserRecordingHar: () =>
+    wbFetch<{ log: Record<string, unknown> }>('/api/workbench/browser-recorder/export-har'),
 };

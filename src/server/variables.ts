@@ -1,16 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { faker } from '@faker-js/faker';
 import type { KeyValuePair } from '../shared/types.js';
-
-const FIRST_NAMES = ['Aarav', 'Maya', 'Liam', 'Sophia', 'Noah', 'Zara', 'Ethan', 'Elena', 'Kiran', 'Lucas'];
-const LAST_NAMES = ['Sharma', 'Patel', 'Chen', 'Garcia', 'Kim', 'Miller', 'Singh', 'Walker', 'Silva', 'Nair'];
-const WORDS = ['alpha', 'beacon', 'cobalt', 'delta', 'ember', 'falcon', 'granite', 'horizon', 'ivory', 'jasper'];
-const COMPANIES = ['Acme Corp', 'Nebula Labs', 'Vertex Systems', 'Pulse IO', 'Orbit Works', 'Stratos Tech'];
-const CITIES = ['Bengaluru', 'San Francisco', 'London', 'Tokyo', 'Berlin', 'Toronto', 'Singapore', 'Austin'];
-const COUNTRIES = ['India', 'United States', 'United Kingdom', 'Japan', 'Germany', 'Canada', 'Singapore'];
-
-function pick<T>(arr: T[]): T {
-  return arr[Math.floor(Math.random() * arr.length)];
-}
 
 export const DYNAMIC_VARIABLES: Array<{ name: string; description: string }> = [
   { name: '$guid', description: 'Random UUID v4' },
@@ -62,41 +52,41 @@ function resolveDynamicVar(name: string): string | undefined {
     case '$isoTimestamp':
       return new Date().toISOString();
     case '$randomInt':
-      return Math.floor(Math.random() * 10000).toString();
+      return faker.number.int({ min: 0, max: 9999 }).toString();
     case '$randomFloat':
-      return (Math.random() * 1000).toFixed(2);
+      return faker.number.float({ min: 0, max: 999.99, fractionDigits: 2 }).toFixed(2);
     case '$randomBoolean':
-      return Math.random() >= 0.5 ? 'true' : 'false';
+      return faker.datatype.boolean() ? 'true' : 'false';
     case '$randomFirstName':
-      return pick(FIRST_NAMES);
+      return faker.person.firstName();
     case '$randomLastName':
-      return pick(LAST_NAMES);
+      return faker.person.lastName();
     case '$randomFullName':
-      return `${pick(FIRST_NAMES)} ${pick(LAST_NAMES)}`;
+      return faker.person.fullName();
     case '$randomUserName':
-      return `${pick(FIRST_NAMES).toLowerCase()}_${Math.floor(Math.random() * 999)}`;
+      return faker.internet.username();
     case '$randomEmail':
-      return `${pick(FIRST_NAMES).toLowerCase()}.${Math.floor(Math.random() * 10000)}@example.com`;
+      return faker.internet.email();
     case '$randomPhoneNumber':
-      return `+1${Math.floor(2000000000 + Math.random() * 7999999999)}`;
+      return faker.phone.number();
     case '$randomWord':
-      return pick(WORDS);
+      return faker.word.sample();
     case '$randomSentence':
-      return `${pick(WORDS)} ${pick(WORDS)} ${pick(WORDS)} ${pick(WORDS)}.`;
+      return faker.lorem.sentence();
     case '$randomAlphaNumeric':
-      return Math.random().toString(36).slice(2, 10);
+      return faker.string.alphanumeric(8);
     case '$randomIp':
-      return `${Math.floor(1 + Math.random() * 254)}.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}.${Math.floor(1 + Math.random() * 254)}`;
+      return faker.internet.ipv4();
     case '$randomUrl':
-      return `https://${pick(WORDS)}.example.com/${pick(WORDS)}`;
+      return faker.internet.url();
     case '$randomHexColor':
-      return `#${Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0')}`;
+      return faker.color.rgb({ format: 'hex' });
     case '$randomCompany':
-      return pick(COMPANIES);
+      return faker.company.name();
     case '$randomCity':
-      return pick(CITIES);
+      return faker.location.city();
     case '$randomCountry':
-      return pick(COUNTRIES);
+      return faker.location.country();
     default:
       return undefined;
   }

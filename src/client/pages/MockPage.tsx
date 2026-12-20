@@ -1,4 +1,4 @@
-import { Download, Play, Plus, Radio, Save, Square, Trash2 } from 'lucide-react';
+import { Download, FileCode2, Play, Plus, Radio, Save, Square, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type {
   Collection,
@@ -71,6 +71,10 @@ export function MockPage({
   const [mockHits, setMockHits] = useState<
     Array<{ id: string; timestamp: string; summary: string; level: string }>
   >([]);
+  const [showOpenApiModal, setShowOpenApiModal] = useState(false);
+  const [openApiUrl, setOpenApiUrl] = useState('');
+  const [openApiText, setOpenApiText] = useState('');
+  const [generatingOpenApi, setGeneratingOpenApi] = useState(false);
   const { notify } = useToast();
 
   useEffect(() => {
@@ -350,6 +354,14 @@ export function MockPage({
                   {draft.mockRoutes?.length ?? 0} custom routes + saved request examples)
                 </div>
                 <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowOpenApiModal(true)}
+                    className="inline-flex items-center gap-1 rounded border border-indigo-500/40 bg-indigo-500/10 px-3 py-1.5 font-medium text-indigo-300 hover:bg-indigo-500/20"
+                    title="Auto-generate mock routes & stateful CRUD resources from an OpenAPI/Swagger spec"
+                  >
+                    <FileCode2 className="h-3.5 w-3.5" /> Generate from OpenAPI
+                  </button>
                   <button
                     type="button"
                     onClick={importCollectionRoutes}
@@ -732,6 +744,112 @@ export function MockPage({
         </div>
         }
       />
+
+      {showOpenApiModal && draft && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
+          <div className="flex w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
+              <h3 className="text-sm font-semibold text-zinc-100">
+                Generate Mock Routes & Stateful CRUD from OpenAPI
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowOpenApiModal(false)}
+                className="text-xs text-zinc-400 hover:text-zinc-100"
+              >
+                Close
+              </button>
+            </div>
+            <div className="flex flex-col gap-3 p-4 text-xs">
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-zinc-400">
+                  OpenAPI Spec URL (JSON or YAML)
+                </label>
+                <input
+                  type="text"
+                  value={openApiUrl}
+                  onChange={(e) => setOpenApiUrl(e.target.value)}
+                  placeholder="https://petstore3.swagger.io/api/v3/openapi.json"
+                  className="w-full rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100"
+                />
+              </div>
+              <div>
+                <div className="mb-1 flex items-center justify-between">
+                  <label className="text-[11px] font-medium text-zinc-400">
+                    Or Paste / Load OpenAPI Spec
+                  </label>
+                  <label className="cursor-pointer text-[11px] text-indigo-400 hover:underline">
+                    Load .json / .yaml file
+                    <input
+                      type="file"
+                      accept=".json,.yaml,.yml"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const f = e.target.files?.[0];
+                        e.target.value = '';
+                        if (f) setOpenApiText(await f.text());
+                      }}
+                    />
+                  </label>
+                </div>
+                <textarea
+                  rows={8}
+                  value={openApiText}
+                  onChange={(e) => setOpenApiText(e.target.value)}
+                  placeholder="openapi: 3.0.0&#10;paths: ..."
+                  className="w-full rounded border border-zinc-800 bg-zinc-900 p-2.5 font-mono text-[11px] text-zinc-100"
+                />
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 border-t border-zinc-800 px-4 py-3">
+              <button
+                type="button"
+                onClick={() => setShowOpenApiModal(false)}
+                className="rounded border border-zinc-800 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-900"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={generatingOpenApi || (!openApiUrl.trim() && !openApiText.trim())}
+                onClick={async () => {
+                  setGeneratingOpenApi(true);
+                  try {
+                    const res = await api.generateMocksFromOpenApi({
+                      url: openApiUrl.trim() || undefined,
+                      specText: openApiText.trim() || undefined,
+                    });
+                    setDraft({
+                      ...draft,
+                      mockRoutes: [...(draft.mockRoutes ?? []), ...res.mockRoutes],
+                      statefulResources: [
+                        ...(draft.statefulResources ?? []),
+                        ...res.statefulResources,
+                      ],
+                    });
+                    setDirty(true);
+                    setShowOpenApiModal(false);
+                    notify(
+                      `Generated ${res.mockRoutes.length} mock routes & ${res.statefulResources.length} stateful CRUD resources`,
+                      'success'
+                    );
+                  } catch (err) {
+                    notify(
+                      err instanceof Error ? err.message : 'OpenAPI generation failed',
+                      'error'
+                    );
+                  } finally {
+                    setGeneratingOpenApi(false);
+                  }
+                }}
+                className="rounded bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-40"
+              >
+                {generatingOpenApi ? 'Generating...' : 'Generate Mocks'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
