@@ -32,6 +32,7 @@ export async function runLoadTest(options: {
   const latencies: number[] = [];
   const statusCounts: Record<string, number> = {};
   const errorSet = new Set<string>();
+  const recentCalls: NonNullable<LoadTestResult['recentCalls']> = [];
   let issued = 0;
   let succeeded = 0;
   let failed = 0;
@@ -90,7 +91,7 @@ export async function runLoadTest(options: {
       if (options.signal?.aborted) break;
       if (useDuration && performance.now() >= deadline) break;
       if (!useDuration && issued >= maxRequests) break;
-      issued++;
+      const callIndex = ++issued;
 
       const res = await executeHttpRequest(
         options.request,
@@ -101,6 +102,17 @@ export async function runLoadTest(options: {
 
       latencies.push(res.durationMs);
       totalBytes += res.sizeBytes;
+      if (recentCalls.length < 100) {
+        recentCalls.push({
+          index: callIndex,
+          status: res.status,
+          durationMs: res.durationMs,
+          sizeBytes: res.sizeBytes,
+          ok: res.ok,
+          bodyPreview: res.body.slice(0, 8000),
+          error: res.error,
+        });
+      }
       const statusKey = res.status > 0 ? String(res.status) : 'ERR';
       statusCounts[statusKey] = (statusCounts[statusKey] ?? 0) + 1;
 
@@ -176,6 +188,7 @@ export async function runLoadTest(options: {
     sampleErrors: Array.from(errorSet),
     latencyBuckets: buckets,
     latencyTimeline,
+    recentCalls: recentCalls.sort((a, b) => a.index - b.index),
   };
 
   emitRealtime({

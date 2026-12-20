@@ -437,6 +437,17 @@ export interface LoadTestResult {
   sampleErrors: string[];
   latencyBuckets?: Array<{ label: string; count: number }>;
   latencyTimeline?: number[];
+  recentCalls?: LoadTestCallSample[];
+}
+
+export interface LoadTestCallSample {
+  index: number;
+  status: number;
+  durationMs: number;
+  sizeBytes: number;
+  ok: boolean;
+  bodyPreview: string;
+  error?: string;
 }
 
 export interface McpServerProfile {

@@ -23,9 +23,26 @@ import { api } from '../api';
 import { CollapsibleSidePanel } from '../components/shared/CollapsibleSidePanel';
 import { JsonHighlight } from '../components/JsonHighlight';
 import { KeyValueEditor } from '../components/KeyValueEditor';
+import { RichJsonViewer } from '../components/RichJsonViewer';
 import { SchemaForm } from '../components/SchemaForm';
 import { useToast } from '../components/ToastProvider';
 import { useRealtimeEvent } from '../realtime';
+
+function unwrapMcpPayload(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object') return raw;
+  const obj = raw as Record<string, unknown>;
+  if (Array.isArray(obj.content) && obj.content.length === 1) {
+    const first = obj.content[0] as Record<string, unknown> | undefined;
+    if (first?.type === 'text' && typeof first.text === 'string') {
+      try {
+        return JSON.parse(first.text);
+      } catch {
+        return raw;
+      }
+    }
+  }
+  return raw;
+}
 
 function makeBlankProfile(index: number): McpServerProfile {
   return {
@@ -249,18 +266,75 @@ export function McpPage({
         <div className="border-b border-zinc-800 p-2">
           <div className="flex flex-col gap-1.5 rounded-md border border-indigo-500/30 bg-indigo-500/5 p-2">
             <div className="flex items-center justify-between text-[11px]">
-              <span className="font-medium text-indigo-300">Built-in Dummy MCP</span>
-              <span
-                className={`font-mono text-[10px] ${
-                  dummyStatus?.running ? 'text-emerald-400' : 'text-zinc-500'
-                }`}
-              >
-                {dummyStatus?.running ? `:4312 ON` : 'OFF'}
+              <span className="font-medium text-indigo-300">LocalPost Built-in MCP</span>
+              <span className="font-mono text-[10px] text-emerald-400">
+                /mcp READY
               </span>
             </div>
             <div className="flex gap-1.5">
               <button
                 type="button"
+                onClick={async () => {
+                  setConnecting(true);
+                  setError('');
+                  try {
+                    // Ensure MCP feature is enabled in global config if disabled
+                    const { config: cfgRes } = await api.bootstrap();
+                    if (cfgRes.settings?.features && cfgRes.settings.features.mcp === false) {
+                      await api.saveConfig({
+                        ...cfgRes,
+                        settings: {
+                          ...cfgRes.settings,
+                          features: {
+                            ...cfgRes.settings.features,
+                            mcp: true,
+                          },
+                        },
+                      });
+                    }
+                    const mcpUrl = `${window.location.origin}/mcp`;
+                    let builtInProfile = profiles.find((p) => p.url === mcpUrl);
+                    if (!builtInProfile) {
+                      builtInProfile = {
+                        id: crypto.randomUUID(),
+                        name: 'LocalPost Built-in MCP',
+                        transport: 'http',
+                        url: mcpUrl,
+                        headers: [],
+                      };
+                      const next = [builtInProfile, ...profiles];
+                      setProfiles(next);
+                      await api.saveMcpProfiles(folderPath, next);
+                    }
+                    setSelectedId(builtInProfile.id);
+                    if (session) {
+                      await api.disconnectMcp(session.sessionId);
+                    }
+                    const res = await api.connectMcp(folderPath, builtInProfile);
+                    setSession(res.session);
+                    setToolResult(null);
+                    if (res.session.tools.length > 0) {
+                      setSelectedTool(res.session.tools[0]);
+                      setToolArgsJson(seedArgsFromSchema(res.session.tools[0].inputSchema));
+                    }
+                    const logRes = await api.getMcpLogs(res.session.sessionId);
+                    setLogs(logRes.logs);
+                    notify(`Connected to LocalPost MCP (${res.session.tools.length} tools)!`, 'success');
+                  } catch (err) {
+                    const msg = err instanceof Error ? err.message : 'LocalPost MCP connection failed';
+                    setError(msg);
+                    notify(msg, 'error');
+                  } finally {
+                    setConnecting(false);
+                  }
+                }}
+                className="flex-1 rounded bg-indigo-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-indigo-500"
+              >
+                Connect LocalPost MCP
+              </button>
+              <button
+                type="button"
+                title="Start & connect built-in Dummy test server on :4312"
                 onClick={async () => {
                   setConnecting(true);
                   setError('');
@@ -293,7 +367,7 @@ export function McpPage({
                     }
                     const logRes = await api.getMcpLogs(res.session.sessionId);
                     setLogs(logRes.logs);
-                    notify('Started & connected to Built-in Dummy MCP!', 'success');
+                    notify('Started & connected to Dummy MCP!', 'success');
                   } catch (err) {
                     const msg = err instanceof Error ? err.message : 'Dummy MCP failed';
                     setError(msg);
@@ -302,9 +376,9 @@ export function McpPage({
                     setConnecting(false);
                   }
                 }}
-                className="flex-1 rounded bg-indigo-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-indigo-500"
+                className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[10px] text-zinc-300 hover:bg-zinc-800"
               >
-                Start &amp; Connect Demo
+                Demo
               </button>
               {dummyStatus?.running && (
                 <button
@@ -767,11 +841,10 @@ export function McpPage({
                           <div className="mb-1 text-zinc-400">
                             Result ({toolResult.durationMs} ms)
                           </div>
-                          <div className="max-h-72 overflow-auto rounded border border-zinc-800 bg-zinc-900/60 p-2.5">
-                            <JsonHighlight
-                              code={JSON.stringify(toolResult.result, null, 2)}
-                            />
-                          </div>
+                          <RichJsonViewer
+                            data={unwrapMcpPayload(toolResult.result)}
+                            maxHeightClass="max-h-96"
+                          />
                         </div>
                       )}
                     </div>
@@ -831,11 +904,13 @@ export function McpPage({
                     )}
                   </div>
                 </div>
-                <pre className="flex-1 overflow-auto p-3 font-mono text-zinc-200">
-                  {resourceResult
-                    ? JSON.stringify(resourceResult, null, 2)
-                    : 'Click a resource to read its contents.'}
-                </pre>
+                <div className="flex-1 overflow-auto p-3">
+                  <RichJsonViewer
+                    data={resourceResult}
+                    maxHeightClass="max-h-[60vh]"
+                    emptyText="Click a resource to read its contents."
+                  />
+                </div>
               </div>
             )}
 
@@ -899,11 +974,13 @@ export function McpPage({
                     placeholder='Prompt arguments JSON, e.g. {"topic":"rust"}'
                     className="rounded border border-zinc-800 bg-zinc-900/70 p-2 font-mono text-zinc-100"
                   />
-                  <pre className="flex-1 overflow-auto rounded border border-zinc-800 bg-zinc-900/50 p-2.5 font-mono text-zinc-200">
-                    {promptResult
-                      ? JSON.stringify(promptResult, null, 2)
-                      : 'Click a prompt to render it.'}
-                  </pre>
+                  <div className="flex-1 overflow-auto">
+                    <RichJsonViewer
+                      data={promptResult}
+                      maxHeightClass="max-h-[50vh]"
+                      emptyText="Click a prompt to render it."
+                    />
+                  </div>
                 </div>
               </div>
             )}
