@@ -1,8 +1,32 @@
+import { closeBrackets } from '@codemirror/autocomplete';
+import { html } from '@codemirror/lang-html';
+import { javascript } from '@codemirror/lang-javascript';
+import { json } from '@codemirror/lang-json';
+import { markdown } from '@codemirror/lang-markdown';
+import { sql } from '@codemirror/lang-sql';
+import { xml } from '@codemirror/lang-xml';
+import { indentUnit } from '@codemirror/language';
+import { linter, lintGutter, type Diagnostic } from '@codemirror/lint';
+import { Compartment, EditorState, Prec } from '@codemirror/state';
+import { oneDark } from '@codemirror/theme-one-dark';
+import {
+  Decoration,
+  EditorView,
+  hoverTooltip,
+  keymap,
+  lineNumbers,
+  MatchDecorator,
+  placeholder as cmPlaceholder,
+  ViewPlugin,
+  type DecorationSet,
+  type ViewUpdate,
+} from '@codemirror/view';
+import { basicSetup } from 'codemirror';
 import { AlertCircle } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
-import { VariableHoverTooltip } from './shared/RichTooltip';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { DYNAMIC_VAR_DESCRIPTIONS } from './shared/RichTooltip';
 
-interface CodeEditorProps {
+export interface CodeEditorProps {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
@@ -13,160 +37,154 @@ interface CodeEditorProps {
   tabSize?: number;
   showLineNumbers?: boolean;
   autoClosePairs?: boolean;
-  language?: 'json' | 'text' | 'javascript' | 'graphql' | 'xml' | 'html';
+  language?: 'json' | 'text' | 'javascript' | 'graphql' | 'xml' | 'html' | 'sql' | 'markdown';
   availableVars?: Record<string, string>;
 }
 
-const PAIRS: Record<string, string> = {
-  '{': '}',
-  '[': ']',
-  '(': ')',
-  '"': '"',
-};
-
-function validateTemplatedJson(raw: string): { line: number; message: string } | null {
+function validateTemplatedJson(raw: string): { pos: number; line: number; message: string } | null {
   if (!raw.trim()) return null;
-  // Replace unquoted {{var}} with 0 and quoted {{var}} stays valid string
   const sanitized = raw
-    .replace(/"[^"]*\{\{[^}]+\}\}[^"]*"/g, '"__VAR__"')
-    .replace(/\{\{[^}]+\}\}/g, '0');
+    .replace(/"[^"]*\{\{[^}]+\}\}[^"]*"/g, (m) => `"${'_'.repeat(Math.max(1, m.length - 2))}"`)
+    .replace(/\{\{[^}]+\}\}/g, (m) => '0'.repeat(m.length));
   try {
     JSON.parse(sanitized);
     return null;
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Invalid JSON';
-    const lineColMatch = msg.match(/line\s+(\d+)/i);
-    if (lineColMatch) {
-      return { line: Number(lineColMatch[1]), message: msg };
-    }
     const posMatch = msg.match(/position\s+(\d+)/i);
     if (posMatch) {
-      const pos = Number(posMatch[1]);
-      const line = sanitized.slice(0, pos).split('\n').length;
-      return { line, message: msg };
+      const pos = Math.min(raw.length, Number(posMatch[1]));
+      const line = raw.slice(0, pos).split('\n').length;
+      return { pos, line, message: msg };
     }
-    return { line: 1, message: msg };
+    const lineColMatch = msg.match(/line\s+(\d+)/i);
+    const line = lineColMatch ? Number(lineColMatch[1]) : 1;
+    return { pos: 0, line, message: msg };
   }
 }
 
-function renderWithVars(
-  text: string,
-  baseCls: string,
-  availableVars?: Record<string, string>
-): React.ReactNode {
-  if (!text.includes('{{')) return <span className={baseCls}>{text}</span>;
-  const parts: React.ReactNode[] = [];
-  let last = 0;
-  for (const m of text.matchAll(/\{\{([^}]+)\}\}/g)) {
-    const idx = m.index ?? 0;
-    if (idx > last) {
-      parts.push(
-        <span key={`t-${last}`} className={baseCls}>
-          {text.slice(last, idx)}
-        </span>
-      );
-    }
-    const varName = m[1].trim();
-    const isDyn = varName.startsWith('$');
-    const resolved =
-      isDyn ||
-      !availableVars ||
-      (Object.prototype.hasOwnProperty.call(availableVars, varName) &&
-        availableVars[varName] !== undefined &&
-        availableVars[varName] !== '');
-    parts.push(
-      <span
-        key={`v-${idx}`}
-        data-var-name={varName}
-        className={
-          resolved
-            ? 'rounded bg-emerald-500/20 text-emerald-300'
-            : 'rounded bg-rose-500/25 text-rose-400 underline decoration-rose-500/80'
+function getLangExtension(lang: CodeEditorProps['language']) {
+  switch (lang) {
+    case 'json':
+      return json();
+    case 'javascript':
+      return javascript();
+    case 'sql':
+      return sql();
+    case 'markdown':
+      return markdown();
+    case 'xml':
+      return xml();
+    case 'html':
+      return html();
+    default:
+      return [];
+  }
+}
+
+const lightThemeExtension = EditorView.theme(
+  {
+    '&': {
+      backgroundColor: '#ffffff',
+      color: '#0f172a',
+    },
+    '.cm-gutters': {
+      backgroundColor: '#f8fafc',
+      color: '#64748b',
+      borderRight: '1px solid #e2e8f0',
+    },
+    '.cm-activeLine': {
+      backgroundColor: '#f1f5f9',
+    },
+    '.cm-activeLineGutter': {
+      backgroundColor: '#e2e8f0',
+    },
+    '.cm-cursor': {
+      borderLeftColor: '#0f172a',
+    },
+  },
+  { dark: false }
+);
+
+function buildVarExtension(varsRef: React.MutableRefObject<Record<string, string> | undefined>) {
+  const decorator = new MatchDecorator({
+    regexp: /\{\{([^}]+)\}\}/g,
+    decoration: (match) => {
+      const varName = match[1].trim();
+      const vars = varsRef.current;
+      const isDyn = varName.startsWith('$');
+      const resolved =
+        isDyn ||
+        !vars ||
+        (Object.prototype.hasOwnProperty.call(vars, varName) &&
+          vars[varName] !== undefined &&
+          vars[varName] !== '');
+      return Decoration.mark({
+        class: resolved
+          ? 'cm-lp-var-ok'
+          : 'cm-lp-var-missing',
+      });
+    },
+  });
+
+  const plugin = ViewPlugin.fromClass(
+    class {
+      decorations: DecorationSet;
+      constructor(view: EditorView) {
+        this.decorations = decorator.createDeco(view);
+      }
+      update(update: ViewUpdate) {
+        if (update.docChanged || update.viewportChanged) {
+          this.decorations = decorator.updateDeco(update, this.decorations);
         }
-      >
-        {m[0]}
-      </span>
-    );
-    last = idx + m[0].length;
-  }
-  if (last < text.length) {
-    parts.push(
-      <span key={`t-${last}`} className={baseCls}>
-        {text.slice(last)}
-      </span>
-    );
-  }
-  return parts;
-}
+      }
+    },
+    { decorations: (v) => v.decorations }
+  );
 
-const JSON_LINE_TOKEN_RE =
-  /("(?:\\u[\da-fA-F]{4}|\\[^u]|[^\\"])*"\s*:)|("(?:\\u[\da-fA-F]{4}|\\[^u]|[^\\"])*")|\b(true|false|null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|(\{\{[^}]+\}\})|([{}[\],:])/g;
+  const tooltip = hoverTooltip((view, pos) => {
+    const vars = varsRef.current;
+    if (!vars) return null;
+    const line = view.state.doc.lineAt(pos);
+    const rel = pos - line.from;
+    for (const m of line.text.matchAll(/\{\{([^}]+)\}\}/g)) {
+      const start = m.index ?? 0;
+      const end = start + m[0].length;
+      if (rel >= start && rel <= end) {
+        const varName = m[1].trim();
+        const isDyn = varName.startsWith('$');
+        const hasVal =
+          !isDyn &&
+          Object.prototype.hasOwnProperty.call(vars, varName) &&
+          vars[varName] !== undefined &&
+          vars[varName] !== '';
+        return {
+          pos: line.from + start,
+          end: line.from + end,
+          above: true,
+          create() {
+            const dom = document.createElement('div');
+            dom.className = 'cm-lp-tooltip';
+            const badge = isDyn ? 'DYNAMIC' : hasVal ? 'RESOLVED' : 'UNRESOLVED';
+            const desc = isDyn
+              ? DYNAMIC_VAR_DESCRIPTIONS[varName] ?? 'Generated at send time'
+              : hasVal
+                ? vars[varName]
+                : 'Not defined in active Project, Collection, or Env';
+            dom.innerHTML = `<div class="cm-lp-tip-head"><span>{{${varName}}}</span><span class="cm-lp-tip-badge ${
+              isDyn ? 'dyn' : hasVal ? 'ok' : 'err'
+            }">${badge}</span></div><div class="cm-lp-tip-body"></div>`;
+            const bodyEl = dom.querySelector('.cm-lp-tip-body');
+            if (bodyEl) bodyEl.textContent = desc;
+            return { dom };
+          },
+        };
+      }
+    }
+    return null;
+  });
 
-function highlightJsonLine(
-  line: string,
-  availableVars?: Record<string, string>
-): React.ReactNode {
-  if (!line) return ' ';
-  const nodes: React.ReactNode[] = [];
-  let last = 0;
-  JSON_LINE_TOKEN_RE.lastIndex = 0;
-  let m: RegExpExecArray | null;
-  while ((m = JSON_LINE_TOKEN_RE.exec(line)) !== null) {
-    if (m.index > last) {
-      nodes.push(
-        <span key={`w-${last}`} className="text-zinc-200">
-          {line.slice(last, m.index)}
-        </span>
-      );
-    }
-    const [full, keyColon, strVal, boolNull, numVal, varTok, punct] = m;
-    if (keyColon) {
-      const colonIdx = keyColon.lastIndexOf(':');
-      nodes.push(
-        <span key={`k-${m.index}`}>
-          <span className="text-sky-400">{keyColon.slice(0, colonIdx)}</span>
-          <span className="text-zinc-500">{keyColon.slice(colonIdx)}</span>
-        </span>
-      );
-    } else if (strVal) {
-      nodes.push(
-        <span key={`s-${m.index}`}>{renderWithVars(strVal, 'text-emerald-300', availableVars)}</span>
-      );
-    } else if (boolNull) {
-      nodes.push(
-        <span key={`b-${m.index}`} className="text-purple-400">
-          {boolNull}
-        </span>
-      );
-    } else if (numVal) {
-      nodes.push(
-        <span key={`n-${m.index}`} className="text-amber-300">
-          {numVal}
-        </span>
-      );
-    } else if (varTok) {
-      nodes.push(
-        <span key={`vr-${m.index}`}>{renderWithVars(varTok, 'text-emerald-300', availableVars)}</span>
-      );
-    } else if (punct) {
-      nodes.push(
-        <span key={`p-${m.index}`} className="text-zinc-400">
-          {punct}
-        </span>
-      );
-    } else {
-      nodes.push(full);
-    }
-    last = m.index + full.length;
-  }
-  if (last < line.length) {
-    nodes.push(
-      <span key={`e-${last}`} className="text-zinc-200">
-        {line.slice(last)}
-      </span>
-    );
-  }
-  return nodes;
+  return [plugin, tooltip];
 }
 
 export function CodeEditor({
@@ -183,173 +201,232 @@ export function CodeEditor({
   language = 'text',
   availableVars,
 }: CodeEditorProps) {
-  const overlayRef = useRef<HTMLDivElement>(null);
-  const gutterRef = useRef<HTMLDivElement>(null);
-  const [hoverVar, setHoverVar] = useState<{ name: string; rect: DOMRect } | null>(null);
+  const hostRef = useRef<HTMLDivElement>(null);
+  const viewRef = useRef<EditorView | null>(null);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const onSendRef = useRef(onSendShortcut);
+  onSendRef.current = onSendShortcut;
+  const varsRef = useRef(availableVars);
+  varsRef.current = availableVars;
 
-  const lines = useMemo(() => value.split('\n'), [value]);
-  const lineCount = Math.max(1, lines.length);
+  const [isLight, setIsLight] = useState(
+    () => typeof document !== 'undefined' && document.documentElement.classList.contains('light')
+  );
 
-  const isJsonLike = useMemo(() => {
-    if (language === 'json') return true;
-    const t = value.trim();
-    return language === 'text' && (t.startsWith('{') || t.startsWith('['));
-  }, [language, value]);
+  const compartments = useMemo(
+    () => ({
+      lang: new Compartment(),
+      theme: new Compartment(),
+      tab: new Compartment(),
+      gutter: new Compartment(),
+      brackets: new Compartment(),
+      lint: new Compartment(),
+      ph: new Compartment(),
+    }),
+    []
+  );
+
+  useEffect(() => {
+    const obs = new MutationObserver(() => {
+      setIsLight(document.documentElement.classList.contains('light'));
+    });
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    return () => obs.disconnect();
+  }, []);
 
   const jsonError = useMemo(
     () => (language === 'json' ? validateTemplatedJson(value) : null),
     [language, value]
   );
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    const el = e.currentTarget;
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && onSendShortcut) {
-      e.preventDefault();
-      onSendShortcut();
-      return;
-    }
+  const jsonLinterExt = useMemo(
+    () =>
+      language === 'json'
+        ? [
+            lintGutter(),
+            linter((view): Diagnostic[] => {
+              const err = validateTemplatedJson(view.state.doc.toString());
+              if (!err) return [];
+              const docLen = view.state.doc.length;
+              const from = Math.max(0, Math.min(err.pos, docLen));
+              const to = Math.min(docLen, Math.max(from + 1, from));
+              return [
+                {
+                  from,
+                  to,
+                  severity: 'error',
+                  message: err.message,
+                },
+              ];
+            }),
+          ]
+        : [],
+    [language]
+  );
 
-    if (e.key === 'Tab') {
-      e.preventDefault();
-      const start = el.selectionStart;
-      const end = el.selectionEnd;
-      const indent = ' '.repeat(tabSize);
-      const next = value.slice(0, start) + indent + value.slice(end);
-      onChange(next);
-      requestAnimationFrame(() => {
-        el.selectionStart = el.selectionEnd = start + indent.length;
+  const minHeightPx = Math.max(96, rows * 20);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+
+    const baseStyling = EditorView.theme({
+      '&': {
+        fontSize: '12px',
+        minHeight: `${minHeightPx}px`,
+        maxHeight: '420px',
+        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+      },
+      '.cm-scroller': {
+        overflow: 'auto',
+        fontFamily: 'inherit',
+      },
+      '.cm-content': {
+        padding: '8px 0',
+      },
+      '.cm-lp-var-ok': {
+        backgroundColor: 'rgba(16, 185, 129, 0.18)',
+        color: '#34d399',
+        borderRadius: '3px',
+        padding: '0 2px',
+      },
+      '.cm-lp-var-missing': {
+        backgroundColor: 'rgba(244, 63, 94, 0.22)',
+        color: '#fb7185',
+        textDecoration: 'underline',
+        borderRadius: '3px',
+        padding: '0 2px',
+      },
+    });
+
+    const state = EditorState.create({
+      doc: value,
+      extensions: [
+        basicSetup,
+        baseStyling,
+        EditorView.contentAttributes.of({ 'aria-label': ariaLabel }),
+        Prec.highest(
+          keymap.of([
+            {
+              key: 'Mod-Enter',
+              run: () => {
+                if (onSendRef.current) {
+                  onSendRef.current();
+                  return true;
+                }
+                return false;
+              },
+            },
+          ])
+        ),
+        compartments.lang.of(getLangExtension(language)),
+        compartments.theme.of(isLight ? lightThemeExtension : oneDark),
+        compartments.tab.of([
+          EditorState.tabSize.of(tabSize),
+          indentUnit.of(' '.repeat(tabSize)),
+        ]),
+        compartments.gutter.of(showLineNumbers ? lineNumbers() : []),
+        compartments.brackets.of(autoClosePairs ? closeBrackets() : []),
+        compartments.lint.of(jsonLinterExt),
+        compartments.ph.of(placeholder ? cmPlaceholder(placeholder) : []),
+        ...buildVarExtension(varsRef),
+        EditorView.updateListener.of((update) => {
+          if (update.docChanged) {
+            onChangeRef.current(update.state.doc.toString());
+          }
+        }),
+      ],
+    });
+
+    const view = new EditorView({ state, parent: host });
+    viewRef.current = view;
+    return () => {
+      view.destroy();
+      viewRef.current = null;
+    };
+  }, []); // mount once; compartments handle dynamic updates
+
+  // Sync external value changes
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    const current = view.state.doc.toString();
+    if (value !== current) {
+      view.dispatch({
+        changes: { from: 0, to: current.length, insert: value },
       });
-      return;
     }
+  }, [value]);
 
-    if (autoClosePairs && e.key in PAIRS && el.selectionStart === el.selectionEnd) {
-      const start = el.selectionStart;
-      const close = PAIRS[e.key];
-      if (e.key === '"' && value[start] === '"') return;
-      e.preventDefault();
-      const next = value.slice(0, start) + e.key + close + value.slice(start);
-      onChange(next);
-      requestAnimationFrame(() => {
-        el.selectionStart = el.selectionEnd = start + 1;
-      });
-    }
-  };
-
-  const handleMouseMove = (e: React.MouseEvent<HTMLTextAreaElement>) => {
-    const ov = overlayRef.current;
-    if (!ov || !availableVars) {
-      if (hoverVar) setHoverVar(null);
-      return;
-    }
-    const spans = ov.querySelectorAll<HTMLElement>('[data-var-name]');
-    let hit: { name: string; rect: DOMRect } | null = null;
-    for (const sp of spans) {
-      const r = sp.getBoundingClientRect();
-      if (
-        e.clientX >= r.left &&
-        e.clientX <= r.right &&
-        e.clientY >= r.top &&
-        e.clientY <= r.bottom
-      ) {
-        const name = sp.dataset.varName;
-        if (name) {
-          hit = { name, rect: r };
-          break;
-        }
-      }
-    }
-    setHoverVar(hit);
-  };
-
-  const useOverlay = isJsonLike || Boolean(availableVars && value.includes('{{'));
+  // Reconfigure dynamic compartments
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: [
+        compartments.lang.reconfigure(getLangExtension(language)),
+        compartments.theme.reconfigure(isLight ? lightThemeExtension : oneDark),
+        compartments.tab.reconfigure([
+          EditorState.tabSize.of(tabSize),
+          indentUnit.of(' '.repeat(tabSize)),
+        ]),
+        compartments.gutter.reconfigure(showLineNumbers ? lineNumbers() : []),
+        compartments.brackets.reconfigure(autoClosePairs ? closeBrackets() : []),
+        compartments.lint.reconfigure(jsonLinterExt),
+        compartments.ph.reconfigure(placeholder ? cmPlaceholder(placeholder) : []),
+      ],
+    });
+  }, [
+    language,
+    isLight,
+    tabSize,
+    showLineNumbers,
+    autoClosePairs,
+    jsonLinterExt,
+    placeholder,
+    compartments,
+  ]);
 
   return (
-    <div className="flex flex-col overflow-hidden rounded-md border border-zinc-800 bg-zinc-900/70 focus-within:border-indigo-500">
-      <div className="relative flex overflow-hidden">
-        {showLineNumbers && (
-          <div
-            ref={gutterRef}
-            aria-hidden="true"
-            className="select-none overflow-hidden border-r border-zinc-800/80 bg-zinc-950/40 px-2 py-2.5 text-right font-mono text-[11px] leading-relaxed text-zinc-600"
-          >
-            {Array.from({ length: lineCount }, (_, i) => {
-              const isErrLine = jsonError?.line === i + 1;
-              return (
-                <div
-                  key={i}
-                  className={
-                    isErrLine
-                      ? 'rounded bg-rose-500/25 px-1 font-bold text-rose-300'
-                      : ''
-                  }
-                >
-                  {i + 1}
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        <div className="relative flex-1 overflow-hidden">
-          {useOverlay && (
-            <div
-              ref={overlayRef}
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 overflow-hidden p-2.5 font-mono text-xs leading-relaxed"
-            >
-              {value ? (
-                lines.map((ln, idx) => {
-                  const isErrLine = jsonError?.line === idx + 1;
-                  return (
-                    <div
-                      key={idx}
-                      className={`whitespace-pre-wrap break-words ${
-                        isErrLine ? 'rounded bg-rose-500/15' : ''
-                      }`}
-                    >
-                      {isJsonLike
-                        ? highlightJsonLine(ln, availableVars)
-                        : renderWithVars(ln || ' ', 'text-zinc-100', availableVars)}
-                    </div>
-                  );
-                })
-              ) : (
-                <span className="text-zinc-600">{placeholder}</span>
-              )}
-            </div>
-          )}
-
-          <textarea
-            aria-label={ariaLabel}
-            rows={rows}
-            value={value}
-            onChange={(e) => {
-              setHoverVar(null);
-              onChange(e.target.value);
-            }}
-            onKeyDown={handleKeyDown}
-            onMouseMove={handleMouseMove}
-            onMouseLeave={() => setHoverVar(null)}
-            onScroll={(e) => {
-              if (overlayRef.current) {
-                overlayRef.current.scrollTop = e.currentTarget.scrollTop;
-                overlayRef.current.scrollLeft = e.currentTarget.scrollLeft;
-              }
-              if (gutterRef.current) {
-                gutterRef.current.scrollTop = e.currentTarget.scrollTop;
-              }
-            }}
-            placeholder={useOverlay ? '' : placeholder}
-            spellCheck={false}
-            className={`relative z-10 w-full resize-y bg-transparent p-2.5 font-mono text-xs leading-relaxed focus:outline-none ${
-              useOverlay
-                ? 'text-transparent caret-zinc-100'
-                : 'text-zinc-100 placeholder:text-zinc-600'
-            } ${className}`}
-          />
-        </div>
-      </div>
-
+    <div
+      className={`flex flex-col overflow-hidden rounded-md border border-zinc-800 focus-within:border-indigo-500 ${className}`}
+    >
+      <style>{`
+        .cm-lp-tooltip {
+          padding: 8px 10px;
+          border-radius: 8px;
+          background: #09090b;
+          border: 1px solid #3f3f46;
+          color: #f4f4f5;
+          font-size: 11px;
+          max-width: 280px;
+          box-shadow: 0 10px 25px rgba(0,0,0,0.45);
+        }
+        .cm-lp-tip-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          font-family: monospace;
+          font-weight: 600;
+        }
+        .cm-lp-tip-badge {
+          font-size: 9px;
+          padding: 1px 5px;
+          border-radius: 4px;
+        }
+        .cm-lp-tip-badge.ok { background: rgba(16,185,129,0.2); color: #34d399; }
+        .cm-lp-tip-badge.dyn { background: rgba(245,158,11,0.2); color: #fbbf24; }
+        .cm-lp-tip-badge.err { background: rgba(244,63,94,0.2); color: #fb7185; }
+        .cm-lp-tip-body {
+          margin-top: 4px;
+          font-family: monospace;
+          color: #a1a1aa;
+          word-break: break-all;
+        }
+      `}</style>
+      <div ref={hostRef} className="w-full" />
       {jsonError && (
         <div className="flex items-center gap-1.5 border-t border-rose-500/30 bg-rose-500/10 px-2.5 py-1 font-mono text-[11px] text-rose-300">
           <AlertCircle className="h-3.5 w-3.5 shrink-0 text-rose-400" />
@@ -357,14 +434,6 @@ export function CodeEditor({
             Line {jsonError.line}: {jsonError.message}
           </span>
         </div>
-      )}
-
-      {hoverVar && availableVars && (
-        <VariableHoverTooltip
-          varName={hoverVar.name}
-          rect={hoverVar.rect}
-          availableVars={availableVars}
-        />
       )}
     </div>
   );
