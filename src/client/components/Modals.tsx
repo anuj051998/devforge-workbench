@@ -769,7 +769,7 @@ export function ImportModal({
             </button>
             <button
               type="button"
-              disabled={busy || (!content.trim() && !specUrl.trim())}
+              disabled={busy || (!content.trim() && !specUrl.trim() && !filePath.trim())}
               onClick={handleImport}
               className="rounded-lg bg-indigo-600 px-5 py-1.5 font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
             >
