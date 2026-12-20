@@ -1,0 +1,50 @@
+{
+  "recentFolders": [
+    {
+      "path": "C:\\Users\\ANUJ\\AppData\\Local\\Temp\\localpost-mcp-test-ovk2ZP",
+      "name": "localpost-mcp-test-ovk2ZP",
+      "lastOpenedAt": "2026-12-20T15:20:44.800Z"
+    }
+  ],
+  "activeFolderPath": "C:\\Users\\ANUJ\\AppData\\Local\\Temp\\localpost-mcp-test-ovk2ZP",
+  "globalVariables": [],
+  "theme": "dark",
+  "settings": {
+    "theme": "dark",
+    "accent": "indigo",
+    "splitLayout": "vertical",
+    "compactSidebar": false,
+    "colorizeMethods": true,
+    "editorFontSize": 12,
+    "tabSize": 2,
+    "wordWrap": true,
+    "showLineNumbers": true,
+    "autoClosePairs": true,
+    "autoFormatJson": true,
+    "defaultTimeoutMs": 30000,
+    "defaultVerifySsl": true,
+    "defaultFollowRedirects": true,
+    "maxRedirects": 10,
+    "defaultUserAgent": "LocalPost/0.1.0",
+    "noCacheHeader": false,
+    "historyLimit": 100,
+    "proxyUrl": "",
+    "previewCapKb": 200,
+    "defaultConcurrency": 10,
+    "defaultFlowDelayMs": 0,
+    "flowStopOnError": true,
+    "mcpTimeoutMs": 15000,
+    "features": {
+      "http": true,
+      "flows": true,
+      "mcp": true,
+      "ws": false,
+      "grpc": false,
+      "runner": false,
+      "monitors": false,
+      "mock": false,
+      "loadTest": false,
+      "environments": false
+    }
+  }
+}

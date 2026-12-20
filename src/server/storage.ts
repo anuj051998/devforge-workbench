@@ -55,7 +55,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
 };
 
 const GLOBAL_DIR =
-  process.env.LOCALPOST_DATA_DIR || path.join(process.cwd(), 'localpost-data');
+  process.env.DEVFORGE_DATA_DIR || path.join(process.cwd(), 'devforge-data');
 const GLOBAL_CONFIG_PATH = path.join(GLOBAL_DIR, 'config.json');
 const DEFAULT_PROJECT_DIR = path.join(GLOBAL_DIR, 'default-workspace');
 

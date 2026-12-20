@@ -1,6 +1,6 @@
 {
-  "name": "localpost",
-  "version": "0.1.0",
+  "name": "devforge-workbench",
+  "version": "0.1.1",
   "description": "Fast, local-first, zero-signin API, WebSocket, MCP & Developer Tools workbench",
   "license": "MIT",
   "keywords": [
@@ -17,10 +17,11 @@
   },
   "type": "module",
   "bin": {
-    "localpost": "dist/localpost.cjs"
+    "devforge-workbench": "dist/devforge.cjs",
+    "dfw": "dist/devforge.cjs"
   },
   "files": [
-    "dist/localpost.cjs",
+    "dist/devforge.cjs",
     "README.md"
   ],
   "scripts": {

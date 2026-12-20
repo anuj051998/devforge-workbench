@@ -105,7 +105,7 @@ export function ContextMenuProvider({
 
   const buildGlobalSection = useCallback((): ContextMenuSection => {
     return {
-      title: 'LocalPost',
+      title: 'DevForge',
       items: [
         {
           id: 'g-new-req',

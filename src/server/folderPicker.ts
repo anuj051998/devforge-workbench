@@ -11,7 +11,7 @@ export async function pickNativeFolder(): Promise<string | null> {
   const psScript = `
 Add-Type -AssemblyName System.Windows.Forms
 $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
-$dialog.Description = "Select a project folder for LocalPost"
+$dialog.Description = "Select a project folder for DevForge"
 $dialog.ShowNewFolderButton = $true
 $topForm = New-Object System.Windows.Forms.Form
 $topForm.TopMost = $true

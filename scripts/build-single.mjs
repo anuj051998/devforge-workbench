@@ -11,7 +11,7 @@ await esbuild.build({
   platform: 'node',
   target: 'node22',
   format: 'cjs',
-  outfile: 'dist/localpost.cjs',
+  outfile: 'dist/devforge.cjs',
   minify: true,
   banner: {
     js: '#!/usr/bin/env node',
@@ -21,7 +21,7 @@ await esbuild.build({
   },
 });
 
-const stat = await fs.stat('dist/localpost.cjs');
+const stat = await fs.stat('dist/devforge.cjs');
 console.log(
-  `Built single-file bundle: dist/localpost.cjs (${(stat.size / (1024 * 1024)).toFixed(2)} MB)`
+  `Built single-file bundle: dist/devforge.cjs (${(stat.size / (1024 * 1024)).toFixed(2)} MB)`
 );

@@ -119,20 +119,20 @@ import { connectWs, disconnectWs, getWsState, sendWsMessage } from './wsManager.
 declare const __LOCALPOST_EMBEDDED_HTML__: string | undefined;
 
 // ============================================================================
-// Headless CLI Mode: `node localpost.cjs run <collection.json> [-e <env.json>]`
+// Headless CLI Mode: `node devforge.cjs run <collection.json> [-e <env.json>]`
 // ============================================================================
 async function maybeRunCli(): Promise<boolean> {
   const args = process.argv.slice(2);
   if (args.includes('--help') || args.includes('-h') || args[0] === 'help') {
     console.log(`
-LocalPost — Local-First API, Mock, Flow, MCP & Developer Tools Workbench
+DevForge Workbench — Local-First API, Mock, Flow, MCP & Developer Tools
 
 Usage:
-  localpost [start] [--port 4310] [--no-open]   Start LocalPost server & open UI
-  localpost init [--dir <path>] [--name <name>] Initialize workspace in current folder
-  localpost run <collection.json> [-e <env.json>] [-n <iterations>]
-                                                Run a collection headlessly (CI/CD)
-  localpost mcp                                 Start LocalPost MCP server (stdio)
+  devforge-workbench [start] [--port 4310] [--no-open]   Start server & open UI
+  devforge-workbench init [--dir <path>] [--name <name>] Copy devforge.cjs & setup folder
+  devforge-workbench run <collection.json> [-e <env.json>] [-n <iterations>]
+                                                         Run a collection headlessly
+  devforge-workbench mcp                                 Start MCP server (stdio)
 `);
     return true;
   }
@@ -147,15 +147,31 @@ Usage:
     const projectName =
       nameIdx !== -1 && args[nameIdx + 1]
         ? args[nameIdx + 1]
-        : path.basename(baseDir) || 'LocalPost Workspace';
-    const dataFolder = path.join(baseDir, 'localpost-data', 'default');
+        : path.basename(baseDir) || 'DevForge Workspace';
+    const dataFolder = path.join(baseDir, 'devforge-data', 'default');
     await ensureProjectFolder(dataFolder, projectName);
     await rememberFolder(dataFolder, projectName);
-    console.log(`\nInitialized LocalPost workspace in: ${dataFolder}`);
-    console.log('Next steps:');
-    console.log('  npx localpost          # Start LocalPost UI & all tools');
-    console.log('  npx localpost mcp      # Start LocalPost MCP server (stdio)');
-    console.log('  npx localpost run <collection.json>\n');
+
+    const targetCjs = path.join(baseDir, 'devforge.cjs');
+    const currentScript = process.argv[1] ? await fs.realpath(process.argv[1]).catch(() => '') : '';
+    let copiedCjs = false;
+    if (
+      currentScript &&
+      currentScript.endsWith('.cjs') &&
+      path.resolve(currentScript) !== path.resolve(targetCjs)
+    ) {
+      await fs.copyFile(currentScript, targetCjs);
+      copiedCjs = true;
+    }
+
+    console.log(`\nInitialized DevForge Workbench in: ${baseDir}`);
+    if (copiedCjs) {
+      console.log(`  - Bundle: ${targetCjs}`);
+    }
+    console.log(`  - Data:   ${dataFolder}`);
+    console.log('\nStart the server:');
+    console.log(copiedCjs ? '  node devforge.cjs start' : '  npx devforge-workbench start');
+    console.log('');
     return true;
   }
 
@@ -1968,7 +1984,7 @@ async function startServer() {
     await app.listen({ port: chosenPort, host: '127.0.0.1' });
     initRealtimeBus(app.server);
     const appUrl = `http://127.0.0.1:${chosenPort}`;
-    console.log(`LocalPost server listening on ${appUrl}`);
+    console.log(`DevForge server listening on ${appUrl}`);
     if (isBundled && !noOpen) {
       openBrowserUrl(appUrl);
     }

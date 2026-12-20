@@ -938,7 +938,7 @@ export function RequestEditor({
               </summary>
               <div className="mt-1.5 grid grid-cols-2 gap-1 font-mono text-[10px] text-zinc-400">
                 <span>Accept: */*</span>
-                <span>User-Agent: LocalPost/0.1.0 (configurable in Settings)</span>
+                <span>User-Agent: DevForge/0.1.0 (configurable in Settings)</span>
                 {autoContentType && <span>Content-Type: {autoContentType}</span>}
                 {appDefaultHeaders
                   .filter((h) => h.enabled && h.key.trim())

@@ -867,9 +867,9 @@ export function App() {
         <div className="flex flex-col items-center gap-1.5">
           <div
             className="mb-1 flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600 font-mono text-xs font-bold text-white shadow-sm"
-            title="LocalPost — Local-First API Studio"
+            title="DevForge — Local-First Developer & API Workbench"
           >
-            LP
+            DF
           </div>
           <button
             type="button"
