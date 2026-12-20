@@ -10,6 +10,8 @@ import {
   Globe,
   LayoutGrid,
   ListChecks,
+  Maximize2,
+  Minimize2,
   Moon,
   Plus,
   Radio,
@@ -113,6 +115,9 @@ type AppPage =
 
 function getPageFromHash(): AppPage {
   const h = window.location.hash.replace(/^#\/?/, '').toLowerCase();
+  if (h === 'tools' || h.startsWith('tools/')) {
+    return 'tools';
+  }
   if (
     h === 'flows' ||
     h === 'mcp' ||
@@ -125,8 +130,7 @@ function getPageFromHash(): AppPage {
     h === 'load-test' ||
     h === 'environments' ||
     h === 'projects' ||
-    h === 'settings' ||
-    h === 'tools'
+    h === 'settings'
   ) {
     return h;
   }
@@ -296,6 +300,41 @@ export function App() {
     key: number;
   } | null>(null);
   const [toolsSeed, setToolsSeed] = useState<ToolsSeed | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  const toggleFullscreen = useCallback(async () => {
+    const next = !isFullscreen;
+    setIsFullscreen(next);
+    try {
+      if (next && !document.fullscreenElement) {
+        await document.documentElement.requestFullscreen?.();
+      } else if (!next && document.fullscreenElement) {
+        await document.exitFullscreen?.();
+      }
+    } catch {
+      // Browser fullscreen may be blocked outside user gesture; focus mode still applies
+    }
+  }, [isFullscreen]);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      if (!document.fullscreenElement) {
+        setIsFullscreen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.altKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        void toggleFullscreen();
+      }
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [toggleFullscreen]);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [showFindReplace, setShowFindReplace] = useState(false);
   const [showDevToolbox, setShowDevToolbox] = useState(false);
@@ -743,6 +782,7 @@ export function App() {
     >
       <div className="flex h-screen w-screen overflow-hidden bg-zinc-950 text-zinc-100">
       {/* Multi-Page Activity Navigation Rail */}
+      {!isFullscreen && (
       <nav className="flex w-16 shrink-0 flex-col items-center justify-between border-r border-zinc-800 bg-zinc-950 py-3">
         <div className="flex flex-col items-center gap-1.5">
           <div
@@ -751,6 +791,15 @@ export function App() {
           >
             LP
           </div>
+          <button
+            type="button"
+            onClick={() => void toggleFullscreen()}
+            title="Full Screen (Alt+F)"
+            className="flex h-7 w-12 items-center justify-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 text-[10px] text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100"
+          >
+            <Maximize2 className="h-3 w-3 text-indigo-400" />
+            <span>Full</span>
+          </button>
           <button
             type="button"
             onClick={async () => {
@@ -896,6 +945,18 @@ export function App() {
           </button>
         </div>
       </nav>
+      )}
+      {isFullscreen && (
+        <button
+          type="button"
+          onClick={() => void toggleFullscreen()}
+          title="Exit Full Screen (Alt+F or Esc)"
+          className="fixed bottom-3 right-3 z-50 flex items-center gap-1.5 rounded-full border border-zinc-700 bg-zinc-900/90 px-3 py-1.5 text-xs font-medium text-zinc-200 shadow-lg backdrop-blur hover:border-indigo-500/60 hover:text-white"
+        >
+          <Minimize2 className="h-3.5 w-3.5 text-indigo-400" />
+          Exit Full Screen (Alt+F)
+        </button>
+      )}
 
       {/* Route Views */}
       {(() => {
@@ -968,6 +1029,8 @@ export function App() {
               project={project}
               seed={toolsSeed}
               activeRequest={activeTab?.tabType === 'request' ? activeTab.request : null}
+              isFullscreen={isFullscreen}
+              onToggleFullscreen={() => void toggleFullscreen()}
             />
           ) : page === 'flows' ? (
             <FlowsPage
@@ -1760,6 +1823,7 @@ export function App() {
                         tabSize={appSettings.tabSize}
                         showLineNumbers={appSettings.showLineNumbers}
                         autoClosePairs={appSettings.autoClosePairs}
+                        appDefaultHeaders={appSettings.defaultHeaders}
                         availableVars={(() => {
                           const map: Record<string, string> = {};
                           const activeEnv = project.environments.find(
@@ -1849,6 +1913,7 @@ export function App() {
                       tabSize={appSettings.tabSize}
                       showLineNumbers={appSettings.showLineNumbers}
                       autoClosePairs={appSettings.autoClosePairs}
+                      appDefaultHeaders={appSettings.defaultHeaders}
                       availableVars={(() => {
                         const map: Record<string, string> = {};
                         const activeEnv = project.environments.find(

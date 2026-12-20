@@ -21,14 +21,25 @@ const METHODS: HttpMethod[] = [
 
 const COMMON_HEADERS = [
   'Accept',
+  'Accept-Encoding',
+  'Accept-Language',
   'Authorization',
   'Cache-Control',
+  'Connection',
   'Content-Type',
   'Cookie',
+  'Host',
+  'If-Modified-Since',
+  'If-None-Match',
   'Origin',
+  'Pragma',
+  'Range',
   'Referer',
   'User-Agent',
   'X-API-Key',
+  'X-Correlation-ID',
+  'X-Forwarded-For',
+  'X-Request-ID',
   'X-Requested-With',
 ];
 
@@ -88,6 +99,7 @@ interface RequestEditorProps {
   tabSize?: number;
   showLineNumbers?: boolean;
   autoClosePairs?: boolean;
+  appDefaultHeaders?: Array<{ key: string; value: string; enabled: boolean }>;
   onChange: (updated: HttpRequestItem) => void;
   onSend: () => void;
   onSave: () => void;
@@ -105,6 +117,7 @@ export function RequestEditor({
   tabSize = 2,
   showLineNumbers = true,
   autoClosePairs = true,
+  appDefaultHeaders = [],
   onChange,
   onSend,
   onSave,
@@ -898,6 +911,13 @@ export function RequestEditor({
                 <span>Accept: */*</span>
                 <span>User-Agent: LocalPost/0.1.0 (configurable in Settings)</span>
                 {autoContentType && <span>Content-Type: {autoContentType}</span>}
+                {appDefaultHeaders
+                  .filter((h) => h.enabled && h.key.trim())
+                  .map((h, i) => (
+                    <span key={`${h.key}-${i}`} className="truncate text-indigo-300">
+                      {h.key}: {h.value}
+                    </span>
+                  ))}
               </div>
             </details>
             <KeyValueEditor

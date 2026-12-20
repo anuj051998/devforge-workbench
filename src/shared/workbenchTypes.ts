@@ -3,6 +3,7 @@ export type WorkbenchTabId =
   | 'json-query'
   | 'diff'
   | 'json'
+  | 'folder-compare'
   | 'toolbox';
 
 export interface JsonQueryResult {
@@ -134,4 +135,89 @@ export interface SequenceGenerateResponse {
   participants: string[];
   callCount: number;
   errorCount: number;
+}
+
+export type FolderCompareMode = 'content' | 'text-normalized' | 'metadata';
+
+export type FolderCompareStatus =
+  | 'identical'
+  | 'modified'
+  | 'left-only'
+  | 'right-only'
+  | 'type-mismatch';
+
+export interface FolderCompareEntry {
+  relativePath: string;
+  name: string;
+  isDir: boolean;
+  status: FolderCompareStatus;
+  leftExists: boolean;
+  rightExists: boolean;
+  leftSize?: number;
+  rightSize?: number;
+  leftMtime?: string;
+  rightMtime?: string;
+  leftHash?: string;
+  rightHash?: string;
+  isBinary?: boolean;
+  addedLines?: number;
+  removedLines?: number;
+}
+
+export interface FolderCompareStats {
+  totalFiles: number;
+  identical: number;
+  modified: number;
+  leftOnly: number;
+  rightOnly: number;
+  typeMismatch: number;
+  dirs: number;
+}
+
+export interface FolderCompareResponse {
+  leftPath: string;
+  rightPath: string;
+  mode: FolderCompareMode;
+  durationMs: number;
+  stats: FolderCompareStats;
+  entries: FolderCompareEntry[];
+}
+
+export interface FolderFileDiffResponse {
+  relativePath: string;
+  isBinary: boolean;
+  leftExists: boolean;
+  rightExists: boolean;
+  leftText: string;
+  rightText: string;
+  leftSize?: number;
+  rightSize?: number;
+  leftHash?: string;
+  rightHash?: string;
+  leftImageDataUrl?: string;
+  rightImageDataUrl?: string;
+  truncated?: boolean;
+}
+
+export type FolderSyncDirection =
+  | 'left-to-right'
+  | 'right-to-left'
+  | 'newer-wins';
+
+export interface FolderSyncPlanItem {
+  relativePath: string;
+  action: 'create' | 'overwrite' | 'delete';
+  targetSide: 'left' | 'right';
+  isDir: boolean;
+  size?: number;
+}
+
+export interface FolderSyncPlanResponse {
+  direction: FolderSyncDirection;
+  items: FolderSyncPlanItem[];
+  summary: {
+    create: number;
+    overwrite: number;
+    delete: number;
+  };
 }

@@ -13,7 +13,8 @@ import {
   ToggleRight,
 } from 'lucide-react';
 import { useState } from 'react';
-import type { AppSettings, FeatureToggles, GlobalConfig } from '../../shared/types';
+import type { AppSettings, FeatureToggles, GlobalConfig, KeyValuePair } from '../../shared/types';
+import { KeyValueEditor } from '../components/KeyValueEditor';
 import { useToast } from '../components/ToastProvider';
 import { ToggleSettingRow, ToggleSwitch } from '../components/shared/ToggleSwitch';
 import { CollapsibleSidePanel } from '../components/shared/CollapsibleSidePanel';
@@ -435,6 +436,78 @@ export function SettingsPage({
                     label="Send Cache-Control: no-cache header by default"
                     checked={Boolean(settings.noCacheHeader)}
                     onChange={(noCacheHeader) => setSettings({ ...settings, noCacheHeader })}
+                  />
+                </div>
+
+                <div className="flex flex-col gap-2 border-t border-zinc-800 pt-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-semibold text-zinc-200">
+                        Application Default Request Headers
+                      </div>
+                      <div className="text-[11px] text-zinc-400">
+                        Sent automatically on all HTTP requests unless overridden on the request. Supports <code className="text-indigo-400">{'{{variables}}'}</code>.
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {(
+                        [
+                          ['Accept', 'application/json'],
+                          ['Accept-Encoding', 'gzip, deflate, br'],
+                          ['Accept-Language', 'en-US,en;q=0.9'],
+                          ['X-Requested-With', 'XMLHttpRequest'],
+                          ['X-Request-ID', '{{$guid}}'],
+                        ] as const
+                      ).map(([k, v]) => (
+                        <button
+                          key={k}
+                          type="button"
+                          onClick={() => {
+                            const existing = settings.defaultHeaders ?? [];
+                            if (existing.some((h) => h.key.toLowerCase() === k.toLowerCase())) {
+                              return;
+                            }
+                            const nextItem: KeyValuePair = {
+                              id: crypto.randomUUID(),
+                              key: k,
+                              value: v,
+                              enabled: true,
+                            };
+                            setSettings({
+                              ...settings,
+                              defaultHeaders: [...existing, nextItem],
+                            });
+                          }}
+                          className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[10px] text-zinc-300 hover:border-indigo-500/50 hover:text-indigo-300"
+                        >
+                          + {k}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <KeyValueEditor
+                    items={settings.defaultHeaders ?? []}
+                    onChange={(defaultHeaders) => setSettings({ ...settings, defaultHeaders })}
+                    keyPlaceholder="Header Name (e.g. X-API-Version)"
+                    valuePlaceholder="Header Value"
+                    keySuggestions={[
+                      'Accept',
+                      'Accept-Encoding',
+                      'Accept-Language',
+                      'Authorization',
+                      'Cache-Control',
+                      'Connection',
+                      'Content-Type',
+                      'Origin',
+                      'Pragma',
+                      'Referer',
+                      'User-Agent',
+                      'X-API-Key',
+                      'X-Correlation-ID',
+                      'X-Request-ID',
+                      'X-Requested-With',
+                    ]}
+                    showDescription
                   />
                 </div>
               </div>

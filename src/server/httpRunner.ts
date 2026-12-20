@@ -70,6 +70,18 @@ export async function executeHttpRequest(
 
     resolvedUrl = urlObj.toString();
 
+    if (appSettings?.defaultHeaders?.length) {
+      for (const dh of appSettings.defaultHeaders) {
+        if (!dh.enabled || !dh.key.trim()) continue;
+        const k = interpolateString(dh.key.trim(), vars);
+        if (!hasHeaderCaseInsensitive(headers, k)) {
+          headers[k] = interpolateString(dh.value, vars);
+        }
+      }
+    }
+    if (!hasHeaderCaseInsensitive(headers, 'accept')) {
+      headers['Accept'] = '*/*';
+    }
     if (appSettings?.defaultUserAgent?.trim() && !hasHeaderCaseInsensitive(headers, 'user-agent')) {
       headers['User-Agent'] = appSettings.defaultUserAgent.trim();
     }

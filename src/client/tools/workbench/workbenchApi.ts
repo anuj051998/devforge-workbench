@@ -1,6 +1,11 @@
 import type { ApiFlow, HistoryEntry, HttpMethod } from '../../../shared/types';
 import type {
   CertInspectResponse,
+  FolderCompareMode,
+  FolderCompareResponse,
+  FolderFileDiffResponse,
+  FolderSyncDirection,
+  FolderSyncPlanResponse,
   JsonQueryResult,
   SavedDiagram,
   SequenceGeneratePayload,
@@ -172,4 +177,104 @@ export const workbenchApi = {
     wbFetch<{ history: HistoryEntry[] }>(
       `/api/history?folderPath=${encodeURIComponent(folderPath)}`
     ),
+
+  scanFolders: (payload: {
+    leftPath: string;
+    rightPath: string;
+    mode?: FolderCompareMode;
+    ignorePatterns?: string[];
+    includePatterns?: string[];
+  }) =>
+    wbFetch<FolderCompareResponse>('/api/workbench/folder-compare/scan', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  readFolderFileDiff: (payload: {
+    leftPath: string;
+    rightPath: string;
+    relativePath: string;
+  }) =>
+    wbFetch<FolderFileDiffResponse>('/api/workbench/folder-compare/file', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  saveFolderFile: (payload: {
+    rootPath: string;
+    relativePath: string;
+    content: string;
+  }) =>
+    wbFetch<{ ok: boolean; size: number }>('/api/workbench/folder-compare/save-file', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  copyFolderItems: (payload: {
+    sourceRoot: string;
+    targetRoot: string;
+    relativePaths: string[];
+  }) =>
+    wbFetch<{ copied: number }>('/api/workbench/folder-compare/copy', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteFolderItems: (payload: {
+    leftPath?: string;
+    rightPath?: string;
+    target: 'left' | 'right' | 'both';
+    relativePaths: string[];
+  }) =>
+    wbFetch<{ deleted: number }>('/api/workbench/folder-compare/delete', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  buildSyncPlan: (payload: {
+    leftPath: string;
+    rightPath: string;
+    direction: FolderSyncDirection;
+    deleteExtra?: boolean;
+    mode?: FolderCompareMode;
+    ignorePatterns?: string[];
+    includePatterns?: string[];
+  }) =>
+    wbFetch<FolderSyncPlanResponse>('/api/workbench/folder-compare/sync-plan', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  applySyncPlan: (payload: {
+    leftPath: string;
+    rightPath: string;
+    direction: FolderSyncDirection;
+    deleteExtra?: boolean;
+    mode?: FolderCompareMode;
+    ignorePatterns?: string[];
+    includePatterns?: string[];
+  }) =>
+    wbFetch<{ applied: number; summary: FolderSyncPlanResponse['summary'] }>(
+      '/api/workbench/folder-compare/sync-apply',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  generateFolderPatch: (payload: {
+    leftPath: string;
+    rightPath: string;
+    relativePaths: string[];
+  }) =>
+    wbFetch<{ patch: string }>('/api/workbench/folder-compare/patch', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  revealFolderItem: (payload: { rootPath: string; relativePath?: string }) =>
+    wbFetch<{ ok: boolean }>('/api/workbench/folder-compare/reveal', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };

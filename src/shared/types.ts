@@ -273,6 +273,7 @@ export interface AppSettings {
   maxRedirects?: number;
   defaultUserAgent?: string;
   noCacheHeader?: boolean;
+  defaultHeaders?: KeyValuePair[];
   historyLimit?: number;
   proxyUrl?: string;
   previewCapKb: number;
