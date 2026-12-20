@@ -3,6 +3,10 @@
   "version": "1.0.1",
   "description": "Fast, local-first, zero-signin API, WebSocket, MCP & Developer Tools workbench",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/anuj051998/devforge-workbench"
+  },
   "keywords": [
     "api-client",
     "postman",
