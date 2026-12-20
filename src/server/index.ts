@@ -43,6 +43,7 @@ import { createLocalPostMcpServer } from './localpostMcpServer.js';
 import { exportCollectionAsOpenApi } from './openApiExporter.js';
 import { autoWireFlowFromCollection } from './flowAutoWirer.js';
 import { runRaceBarrierTest, runSecurityFuzzProbe } from './fuzzRunner.js';
+import { serviceBusEmulator } from './serviceBusEmulator.js';
 import { runApiFlow } from './flowRunner.js';
 import { pickNativeFolder } from './folderPicker.js';
 import { inspectProto, invokeGrpcUnary } from './grpcManager.js';
@@ -1644,6 +1645,81 @@ app.post<{ Body: { folderPath: string; name: string; content: string } }>(
 );
 
 app.register(workbenchController, { prefix: '/api/workbench' });
+
+// Azure Service Bus Local AMQP 1.0 Emulator routes
+app.get('/api/service-bus/status', async () => serviceBusEmulator.getStatus());
+
+app.post<{ Body: { port?: number } }>('/api/service-bus/start', async (req) => {
+  const port = Number(req.body?.port) || 5672;
+  return serviceBusEmulator.start(port);
+});
+
+app.post('/api/service-bus/stop', async () => serviceBusEmulator.stop());
+
+app.post<{ Body: { name: string; kind?: 'queue' | 'topic' } }>('/api/service-bus/entities', async (req, reply) => {
+  const name = req.body?.name?.trim();
+  if (!name) return reply.code(400).send({ error: 'Entity name is required' });
+  const entity = serviceBusEmulator.createEntity(name, req.body.kind || 'queue');
+  return { entity, status: serviceBusEmulator.getStatus() };
+});
+
+app.delete<{ Params: { name: string } }>('/api/service-bus/entities/:name', async (req) => {
+  const deleted = serviceBusEmulator.deleteEntity(req.params.name);
+  return { deleted, status: serviceBusEmulator.getStatus() };
+});
+
+app.get<{ Params: { name: string } }>('/api/service-bus/entities/:name/messages', async (req) => {
+  return { messages: serviceBusEmulator.getMessages(req.params.name) };
+});
+
+app.post<{
+  Params: { name: string };
+  Body: {
+    body: unknown;
+    contentType?: string;
+    messageId?: string;
+    correlationId?: string;
+    sessionId?: string;
+    subject?: string;
+    applicationProperties?: Record<string, unknown>;
+    source?: 'amqp' | 'http' | 'ui';
+  };
+}>('/api/service-bus/entities/:name/messages', async (req) => {
+  const message = serviceBusEmulator.pushMessage(req.params.name, {
+    ...req.body,
+    source: req.body?.source || 'http',
+  });
+  return { message, status: serviceBusEmulator.getStatus() };
+});
+
+app.post<{ Params: { name: string } }>('/api/service-bus/entities/:name/purge', async (req) => {
+  const purged = serviceBusEmulator.purgeEntity(req.params.name);
+  return { purged, status: serviceBusEmulator.getStatus() };
+});
+
+app.post<{ Params: { name: string; id: string }; Body: { reason?: string } }>(
+  '/api/service-bus/entities/:name/messages/:id/deadletter',
+  async (req) => {
+    const ok = serviceBusEmulator.deadLetterMessage(req.params.name, req.params.id, req.body?.reason);
+    return { ok, status: serviceBusEmulator.getStatus() };
+  }
+);
+
+app.post<{ Params: { name: string; id: string } }>(
+  '/api/service-bus/entities/:name/messages/:id/requeue',
+  async (req) => {
+    const ok = serviceBusEmulator.requeueMessage(req.params.name, req.params.id);
+    return { ok, status: serviceBusEmulator.getStatus() };
+  }
+);
+
+app.delete<{ Params: { name: string; id: string } }>(
+  '/api/service-bus/entities/:name/messages/:id',
+  async (req) => {
+    const ok = serviceBusEmulator.deleteMessage(req.params.name, req.params.id);
+    return { ok, status: serviceBusEmulator.getStatus() };
+  }
+);
 
 app.get<{ Params: { id: string }; Querystring: { folderPath?: string } }>(
   '/api/collections/:id/export-openapi',

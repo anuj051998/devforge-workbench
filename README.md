@@ -109,7 +109,10 @@ All panels feature draggable left/right `ResizableSplit` dividers (persisted in 
   - **Shadow Traffic Replay & Parity Diff**: Replay collection, proxy, or custom requests simultaneously against two environments (e.g. `UAT` vs. `localhost`) with `ignoreFields`, breaking-change detection, Markdown export, and **Open in Deep Diff**.
   - **Live Sequence & Flow Gen**: Capture traffic via the built-in **HTTP Proxy** (with **Chaos & Fault-Injection Rules** for `503`/latency/truncated JSON), History, or Collections → auto-generate a live **Mermaid Sequence Diagram** and convert it into an **Auto-Wired Flow** in 1 click.
   - **Contract Drift Guard**: Compare a baseline JSON contract against target JSON or a live URL to catch breaking field removals, type changes, and status mismatches.
+- **Cloud & Messaging**:
+  - **Azure Service Bus Local Emulator** (`#/tools/service-bus-emulator`): On-demand local **AMQP 1.0** broker (`$cbs` auth + `UseDevelopmentEmulator=true`) compatible with **.NET `Azure.Messaging.ServiceBus`** and other Azure SDKs. Includes a 1-click connection string & C# snippet, Queues/Topics manager, live JSON payload & `ApplicationProperties` inspector, Dead-Letter/Requeue/Purge actions, and HTTP REST push endpoint.
 - **Architecture & Docs**:
+  - **Architecture Designer** (`#/tools/architecture-designer`): Draw.io-style visual architecture canvas with **Azure, AWS, GCP, Kubernetes, Docker, Kafka, SaaS & Data** SVG icons, 10 shapes, drag-and-drop palette, direct port-to-port wiring, 8-point resize handles, multi-select & alignment, **1-click Auto-Layout (`LR`/`TB`)**, animated traffic flows, review status badges, multi-page tabs & layers, API collection linking, and **`.drawio` XML / Mermaid / SVG / PNG / JSON** import & export.
   - **Diagrams (Mermaid)**: Sequence, Flowchart, ERD, and State diagrams with SVG/PNG/PDF export and Flow import.
   - **Markdown Preview**: Offline GFM preview with tables, code blocks, file loading, and Print/PDF export.
 - **JSON & Code**:
