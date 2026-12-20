@@ -3,3 +3,4 @@ dist/
 localpost-data/
 *.log
 .DS_Store
+devforge-data/*

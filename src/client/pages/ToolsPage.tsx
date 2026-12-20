@@ -10,6 +10,7 @@ import {
   GitCompare,
   GitCompareArrows,
   KeyRound,
+  Layers,
   LayoutGrid,
   Link2,
   Maximize2,
@@ -56,6 +57,11 @@ const DiagramStudio = lazy(() =>
     default: m.DiagramStudio,
   }))
 );
+const ArchitectureDesigner = lazy(() =>
+  import('../tools/workbench/components/ArchitectureDesigner').then((m) => ({
+    default: m.ArchitectureDesigner,
+  }))
+);
 const FolderComparePanel = lazy(() =>
   import('../tools/workbench/components/FolderComparePanel').then((m) => ({
     default: m.FolderComparePanel,
@@ -100,6 +106,7 @@ const ShadowReplayPanel = lazy(() =>
 type ToolSidebarItemId =
   | WorkbenchTabId
   | 'browser-recorder'
+  | 'architecture-designer'
   | 'shadow-replay'
   | 'live-sequence'
   | 'contract-guard'
@@ -153,6 +160,12 @@ const CATEGORIES: ToolCategory[] = [
   {
     title: 'Architecture & Docs',
     items: [
+      {
+        id: 'architecture-designer',
+        label: 'Architecture Designer',
+        desc: 'Visual drag & drop system canvas',
+        icon: Layers,
+      },
       {
         id: 'diagrams',
         label: 'Diagrams (Mermaid)',
@@ -713,6 +726,9 @@ export function ToolsPage({
         )}
         {selected === 'live-sequence' && <LiveSequencePanel project={project} />}
         {selected === 'contract-guard' && <ContractGuardPanel />}
+        {selected === 'architecture-designer' && (
+          <ArchitectureDesigner project={project} />
+        )}
         {selected === 'diagrams' && (
           <DiagramStudio
             project={project}
