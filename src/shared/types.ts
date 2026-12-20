@@ -522,6 +522,7 @@ export interface CollectionRunItemResult {
   sizeBytes?: number;
   tests: TestAssertionResult[];
   error?: string;
+  response?: ExecuteResponsePayload;
 }
 
 export interface CollectionRunResult {
@@ -590,6 +591,7 @@ export interface FlowStepResult {
   tests: TestAssertionResult[];
   responseBody: string;
   error?: string;
+  response?: ExecuteResponsePayload;
 }
 
 export interface FlowRunResult {

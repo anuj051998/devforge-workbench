@@ -123,6 +123,11 @@ export async function runCollection(options: {
         sizeBytes: res.sizeBytes,
         tests: post.tests,
         error: res.error,
+        response: {
+          ...res,
+          testResults: post.tests,
+          scriptLogs: [...(pre.logs ?? []), ...(post.logs ?? [])],
+        },
       };
       items.push(item);
       options.onItem?.(

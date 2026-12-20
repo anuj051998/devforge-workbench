@@ -27,6 +27,7 @@ import {
   LatencyLineChart,
   StatusDoughnutChart,
 } from '../components/shared/Charts';
+import { ResponseViewer } from '../components/ResponseViewer';
 import { methodColor } from '../components/Sidebar';
 import { exportReportAsPdf } from '../utils/pdfExport';
 import { useToast } from '../components/ToastProvider';
@@ -1305,42 +1306,27 @@ export function RunnerPage({ project }: { project: ProjectData }) {
                 </div>
               )}
 
-              <div>
-                <div className="mb-1.5 text-[11px] font-medium text-zinc-400">
-                  pm.test Assertions ({inspectedItem.tests.length})
-                </div>
-                {inspectedItem.tests.length === 0 ? (
-                  <div className="rounded border border-zinc-800 bg-zinc-900/30 p-3 text-zinc-500">
-                    No assertions recorded for this execution.
-                  </div>
-                ) : (
-                  <div className="flex flex-col gap-1.5">
-                    {inspectedItem.tests.map((t, ti) => (
-                      <div
-                        key={ti}
-                        className={`flex items-start justify-between gap-2 rounded border p-2.5 ${
-                          t.passed
-                            ? 'border-emerald-500/20 bg-emerald-500/5 text-emerald-300'
-                            : 'border-rose-500/20 bg-rose-500/5 text-rose-300'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2">
-                          {t.passed ? (
-                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                          ) : (
-                            <XCircle className="h-3.5 w-3.5 shrink-0" />
-                          )}
-                          <span>{t.name}</span>
-                        </div>
-                        {t.error && (
-                          <span className="font-mono text-[10px] text-rose-400">
-                            {t.error}
-                          </span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
+              <div className="flex min-h-[340px] flex-1 flex-col overflow-hidden rounded border border-zinc-800">
+                <ResponseViewer
+                  isSending={false}
+                  response={
+                    inspectedItem.response ?? {
+                      ok: inspectedItem.status >= 200 && inspectedItem.status < 400,
+                      status: inspectedItem.status,
+                      statusText: inspectedItem.status >= 200 && inspectedItem.status < 400 ? 'OK' : 'Error',
+                      durationMs: inspectedItem.durationMs,
+                      sizeBytes: inspectedItem.sizeBytes ?? 0,
+                      headers: {},
+                      requestHeaders: {},
+                      cookies: [],
+                      body: '',
+                      contentType: 'text/plain',
+                      resolvedUrl: inspectedItem.url,
+                      testResults: inspectedItem.tests,
+                      error: inspectedItem.error,
+                    }
+                  }
+                />
               </div>
             </div>
           </div>

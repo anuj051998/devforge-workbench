@@ -142,6 +142,11 @@ async function executeSingleRequestStep(
     tests: post.tests,
     responseBody: res.body,
     error: res.error,
+    response: {
+      ...res,
+      testResults: post.tests,
+      scriptLogs: [...(pre.logs ?? []), ...(post.logs ?? [])],
+    },
   };
 }
 

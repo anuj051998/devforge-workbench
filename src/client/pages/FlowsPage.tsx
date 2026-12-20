@@ -36,6 +36,7 @@ import { CodeEditor } from '../components/CodeEditor';
 import { ConfirmDialog } from '../components/Dialogs';
 import { JsonHighlight } from '../components/JsonHighlight';
 import { KeyValueEditor } from '../components/KeyValueEditor';
+import { ResponseViewer } from '../components/ResponseViewer';
 import { methodColor } from '../components/Sidebar';
 import { useToast } from '../components/ToastProvider';
 
@@ -1507,33 +1508,38 @@ export function FlowsPage({
                     </div>
                   ) : (
                     <>
-                      <div className="font-mono text-zinc-300">
-                        {stepResult.method} {stepResult.resolvedUrl} →{' '}
-                        <span className={stepResult.ok ? 'text-emerald-400' : 'text-rose-400'}>
-                          {stepResult.status || 'ERR'} ({stepResult.durationMs}ms)
-                        </span>
+                      <div className="truncate font-mono text-[11px] text-zinc-300" title={stepResult.resolvedUrl}>
+                        {stepResult.method} {stepResult.resolvedUrl}
                       </div>
                       {Object.keys(stepResult.extractedVars).length > 0 && (
                         <div className="rounded border border-indigo-500/30 bg-indigo-500/10 p-2 font-mono text-[11px] text-indigo-200">
                           Extracted: {JSON.stringify(stepResult.extractedVars)}
                         </div>
                       )}
-                      <div className="max-h-96 overflow-auto rounded border border-zinc-800 bg-zinc-900/60 p-2.5">
-                        {(() => {
-                          try {
-                            return (
-                              <JsonHighlight
-                                code={JSON.stringify(JSON.parse(stepResult.responseBody), null, 2)}
-                              />
-                            );
-                          } catch {
-                            return (
-                              <pre className="whitespace-pre-wrap font-mono text-zinc-300">
-                                {stepResult.responseBody}
-                              </pre>
-                            );
+                      <div className="flex min-h-[380px] flex-1 flex-col overflow-hidden rounded border border-zinc-800">
+                        <ResponseViewer
+                          isSending={false}
+                          response={
+                            stepResult.response ?? {
+                              ok: stepResult.ok,
+                              status: stepResult.status,
+                              statusText: stepResult.ok ? 'OK' : 'Error',
+                              durationMs: stepResult.durationMs,
+                              sizeBytes: stepResult.responseBody.length,
+                              headers: {},
+                              requestHeaders: {},
+                              cookies: [],
+                              body: stepResult.responseBody,
+                              contentType: stepResult.responseBody.trim().startsWith('{') ||
+                                stepResult.responseBody.trim().startsWith('[')
+                                ? 'application/json'
+                                : 'text/plain',
+                              resolvedUrl: stepResult.resolvedUrl,
+                              testResults: stepResult.tests,
+                              error: stepResult.error,
+                            }
                           }
-                        })()}
+                        />
                       </div>
                     </>
                   )}
