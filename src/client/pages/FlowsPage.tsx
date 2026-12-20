@@ -523,7 +523,9 @@ export function FlowsPage({
                     </span>
                   )}
                 </div>
-                <div className="text-[10px] text-zinc-500">{f.steps.length} steps</div>
+                <div className="text-[10px] text-zinc-500">
+                  {f.steps.length} steps · <span className="font-mono">#{f.id.slice(0, 6)}</span>
+                </div>
               </button>
               {flows.length > 1 && (
                 <button

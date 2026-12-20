@@ -428,9 +428,9 @@ export function CodeEditor({
       `}</style>
       <div ref={hostRef} className="w-full" />
       {jsonError && (
-        <div className="flex items-center gap-1.5 border-t border-rose-500/30 bg-rose-500/10 px-2.5 py-1 font-mono text-[11px] text-rose-300">
-          <AlertCircle className="h-3.5 w-3.5 shrink-0 text-rose-400" />
-          <span className="truncate">
+        <div className="flex items-start gap-1.5 border-t border-rose-500/30 bg-rose-500/10 px-2.5 py-1 font-mono text-[11px] text-rose-300">
+          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" />
+          <span className="break-words">
             Line {jsonError.line}: {jsonError.message}
           </span>
         </div>

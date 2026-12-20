@@ -147,10 +147,10 @@ export const VariableInput = forwardRef<
           for (const sp of spans) {
             const r = sp.getBoundingClientRect();
             if (
-              e.clientX >= r.left &&
-              e.clientX <= r.right &&
-              e.clientY >= r.top &&
-              e.clientY <= r.bottom
+              e.clientX >= r.left - 2 &&
+              e.clientX <= r.right + 2 &&
+              e.clientY >= r.top - 4 &&
+              e.clientY <= r.bottom + 4
             ) {
               const name = sp.dataset.varName;
               if (name) {

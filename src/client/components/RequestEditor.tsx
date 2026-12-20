@@ -354,15 +354,15 @@ export function RequestEditor({
   return (
     <div className="flex flex-col border-b border-zinc-800 bg-zinc-950">
       {/* Top Title + Save/cURL Row */}
-      <div className="flex items-center justify-between gap-3 border-b border-zinc-800/80 px-3 py-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800/80 px-3 py-1.5">
         <input
           type="text"
           value={request.name}
           onChange={(e) => onChange({ ...request, name: e.target.value })}
-          className="min-w-0 flex-1 bg-transparent text-xs font-semibold text-zinc-200 focus:outline-none"
+          className="min-w-[150px] flex-1 bg-transparent text-xs font-semibold text-zinc-200 focus:outline-none"
           placeholder="Request Name"
         />
-        <div className="relative flex items-center gap-1.5">
+        <div className="relative flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => setShowMocks((v) => !v)}
@@ -587,7 +587,7 @@ export function RequestEditor({
       </div>
 
       {/* Sub-tabs */}
-      <div className="flex items-center gap-1 border-b border-zinc-800 px-3 text-xs">
+      <div className="flex items-center gap-1 overflow-x-auto whitespace-nowrap border-b border-zinc-800 px-3 text-xs">
         {(
           [
             ['params', `Params${enabledParamsCount ? ` (${enabledParamsCount})` : ''}`],

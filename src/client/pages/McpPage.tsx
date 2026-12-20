@@ -293,7 +293,12 @@ export function McpPage({
                       });
                     }
                     const mcpUrl = `${window.location.origin}/mcp`;
-                    let builtInProfile = profiles.find((p) => p.url === mcpUrl);
+                    let builtInProfile = profiles.find(
+                      (p) =>
+                        p.url === mcpUrl ||
+                        p.name === 'LocalPost Built-in MCP' ||
+                        p.url?.endsWith('/mcp')
+                    );
                     if (!builtInProfile) {
                       builtInProfile = {
                         id: crypto.randomUUID(),
@@ -303,6 +308,13 @@ export function McpPage({
                         headers: [],
                       };
                       const next = [builtInProfile, ...profiles];
+                      setProfiles(next);
+                      await api.saveMcpProfiles(folderPath, next);
+                    } else if (builtInProfile.url !== mcpUrl) {
+                      builtInProfile = { ...builtInProfile, url: mcpUrl };
+                      const next = profiles.map((p) =>
+                        p.id === builtInProfile!.id ? builtInProfile! : p
+                      );
                       setProfiles(next);
                       await api.saveMcpProfiles(folderPath, next);
                     }

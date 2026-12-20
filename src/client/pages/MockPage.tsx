@@ -471,7 +471,7 @@ export function MockPage({
                             items={route.requiredParams ?? []}
                             onChange={(requiredParams) => updateRoute({ requiredParams })}
                             keyPlaceholder="Param name"
-                            valuePlaceholder="Expected value (blank = any)"
+                            valuePlaceholder="Expected value (or blank)"
                           />
                         </div>
                         <div>
@@ -482,7 +482,7 @@ export function MockPage({
                             items={route.requiredQuery ?? []}
                             onChange={(requiredQuery) => updateRoute({ requiredQuery })}
                             keyPlaceholder="Query key"
-                            valuePlaceholder="Expected value (blank = any)"
+                            valuePlaceholder="Expected value (or blank)"
                           />
                         </div>
                       </div>

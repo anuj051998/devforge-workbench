@@ -340,9 +340,11 @@ export function App() {
   // Apply theme to <html>
   useEffect(() => {
     const theme = config?.settings?.theme ?? config?.theme ?? 'dark';
+    const accent = config?.settings?.accent ?? 'indigo';
     document.documentElement.classList.remove('dark', 'light');
     document.documentElement.classList.add(theme);
-  }, [config?.settings?.theme, config?.theme]);
+    document.documentElement.dataset.accent = accent;
+  }, [config?.settings?.theme, config?.theme, config?.settings?.accent]);
 
   const openRequestInTab = useCallback(
     (req: HttpRequestItem, collectionId?: string) => {
@@ -919,7 +921,7 @@ export function App() {
               <div className="max-w-sm rounded-xl border border-zinc-800 bg-zinc-900/60 p-6">
                 <h2 className="text-sm font-semibold text-zinc-100">Feature Disabled</h2>
                 <p className="mt-1.5 text-xs text-zinc-400">
-                  This module is currently turned off in Settings &rarr; Features.
+                  This module is currently turned off in Settings &rarr; Feature Toggle.
                 </p>
                 <div className="mt-4 flex justify-center gap-2">
                   <button

@@ -30,6 +30,7 @@ export function CommandPalette({
       | 'ws'
       | 'grpc'
       | 'runner'
+      | 'mock'
       | 'dashboard'
       | 'monitors'
       | 'load-test'
@@ -54,17 +55,16 @@ export function CommandPalette({
     const f = features;
     const allPages: Array<PaletteItem & { enabled: boolean }> = [
       { id: 'p-http', label: 'Go to HTTP / REST Studio', sub: 'Page', kind: 'page', enabled: f?.http !== false, onPick: () => onNavigate('http') },
-      { id: 'p-tools', label: 'Go to Developer Tools (Diagrams, JSON Query, Diff, C#)', sub: 'Page', kind: 'page', enabled: f?.workbench !== false, onPick: () => onNavigate('tools') },
+      { id: 'p-tools', label: 'Go to Developer Tools (Shadow, Sequence, Contract, JSON, Diff)', sub: 'Page', kind: 'page', enabled: f?.workbench !== false, onPick: () => onNavigate('tools') },
       { id: 'p-flows', label: 'Go to API Flows (Sequence Builder)', sub: 'Page', kind: 'page', enabled: f?.flows !== false, onPick: () => onNavigate('flows') },
       { id: 'p-mcp', label: 'Go to MCP Studio', sub: 'Page', kind: 'page', enabled: f?.mcp !== false, onPick: () => onNavigate('mcp') },
       { id: 'p-ws', label: 'Go to WebSocket / SSE Tester', sub: 'Page', kind: 'page', enabled: f?.ws !== false, onPick: () => onNavigate('ws') },
       { id: 'p-grpc', label: 'Go to gRPC Studio', sub: 'Page', kind: 'page', enabled: f?.grpc !== false, onPick: () => onNavigate('grpc') },
       { id: 'p-runner', label: 'Go to Collection Runner', sub: 'Page', kind: 'page', enabled: f?.runner !== false, onPick: () => onNavigate('runner') },
-      { id: 'p-dash', label: 'Go to API Performance Dashboard', sub: 'Page', kind: 'page', enabled: f?.runner !== false, onPick: () => onNavigate('dashboard') },
+      { id: 'p-mock', label: 'Go to Local Mock Server', sub: 'Page', kind: 'page', enabled: f?.mock !== false, onPick: () => onNavigate('mock') },
       { id: 'p-mon', label: 'Go to Scheduled Monitors', sub: 'Page', kind: 'page', enabled: f?.monitors !== false, onPick: () => onNavigate('monitors') },
       { id: 'p-load', label: 'Go to Load Tester', sub: 'Page', kind: 'page', enabled: f?.loadTest !== false, onPick: () => onNavigate('load-test') },
       { id: 'p-env', label: 'Go to Environments & Variables', sub: 'Page', kind: 'page', enabled: f?.environments !== false, onPick: () => onNavigate('environments') },
-      { id: 'p-proj', label: 'Go to Projects & Folders', sub: 'Page', kind: 'page', enabled: true, onPick: () => onNavigate('projects') },
       { id: 'p-set', label: 'Go to App Settings & Theme', sub: 'Page', kind: 'page', enabled: true, onPick: () => onNavigate('settings') },
     ];
     const list: PaletteItem[] = allPages.filter((p) => p.enabled);

@@ -172,7 +172,7 @@ export function ResponseViewer({
     <div className="flex flex-1 flex-col overflow-hidden bg-zinc-950">
       {/* Status & Tabs Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 px-3 py-2">
-        <div className="flex items-center gap-1 text-xs">
+        <div className="flex items-center gap-1 overflow-x-auto whitespace-nowrap text-xs">
           {(
             [
               ['pretty', 'Pretty'],

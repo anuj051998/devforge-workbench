@@ -110,7 +110,7 @@ const CATEGORIES: ToolCategory[] = [
       },
       {
         id: 'json',
-        label: 'JSON → C# / TS / Py / Go / SQL',
+        label: 'JSON → Code (C# / TS / Py / Go / Java / SQL / YAML)',
         desc: 'Code & schema generator',
         icon: Code2,
       },
