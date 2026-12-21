@@ -1,6 +1,13 @@
 import {
+  ChevronDown,
+  ChevronRight,
   Cpu,
+  Folder,
+  FolderPlus,
   Gauge,
+  GitCompare,
+  Globe,
+  Pin,
   Play,
   Plus,
   RefreshCw,
@@ -10,9 +17,11 @@ import {
   Terminal,
   Trash2,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
+  KeyValuePair,
   LoadTestResult,
+  McpFolderEnvs,
   McpLogEntry,
   McpServerProfile,
   McpSessionInfo,
@@ -76,8 +85,6 @@ function seedArgsFromSchema(schema?: Record<string, unknown>): string {
 
 export function McpPage({
   folderPath,
-  project,
-  onSelectEnvironment,
 }: {
   folderPath: string;
   project?: ProjectData;
@@ -117,7 +124,79 @@ export function McpPage({
     port: number;
     url: string;
   } | null>(null);
+  const [customFolders, setCustomFolders] = useState<string[]>([]);
+  const [collapsedFolders, setCollapsedFolders] = useState<Record<string, boolean>>({});
+  const [showNewFolderInput, setShowNewFolderInput] = useState(false);
+  const [newFolderPath, setNewFolderPath] = useState('');
+  const [folderEnvsList, setFolderEnvsList] = useState<McpFolderEnvs[]>([]);
+  const [editingEnvFolder, setEditingEnvFolder] = useState<string | null>(null);
+  const [pinnedBaseline, setPinnedBaseline] = useState<{
+    serverName: string;
+    toolName: string;
+    durationMs: number;
+    payload: unknown;
+  } | null>(null);
+  const [showCompare, setShowCompare] = useState(false);
   const { notify } = useToast();
+
+  useEffect(() => {
+    void fetch(`/api/mcp/folder-envs?folderPath=${encodeURIComponent(folderPath)}`)
+      .then((r) => (r.ok ? r.json() : { folderEnvs: [] }))
+      .then((d: { folderEnvs?: McpFolderEnvs[] }) => {
+        if (Array.isArray(d.folderEnvs)) setFolderEnvsList(d.folderEnvs);
+      })
+      .catch(() => {});
+  }, [folderPath]);
+
+  const persistFolderEnvs = useCallback(
+    async (next: McpFolderEnvs[]) => {
+      setFolderEnvsList(next);
+      try {
+        await fetch('/api/mcp/folder-envs', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ folderPath, folderEnvs: next }),
+        });
+      } catch {
+        // ignore
+      }
+    },
+    [folderPath]
+  );
+
+  const getFolderEnvMap = useCallback(
+    (targetFolder?: string): Record<string, string> => {
+      const map: Record<string, string> = {};
+      const clean = (targetFolder ?? '').trim();
+      if (!clean) return map;
+      // Inherit from parent folders down to the exact folder
+      const parts = clean.split('/').filter(Boolean);
+      const prefixes = parts.map((_, idx) => parts.slice(0, idx + 1).join('/'));
+      for (const prefix of prefixes) {
+        const cfg = folderEnvsList.find((fe) => fe.folderPath === prefix);
+        const activeEnv = cfg?.environments.find((e) => e.id === cfg.activeEnvironmentId);
+        for (const v of activeEnv?.variables ?? []) {
+          if (v.enabled && v.key.trim()) map[v.key.trim()] = v.value;
+        }
+      }
+      return map;
+    },
+    [folderEnvsList]
+  );
+
+  const resolveMcpVars = useCallback(
+    (text: string, profileEnv?: McpServerProfile['env'], targetFolder?: string): string => {
+      const merged: Record<string, string> = { ...getFolderEnvMap(targetFolder) };
+      for (const kv of profileEnv ?? []) {
+        if (kv.enabled && kv.key.trim()) merged[kv.key.trim()] = kv.value;
+      }
+      return text.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (_, k: string) => {
+        const key = k.trim();
+        return key in merged ? merged[key] : `{{${key}}}`;
+      });
+    },
+    [getFolderEnvMap]
+  );
 
   useEffect(() => {
     void api.getDummyMcpStatus().then(setDummyStatus).catch(() => {});
@@ -170,13 +249,33 @@ export function McpPage({
         await api.disconnectMcp(session.sessionId);
         setSession(null);
       }
-      const res = await api.connectMcp(folderPath, activeProfile);
+      const fPath = activeProfile.folderPath;
+      const resolvedProfile: McpServerProfile = {
+        ...activeProfile,
+        command: activeProfile.command ? resolveMcpVars(activeProfile.command, activeProfile.env, fPath) : undefined,
+        args: activeProfile.args ? resolveMcpVars(activeProfile.args, activeProfile.env, fPath) : undefined,
+        cwd: activeProfile.cwd ? resolveMcpVars(activeProfile.cwd, activeProfile.env, fPath) : undefined,
+        url: activeProfile.url ? resolveMcpVars(activeProfile.url, activeProfile.env, fPath) : undefined,
+        headers: (activeProfile.headers ?? []).map((h) => ({
+          ...h,
+          value: resolveMcpVars(h.value, activeProfile.env, fPath),
+        })),
+        env: (activeProfile.env ?? []).map((ev) => ({
+          ...ev,
+          value: resolveMcpVars(ev.value, activeProfile.env, fPath),
+        })),
+      };
+      const res = await api.connectMcp(folderPath, resolvedProfile);
       setSession(res.session);
       setToolResult(null);
       setLtResult(null);
       if (res.session.tools.length > 0) {
-        setSelectedTool(res.session.tools[0]);
-        setToolArgsJson(seedArgsFromSchema(res.session.tools[0].inputSchema));
+        const firstTool = res.session.tools[0];
+        setSelectedTool(firstTool);
+        setToolArgsJson(
+          activeProfile.savedToolArgs?.[firstTool.name] ??
+            seedArgsFromSchema(firstTool.inputSchema)
+        );
       } else {
         setSelectedTool(null);
       }
@@ -203,11 +302,28 @@ export function McpPage({
     setRunningTool(true);
     setError('');
     try {
+      // Remember params for this tool on the active profile
+      if (activeProfile) {
+        const updatedProfiles = profiles.map((p) =>
+          p.id === activeProfile.id
+            ? {
+                ...p,
+                savedToolArgs: {
+                  ...(p.savedToolArgs ?? {}),
+                  [selectedTool.name]: toolArgsJson,
+                },
+              }
+            : p
+        );
+        setProfiles(updatedProfiles);
+        void api.saveMcpProfiles(folderPath, updatedProfiles);
+      }
+      const resolvedArgs = resolveMcpVars(toolArgsJson, activeProfile?.env, activeProfile?.folderPath);
       const res = await api.callMcpTool(
         folderPath,
         session.sessionId,
         selectedTool.name,
-        toolArgsJson
+        resolvedArgs
       );
       setToolResult(res);
       const logRes = await api.getMcpLogs(session.sessionId);
@@ -249,19 +365,63 @@ export function McpPage({
             <Cpu className="h-4 w-4 text-indigo-400" />
             <span>MCP Servers</span>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              const p = makeBlankProfile(profiles.length + 1);
-              setProfiles([...profiles, p]);
-              setSelectedId(p.id);
-            }}
-            className="inline-flex items-center gap-1 rounded bg-zinc-900 px-2 py-1 text-[11px] text-zinc-200 ring-1 ring-zinc-800 hover:bg-zinc-800"
-          >
-            <Plus className="h-3 w-3" />
-            New
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setShowNewFolderInput((v) => !v)}
+              title="New Folder / Subfolder (use / for subfolders)"
+              className="inline-flex items-center gap-1 rounded bg-zinc-900 px-2 py-1 text-[11px] text-zinc-300 ring-1 ring-zinc-800 hover:bg-zinc-800"
+            >
+              <FolderPlus className="h-3 w-3 text-amber-400" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const p = makeBlankProfile(profiles.length + 1);
+                setProfiles([...profiles, p]);
+                setSelectedId(p.id);
+              }}
+              className="inline-flex items-center gap-1 rounded bg-zinc-900 px-2 py-1 text-[11px] text-zinc-200 ring-1 ring-zinc-800 hover:bg-zinc-800"
+            >
+              <Plus className="h-3 w-3" />
+              New
+            </button>
+          </div>
         </div>
+        {showNewFolderInput && (
+          <div className="flex items-center gap-1 border-b border-zinc-800 bg-zinc-900/40 px-2.5 py-2">
+            <input
+              type="text"
+              value={newFolderPath}
+              onChange={(e) => setNewFolderPath(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && newFolderPath.trim()) {
+                  const clean = newFolderPath.trim().replace(/^\/+|\/+$/g, '');
+                  setCustomFolders((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
+                  if (activeProfile) updateProfile({ folderPath: clean });
+                  setNewFolderPath('');
+                  setShowNewFolderInput(false);
+                }
+              }}
+              placeholder="Folder or Parent/Subfolder"
+              className="min-w-0 flex-1 rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-[11px] text-zinc-100"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                if (!newFolderPath.trim()) return;
+                const clean = newFolderPath.trim().replace(/^\/+|\/+$/g, '');
+                setCustomFolders((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
+                if (activeProfile) updateProfile({ folderPath: clean });
+                setNewFolderPath('');
+                setShowNewFolderInput(false);
+              }}
+              className="rounded bg-indigo-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-indigo-500"
+            >
+              Add
+            </button>
+          </div>
+        )}
 
         <div className="border-b border-zinc-800 p-2">
           <div className="flex flex-col gap-1.5 rounded-md border border-indigo-500/30 bg-indigo-500/5 p-2">
@@ -423,59 +583,127 @@ export function McpPage({
         </div>
 
         <div className="flex-1 overflow-y-auto p-1.5">
-          {profiles
-            .filter(
+          {(() => {
+            const filtered = profiles.filter(
               (p) =>
                 !serverFilter.trim() ||
-                p.name.toLowerCase().includes(serverFilter.trim().toLowerCase())
-            )
-            .map((p) => {
-            const active = p.id === selectedId;
-            const connected = session?.profileId === p.id;
-            return (
-              <div
-                key={p.id}
-                className={`group mb-1 flex items-center justify-between rounded px-2 py-1.5 ${
-                  active
-                    ? 'bg-indigo-500/15 text-zinc-100 ring-1 ring-indigo-500/40'
-                    : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedId(p.id);
-                    setError('');
-                  }}
-                  className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                p.name.toLowerCase().includes(serverFilter.trim().toLowerCase()) ||
+                (p.folderPath ?? '').toLowerCase().includes(serverFilter.trim().toLowerCase())
+            );
+            const allFolders = Array.from(
+              new Set([
+                ...customFolders,
+                ...filtered.map((p) => (p.folderPath ?? '').trim()).filter(Boolean),
+              ])
+            ).sort();
+            const rootServers = filtered.filter((p) => !(p.folderPath ?? '').trim());
+
+            const renderServerRow = (p: McpServerProfile, indentPx = 0) => {
+              const active = p.id === selectedId;
+              const connected = session?.profileId === p.id;
+              return (
+                <div
+                  key={p.id}
+                  style={{ marginLeft: indentPx }}
+                  className={`group mb-1 flex items-center justify-between rounded px-2 py-1.5 ${
+                    active
+                      ? 'bg-indigo-500/15 text-zinc-100 ring-1 ring-indigo-500/40'
+                      : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
+                  }`}
                 >
-                  <span
-                    className={`h-2 w-2 shrink-0 rounded-full ${
-                      connected ? 'bg-emerald-400' : 'bg-zinc-600'
-                    }`}
-                  />
-                  <span className="truncate font-medium">{p.name}</span>
-                  <span className="ml-auto rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase text-zinc-400">
-                    {p.transport}
-                  </span>
-                </button>
-                {profiles.length > 1 && (
                   <button
                     type="button"
                     onClick={() => {
-                      const next = profiles.filter((x) => x.id !== p.id);
-                      setProfiles(next);
-                      if (selectedId === p.id) setSelectedId(next[0]?.id ?? null);
-                      api.saveMcpProfiles(folderPath, next);
+                      setSelectedId(p.id);
+                      setError('');
                     }}
-                    className="ml-1 hidden rounded p-0.5 text-zinc-500 hover:text-rose-400 group-hover:block"
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left"
                   >
-                    <Trash2 className="h-3 w-3" />
+                    <span
+                      className={`h-2 w-2 shrink-0 rounded-full ${
+                        connected ? 'bg-emerald-400' : 'bg-zinc-600'
+                      }`}
+                    />
+                    <span className="truncate font-medium">{p.name}</span>
+                    <span className="ml-auto rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase text-zinc-400">
+                      {p.transport}
+                    </span>
                   </button>
-                )}
-              </div>
+                  {profiles.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = profiles.filter((x) => x.id !== p.id);
+                        setProfiles(next);
+                        if (selectedId === p.id) setSelectedId(next[0]?.id ?? null);
+                        api.saveMcpProfiles(folderPath, next);
+                      }}
+                      className="ml-1 hidden rounded p-0.5 text-zinc-500 hover:text-rose-400 group-hover:block"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+              );
+            };
+
+            return (
+              <>
+                {allFolders.map((folder) => {
+                  const depth = folder.split('/').filter(Boolean).length - 1;
+                  const collapsed = Boolean(collapsedFolders[folder]);
+                  const members = filtered.filter((p) => (p.folderPath ?? '').trim() === folder);
+                  const displayName = folder.split('/').filter(Boolean).pop() ?? folder;
+                  return (
+                    <div key={folder} className="mb-1">
+                      <div
+                        style={{ paddingLeft: depth * 12 + 6 }}
+                        className="group flex items-center justify-between rounded py-1 pr-1 text-[11px] font-medium text-zinc-300 hover:bg-zinc-900"
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCollapsedFolders((prev) => ({ ...prev, [folder]: !prev[folder] }))
+                          }
+                          className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                        >
+                          {collapsed ? (
+                            <ChevronRight className="h-3 w-3 shrink-0 text-zinc-500" />
+                          ) : (
+                            <ChevronDown className="h-3 w-3 shrink-0 text-zinc-500" />
+                          )}
+                          <Folder className="h-3 w-3 shrink-0 text-amber-400" />
+                          <span className="truncate">{displayName}</span>
+                          <span className="text-[10px] text-zinc-500">({members.length})</span>
+                        </button>
+                        <button
+                          type="button"
+                          title={`Manage Environments for ${folder}`}
+                          onClick={() => setEditingEnvFolder(folder)}
+                          className="hidden rounded p-0.5 text-zinc-500 hover:text-emerald-300 group-hover:block"
+                        >
+                          <Globe className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          title={`Add Subfolder inside ${folder}`}
+                          onClick={() => {
+                            setNewFolderPath(`${folder}/`);
+                            setShowNewFolderInput(true);
+                          }}
+                          className="hidden rounded p-0.5 text-zinc-500 hover:text-amber-300 group-hover:block"
+                        >
+                          <FolderPlus className="h-3 w-3" />
+                        </button>
+                      </div>
+                      {!collapsed && members.map((p) => renderServerRow(p, depth * 12 + 12))}
+                    </div>
+                  );
+                })}
+                {rootServers.map((p) => renderServerRow(p, 0))}
+              </>
             );
-          })}
+          })()}
         </div>
       </CollapsibleSidePanel>
 
@@ -502,21 +730,81 @@ export function McpPage({
                 <option value="http">Streamable HTTP / SSE</option>
               </select>
 
-              {project && project.collections.some((c) => (c.environments?.length ?? 0) > 0) && (
-                <div className="rounded border border-zinc-800 bg-zinc-900/70 px-2.5 py-1.5 text-[11px] text-zinc-300">
-                  Active Collection Envs:{' '}
-                  {project.collections
-                    .filter((c) => c.activeEnvironmentId)
-                    .map((c) => {
-                      const ce = (c.environments ?? []).find(
-                        (e) => e.id === c.activeEnvironmentId
-                      );
-                      return ce ? `${c.name}/${ce.name}` : null;
-                    })
-                    .filter(Boolean)
-                    .join(', ') || 'None'}
-                </div>
-              )}
+              <input
+                type="text"
+                list="mcp-folder-options"
+                value={activeProfile.folderPath ?? ''}
+                onChange={(e) => updateProfile({ folderPath: e.target.value })}
+                placeholder="Folder (e.g. Prod/Auth)"
+                title="Assign folder or subfolder (separate with /)"
+                className="w-40 rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-zinc-200 placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none"
+              />
+              <datalist id="mcp-folder-options">
+                {Array.from(
+                  new Set([
+                    ...customFolders,
+                    ...profiles.map((p) => (p.folderPath ?? '').trim()).filter(Boolean),
+                  ])
+                ).map((f) => (
+                  <option key={f} value={f} />
+                ))}
+              </datalist>
+
+              {/* Folder-Specific Environment Selector & Manager */}
+              {(() => {
+                const targetFolder = (activeProfile.folderPath ?? '').trim();
+                const cfg = targetFolder
+                  ? folderEnvsList.find((fe) => fe.folderPath === targetFolder)
+                  : undefined;
+                if (!targetFolder) {
+                  return (
+                    <span className="rounded border border-zinc-800/70 bg-zinc-900/40 px-2 py-1 text-[11px] text-zinc-500">
+                      Assign folder for Folder Envs
+                    </span>
+                  );
+                }
+                return (
+                  <div className="flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-300">
+                    <Globe className="h-3 w-3 text-emerald-400" />
+                    <select
+                      aria-label={`Environment for ${targetFolder}`}
+                      value={cfg?.activeEnvironmentId ?? ''}
+                      onChange={(e) => {
+                        const val = e.target.value || null;
+                        const exists = folderEnvsList.some((fe) => fe.folderPath === targetFolder);
+                        const next = exists
+                          ? folderEnvsList.map((fe) =>
+                              fe.folderPath === targetFolder
+                                ? { ...fe, activeEnvironmentId: val }
+                                : fe
+                            )
+                          : [
+                              ...folderEnvsList,
+                              { folderPath: targetFolder, environments: [], activeEnvironmentId: val },
+                            ];
+                        void persistFolderEnvs(next);
+                      }}
+                      className="bg-transparent text-zinc-200 focus:outline-none"
+                    >
+                      <option value="" className="bg-zinc-900">
+                        {targetFolder}: No Env
+                      </option>
+                      {(cfg?.environments ?? []).map((env) => (
+                        <option key={env.id} value={env.id} className="bg-zinc-900">
+                          {targetFolder} / {env.name}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => setEditingEnvFolder(targetFolder)}
+                      className="ml-1 rounded border border-zinc-700 bg-zinc-950 px-1.5 py-0.5 text-[10px] text-indigo-300 hover:bg-zinc-800"
+                    >
+                      Envs
+                    </button>
+                  </div>
+                );
+              })()}
 
               <button
                 type="button"
@@ -708,7 +996,10 @@ export function McpPage({
                             type="button"
                             onClick={() => {
                               setSelectedTool(t);
-                              setToolArgsJson(seedArgsFromSchema(t.inputSchema));
+                              setToolArgsJson(
+                                activeProfile?.savedToolArgs?.[t.name] ??
+                                  seedArgsFromSchema(t.inputSchema)
+                              );
                               setToolResult(null);
                               setLtResult(null);
                             }}
@@ -850,13 +1141,65 @@ export function McpPage({
 
                       {toolResult && (
                         <div>
-                          <div className="mb-1 text-zinc-400">
-                            Result ({toolResult.durationMs} ms)
+                          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-zinc-400">
+                            <span>Result ({toolResult.durationMs} ms)</span>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPinnedBaseline({
+                                    serverName: session.serverName,
+                                    toolName: selectedTool.name,
+                                    durationMs: toolResult.durationMs,
+                                    payload: unwrapMcpPayload(toolResult.result),
+                                  });
+                                  notify(`Pinned "${selectedTool.name}" result as compare baseline`, 'success');
+                                }}
+                                className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] text-amber-300 hover:bg-zinc-800"
+                              >
+                                <Pin className="h-3 w-3" />
+                                Pin Baseline
+                              </button>
+                              {pinnedBaseline && (
+                                <button
+                                  type="button"
+                                  onClick={() => setShowCompare((v) => !v)}
+                                  className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] transition ${
+                                    showCompare
+                                      ? 'border-indigo-500/50 bg-indigo-500/20 text-indigo-300'
+                                      : 'border-zinc-800 bg-zinc-900 text-zinc-200 hover:bg-zinc-800'
+                                  }`}
+                                >
+                                  <GitCompare className="h-3 w-3" />
+                                  {showCompare ? 'Hide Compare' : `Compare vs ${pinnedBaseline.toolName}`}
+                                </button>
+                              )}
+                            </div>
                           </div>
-                          <RichJsonViewer
-                            data={unwrapMcpPayload(toolResult.result)}
-                            maxHeightClass="max-h-96"
-                          />
+
+                          {showCompare && pinnedBaseline ? (
+                            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                              <div className="rounded border border-amber-500/30 bg-zinc-900/40 p-2">
+                                <div className="mb-1 flex items-center justify-between text-[11px] font-semibold text-amber-300">
+                                  <span>Baseline: {pinnedBaseline.serverName} / {pinnedBaseline.toolName}</span>
+                                  <span>{pinnedBaseline.durationMs} ms</span>
+                                </div>
+                                <RichJsonViewer data={pinnedBaseline.payload} maxHeightClass="max-h-80" />
+                              </div>
+                              <div className="rounded border border-indigo-500/30 bg-zinc-900/40 p-2">
+                                <div className="mb-1 flex items-center justify-between text-[11px] font-semibold text-indigo-300">
+                                  <span>Current: {session.serverName} / {selectedTool.name}</span>
+                                  <span>{toolResult.durationMs} ms</span>
+                                </div>
+                                <RichJsonViewer data={unwrapMcpPayload(toolResult.result)} maxHeightClass="max-h-80" />
+                              </div>
+                            </div>
+                          ) : (
+                            <RichJsonViewer
+                              data={unwrapMcpPayload(toolResult.result)}
+                              maxHeightClass="max-h-96"
+                            />
+                          )}
                         </div>
                       )}
                     </div>
@@ -1072,6 +1415,155 @@ export function McpPage({
           </div>
         )}
       </div>
+
+      {/* Folder-Specific Environments Modal */}
+      {editingEnvFolder && (() => {
+        const cfg: McpFolderEnvs = folderEnvsList.find((fe) => fe.folderPath === editingEnvFolder) ?? {
+          folderPath: editingEnvFolder,
+          environments: [],
+          activeEnvironmentId: null,
+        };
+        const updateFolderCfg = (updated: McpFolderEnvs) => {
+          const exists = folderEnvsList.some((fe) => fe.folderPath === editingEnvFolder);
+          const next = exists
+            ? folderEnvsList.map((fe) => (fe.folderPath === editingEnvFolder ? updated : fe))
+            : [...folderEnvsList, updated];
+          void persistFolderEnvs(next);
+        };
+        const activeColEnv =
+          cfg.environments.find((e) => e.id === cfg.activeEnvironmentId) ?? cfg.environments[0];
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+            <div className="w-full max-w-2xl rounded-xl border border-zinc-800 bg-zinc-950 p-4 shadow-2xl">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-2.5">
+                <div>
+                  <div className="text-sm font-semibold text-zinc-100">
+                    Folder Environments — <span className="font-mono text-amber-400">{editingEnvFolder}</span>
+                  </div>
+                  <p className="text-[11px] text-zinc-500">
+                    Variables scoped to MCP servers inside {editingEnvFolder} (also inherited by subfolders).
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <select
+                    value={cfg.activeEnvironmentId ?? ''}
+                    onChange={(e) =>
+                      updateFolderCfg({ ...cfg, activeEnvironmentId: e.target.value || null })
+                    }
+                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200"
+                  >
+                    <option value="">No Active Env</option>
+                    {cfg.environments.map((env) => (
+                      <option key={env.id} value={env.id}>
+                        {env.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const seenKeys = new Set<string>();
+                      const clonedVars: KeyValuePair[] = [];
+                      for (const existingEnv of cfg.environments) {
+                        for (const v of existingEnv.variables ?? []) {
+                          const k = v.key.trim();
+                          if (!k || seenKeys.has(k)) continue;
+                          seenKeys.add(k);
+                          clonedVars.push({
+                            id: crypto.randomUUID(),
+                            key: k,
+                            value: '',
+                            enabled: true,
+                            secret: v.secret,
+                            description: v.description,
+                          });
+                        }
+                      }
+                      const newEnv = {
+                        id: crypto.randomUUID(),
+                        name: `Env ${cfg.environments.length + 1}`,
+                        variables: clonedVars,
+                      };
+                      updateFolderCfg({
+                        ...cfg,
+                        environments: [...cfg.environments, newEnv],
+                        activeEnvironmentId: newEnv.id,
+                      });
+                    }}
+                    className="inline-flex items-center gap-1 rounded bg-indigo-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-indigo-500"
+                  >
+                    <Plus className="h-3 w-3" /> New Env
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingEnvFolder(null)}
+                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-300 hover:bg-zinc-800"
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+
+              {activeColEnv ? (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <input
+                      type="text"
+                      value={activeColEnv.name}
+                      onChange={(e) =>
+                        updateFolderCfg({
+                          ...cfg,
+                          environments: cfg.environments.map((x) =>
+                            x.id === activeColEnv.id ? { ...x, name: e.target.value } : x
+                          ),
+                        })
+                      }
+                      className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs font-medium text-zinc-100"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateFolderCfg({
+                          ...cfg,
+                          environments: cfg.environments.filter((x) => x.id !== activeColEnv.id),
+                          activeEnvironmentId:
+                            cfg.activeEnvironmentId === activeColEnv.id
+                              ? null
+                              : cfg.activeEnvironmentId,
+                        })
+                      }
+                      className="inline-flex items-center gap-1 rounded border border-rose-500/40 bg-rose-500/15 px-2.5 py-1 text-[11px] text-rose-300 hover:bg-rose-500/25"
+                    >
+                      <Trash2 className="h-3 w-3" /> Delete Env
+                    </button>
+                  </div>
+                  <div className="max-h-72 overflow-y-auto">
+                    <KeyValueEditor
+                      items={activeColEnv.variables}
+                      onChange={(variables) =>
+                        updateFolderCfg({
+                          ...cfg,
+                          environments: cfg.environments.map((x) =>
+                            x.id === activeColEnv.id ? { ...x, variables } : x
+                          ),
+                        })
+                      }
+                      keyPlaceholder="ENV_KEY"
+                      valuePlaceholder="Value"
+                      showSecretToggle
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="py-8 text-center text-xs text-zinc-500">
+                  No environments in <span className="font-mono text-zinc-300">{editingEnvFolder}</span> yet. Click <strong>+ New Env</strong> to create one.
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

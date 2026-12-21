@@ -90,9 +90,11 @@ const CATEGORIES: Array<{
 export function SettingsPage({
   config,
   onSaveConfig,
+  onOpenProjects,
 }: {
   config: GlobalConfig;
   onSaveConfig: (updated: GlobalConfig) => Promise<void>;
+  onOpenProjects?: () => void;
 }) {
   const [category, setCategory] = useState<SettingsCategory>('appearance');
   const [settings, setSettings] = useState<AppSettings>({
@@ -171,6 +173,19 @@ export function SettingsPage({
               </button>
             );
           })}
+
+          {onOpenProjects && (
+            <div className="mt-2 border-t border-zinc-800 pt-2">
+              <button
+                type="button"
+                onClick={onOpenProjects}
+                className="flex w-full items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/60 px-2.5 py-2 text-left text-xs font-medium text-zinc-200 hover:border-indigo-500/50 hover:text-white"
+              >
+                <Database className="h-4 w-4 shrink-0 text-indigo-400" />
+                <span>Workspaces / Projects</span>
+              </button>
+            </div>
+          )}
         </div>
       </CollapsibleSidePanel>
 
@@ -616,24 +631,36 @@ export function SettingsPage({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between border-t border-zinc-800 pt-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800 pt-3">
                   <span className="text-zinc-400">
                     {healthStatus ? (
                       <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 font-mono text-emerald-400">
                         {healthStatus}
                       </span>
                     ) : (
-                      'Verify local Node.js backend status'
+                      'Verify local Node.js backend status or switch workspace'
                     )}
                   </span>
-                  <button
-                    type="button"
-                    onClick={checkHealth}
-                    className="inline-flex items-center gap-1.5 rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-zinc-200 hover:bg-zinc-800"
-                  >
-                    <Activity className="h-3.5 w-3.5 text-emerald-400" />
-                    Check Server Health
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {onOpenProjects && (
+                      <button
+                        type="button"
+                        onClick={onOpenProjects}
+                        className="inline-flex items-center gap-1.5 rounded bg-indigo-600 px-3 py-1.5 font-medium text-white hover:bg-indigo-500"
+                      >
+                        <Database className="h-3.5 w-3.5" />
+                        Manage Workspaces / Projects
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={checkHealth}
+                      className="inline-flex items-center gap-1.5 rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-zinc-200 hover:bg-zinc-800"
+                    >
+                      <Activity className="h-3.5 w-3.5 text-emerald-400" />
+                      Check Server Health
+                    </button>
+                  </div>
                 </div>
               </div>
             )}

@@ -675,7 +675,7 @@ app.post<{ Body: { folderPath: string; content?: string; url?: string; filePath?
       } else if (!specText.trim() && req.body.filePath?.trim()) {
         specText = await fs.readFile(req.body.filePath.trim(), 'utf8');
       }
-      const collection = parseOpenApiSpec(specText);
+      const collection = parseOpenApiSpec(specText, urlToFetch || undefined);
       if (req.body.url?.trim()) {
         collection.importSource = {
           kind: 'url',
@@ -928,6 +928,33 @@ app.put<{ Body: { folderPath: string; profiles: McpServerProfile[] } }>(
     return {
       profiles: await saveMcpProfiles(req.body.folderPath, req.body.profiles),
     };
+  }
+);
+
+app.get<{ Querystring: { folderPath: string } }>('/api/mcp/folder-envs', async (req) => {
+  const fp = req.query.folderPath;
+  if (!fp) return { folderEnvs: [] };
+  try {
+    const raw = await fs.readFile(path.join(fp, 'mcp-folder-envs.json'), 'utf8');
+    const parsed = JSON.parse(raw);
+    return { folderEnvs: Array.isArray(parsed) ? parsed : [] };
+  } catch {
+    return { folderEnvs: [] };
+  }
+});
+
+app.put<{ Body: { folderPath: string; folderEnvs: unknown[] } }>(
+  '/api/mcp/folder-envs',
+  async (req, reply) => {
+    const fp = req.body?.folderPath;
+    if (!fp) return reply.code(400).send({ error: 'folderPath is required' });
+    await fs.mkdir(fp, { recursive: true });
+    await fs.writeFile(
+      path.join(fp, 'mcp-folder-envs.json'),
+      JSON.stringify(req.body.folderEnvs ?? [], null, 2),
+      'utf8'
+    );
+    return { folderEnvs: req.body.folderEnvs ?? [] };
   }
 );
 

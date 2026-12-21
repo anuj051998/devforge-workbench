@@ -1,5 +1,6 @@
 import {
   Activity,
+  Camera,
   ChevronDown,
   Cookie,
   Cpu,
@@ -361,6 +362,7 @@ export function App() {
   const [showProxyCapture, setShowProxyCapture] = useState(false);
   const [showConsole, setShowConsole] = useState(false);
   const [showToolsMenu, setShowToolsMenu] = useState(false);
+  const [showShotMenu, setShowShotMenu] = useState(false);
   const toolsMenuRef = useRef<HTMLDivElement>(null);
   const [consoleLogs, setConsoleLogs] = useState<ConsoleLogEntry[]>([]);
   const [consoleSearch, setConsoleSearch] = useState('');
@@ -469,6 +471,48 @@ export function App() {
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
   }, [page, notify]);
+
+  const captureScreenshot = async (mode: 'clipboard' | 'download') => {
+    setShowShotMenu(false);
+    try {
+      if (!navigator.mediaDevices?.getDisplayMedia) {
+        notify('Screen capture is not supported in this browser context', 'error');
+        return;
+      }
+      const stream = await navigator.mediaDevices.getDisplayMedia({
+        video: { displaySurface: 'browser' } as MediaTrackConstraints,
+        preferCurrentTab: true,
+      } as DisplayMediaStreamOptions & { preferCurrentTab?: boolean });
+      const video = document.createElement('video');
+      video.srcObject = stream;
+      await video.play();
+      await new Promise((r) => setTimeout(r, 120));
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth || window.innerWidth;
+      canvas.height = video.videoHeight || window.innerHeight;
+      const ctx = canvas.getContext('2d');
+      ctx?.drawImage(video, 0, 0, canvas.width, canvas.height);
+      stream.getTracks().forEach((t) => t.stop());
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+      if (!blob) throw new Error('Failed to encode screenshot');
+      if (mode === 'clipboard') {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        notify('Screenshot copied to clipboard!', 'success');
+      } else {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `devforge-screenshot-${Date.now()}.png`;
+        a.click();
+        URL.revokeObjectURL(url);
+        notify('Screenshot downloaded', 'success');
+      }
+    } catch (err) {
+      if ((err as Error)?.name !== 'AbortError' && (err as Error)?.name !== 'NotAllowedError') {
+        notify((err as Error).message || 'Screenshot capture failed', 'error');
+      }
+    }
+  };
 
   const navigate = (next: AppPage | string) => {
     const clean = String(next).replace(/^#\/?/, '');
@@ -1173,19 +1217,6 @@ export function App() {
               </div>
               <button
                 type="button"
-                onClick={() => navigate('projects')}
-                title="Workspaces & Projects"
-                className={`flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] transition ${
-                  page === 'projects'
-                    ? 'border-indigo-500/50 bg-indigo-500/20 text-indigo-300'
-                    : 'border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
-                }`}
-              >
-                <FolderGit2 className="h-3.5 w-3.5" />
-                <span className="hidden xl:inline">Projects</span>
-              </button>
-              <button
-                type="button"
                 onClick={async () => {
                   const next = !showConsole;
                   setShowConsole(next);
@@ -1258,6 +1289,52 @@ export function App() {
               >
                 <Maximize2 className="h-3 w-3 text-indigo-400" />
               </button>
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowShotMenu((v) => !v)}
+                  title="Screenshot & Share"
+                  className="flex h-7 items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2 text-[11px] text-zinc-300 hover:bg-zinc-800"
+                >
+                  <Camera className="h-3.5 w-3.5 text-sky-400" />
+                  <ChevronDown className="h-3 w-3 text-zinc-500" />
+                </button>
+                {showShotMenu && (
+                  <>
+                    <div className="fixed inset-0 z-40" onClick={() => setShowShotMenu(false)} />
+                    <div className="absolute right-0 top-8 z-50 w-56 rounded-lg border border-zinc-800 bg-zinc-950 p-1 shadow-2xl">
+                      <button
+                        type="button"
+                        onClick={() => void captureScreenshot('clipboard')}
+                        className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-zinc-200 hover:bg-zinc-900"
+                      >
+                        <Camera className="h-3.5 w-3.5 text-sky-400" />
+                        Copy Screenshot to Clipboard
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void captureScreenshot('download')}
+                        className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-zinc-200 hover:bg-zinc-900"
+                      >
+                        <Camera className="h-3.5 w-3.5 text-emerald-400" />
+                        Download Screenshot (.png)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowShotMenu(false);
+                          void navigator.clipboard.writeText(window.location.href);
+                          notify('Copied page URL to clipboard', 'success');
+                        }}
+                        className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-zinc-200 hover:bg-zinc-900"
+                      >
+                        <Globe className="h-3.5 w-3.5 text-indigo-400" />
+                        Copy Current Link
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => navigate('about')}
@@ -1476,6 +1553,7 @@ export function App() {
                 const saved = await api.saveConfig(updated);
                 setConfig(saved);
               }}
+              onOpenProjects={() => navigate('projects')}
             />
           )}
         </Suspense>
@@ -1488,7 +1566,11 @@ export function App() {
               activeTab?.tabType === 'request' ? activeTab.request.id : undefined
             }
             activeCollectionId={
-              activeTab?.tabType === 'collection' ? activeTab.collection.id : undefined
+              activeTab?.tabType === 'collection'
+                ? activeTab.collection.id
+                : activeTab?.tabType === 'request' || activeTab?.tabType === 'folder'
+                  ? activeTab.collectionId
+                  : project.collections[0]?.id
             }
             activeFolderId={
               activeTab?.tabType === 'folder' ? activeTab.folder.id : undefined

@@ -309,7 +309,7 @@ export function parsePostmanEnvironment(raw: unknown): Environment {
 // 2. OpenAPI 3.x / Swagger 2.0 Importer (JSON or YAML)
 // ============================================================================
 
-export function parseOpenApiSpec(rawText: string): Collection {
+export function parseOpenApiSpec(rawText: string, sourceUrl?: string): Collection {
   let doc: Record<string, unknown>;
   try {
     doc = JSON.parse(rawText) as Record<string, unknown>;
@@ -325,18 +325,39 @@ export function parseOpenApiSpec(rawText: string): Collection {
   const title = String(info.title ?? 'OpenAPI Collection');
   const description = info.description ? String(info.description) : undefined;
 
+  let sourceOrigin = '';
+  let sourceProto = 'https';
+  if (sourceUrl) {
+    try {
+      const parsed = new URL(sourceUrl);
+      sourceOrigin = parsed.origin;
+      sourceProto = parsed.protocol.replace(':', '') || 'https';
+    } catch {
+      // ignore invalid sourceUrl
+    }
+  }
+
   // Determine baseUrl
-  let baseUrl = 'http://localhost:3000';
+  let baseUrl = sourceOrigin || 'http://localhost:3000';
   if (Array.isArray(doc.servers) && doc.servers.length > 0) {
     const first = doc.servers[0] as Record<string, unknown>;
-    if (first.url) baseUrl = String(first.url);
+    if (first.url) {
+      const rawServer = String(first.url).trim();
+      if (rawServer.startsWith('/') && sourceOrigin) {
+        baseUrl = new URL(rawServer, sourceOrigin).toString().replace(/\/+$/, '');
+      } else {
+        baseUrl = rawServer.replace(/\/+$/, '');
+      }
+    }
   } else if (doc.host) {
     const scheme =
       Array.isArray(doc.schemes) && doc.schemes.length > 0
         ? String(doc.schemes[0])
-        : 'https';
+        : sourceProto;
     const basePath = doc.basePath ? String(doc.basePath) : '';
-    baseUrl = `${scheme}://${String(doc.host)}${basePath}`;
+    baseUrl = `${scheme}://${String(doc.host)}${basePath}`.replace(/\/+$/, '');
+  } else if (sourceOrigin && doc.basePath) {
+    baseUrl = `${sourceOrigin}${String(doc.basePath)}`.replace(/\/+$/, '');
   }
 
   const variables: KeyValuePair[] = [kv('baseUrl', baseUrl, true, 'Base API URL')];

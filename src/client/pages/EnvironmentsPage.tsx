@@ -53,15 +53,33 @@ export function EnvironmentsPage({
 
   const createColEnv = async (col: Collection) => {
     const current = col.environments ?? [];
+    const seenKeys = new Set<string>();
+    const clonedVars = current.flatMap((existing) =>
+      (existing.variables ?? [])
+        .filter((v) => {
+          const k = v.key.trim();
+          if (!k || seenKeys.has(k)) return false;
+          seenKeys.add(k);
+          return true;
+        })
+        .map((v) => ({
+          id: crypto.randomUUID(),
+          key: v.key.trim(),
+          value: '',
+          enabled: true,
+          secret: v.secret,
+          description: v.description,
+        }))
+    );
     const newEnv: Environment = {
       id: crypto.randomUUID(),
       name: `Env ${current.length + 1}`,
-      variables: [],
+      variables: clonedVars,
     };
     const updatedCol: Collection = {
       ...col,
       environments: [...current, newEnv],
-      activeEnvironmentId: col.activeEnvironmentId ?? newEnv.id,
+      activeEnvironmentId: newEnv.id,
     };
     setCollections((prev) => prev.map((c) => (c.id === col.id ? updatedCol : c)));
     setSelectedId(`colenv:${col.id}:${newEnv.id}`);
