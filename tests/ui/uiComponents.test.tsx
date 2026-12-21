@@ -9,6 +9,9 @@ const env = setupDomEnvironment();
 const { ToastProvider } = await import('../../src/client/components/ToastProvider.js');
 const { ContextMenuProvider } = await import('../../src/client/components/ContextMenuProvider.js');
 const { LoadingSpinner } = await import('../../src/client/components/shared/LoadingSpinner.js');
+const { ScopedEnvManager } = await import('../../src/client/components/shared/ScopedEnvManager.js');
+const { VariableInput } = await import('../../src/client/components/shared/VariableInput.js');
+const { KeyValueEditor } = await import('../../src/client/components/KeyValueEditor.js');
 const { realtimeClient } = await import('../../src/client/realtime.js');
 const { HomePage } = await import('../../src/client/pages/HomePage.js');
 const { AboutPage } = await import('../../src/client/pages/AboutPage.js');
@@ -302,7 +305,8 @@ async function mount(node: React.ReactNode) {
 
 function findButton(text: string): HTMLButtonElement {
   const btns = Array.from(container.querySelectorAll('button'));
-  const found = btns.find((b) => b.textContent?.includes(text));
+  const exact = btns.find((b) => b.textContent?.trim() === text);
+  const found = exact ?? btns.find((b) => b.textContent?.includes(text));
   assert.ok(found, `Expected button containing "${text}"`);
   return found;
 }
@@ -623,6 +627,191 @@ test('UI: LogViewerPanel parses NDJSON + stack traces and filters by log level',
 
   await clickButton('ALL (');
   assert.ok(container.textContent?.includes('Parsed Entries (5)'));
+});
+
+test('UI: McpPage New Folder creates folder without moving active server', async () => {
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input.toString();
+    const json = (data: unknown) =>
+      new Response(JSON.stringify(data), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    if (url.startsWith('/api/mcp/profiles') && (!init?.method || init.method === 'GET')) {
+      return json({
+        profiles: [
+          {
+            id: 'srv-a',
+            name: 'Server A',
+            transport: 'http',
+            url: 'http://localhost:3000/mcp',
+            folderPath: 'Folder A',
+            headers: [],
+          },
+        ],
+      });
+    }
+    if (url.startsWith('/api/mcp/folder-envs')) return json({ folderEnvs: [] });
+    if (url.startsWith('/api/mcp/builtin/status')) return json({ running: false, activeSessions: 0 });
+    if (url.startsWith('/api/mcp/dummy/status')) return json({ running: false, port: 4312, url: '' });
+    return json({});
+  }) as typeof fetch;
+
+  console.error('[mcp-f] 1 mounting');
+  await mount(<McpPage folderPath={sampleProject.folderPath} project={sampleProject} />);
+  console.error('[mcp-f] 2 mounted');
+  assert.ok(container.textContent?.includes('Folder A'));
+  assert.ok(container.textContent?.includes('Server A'));
+
+  const newFolderBtn = container.querySelector(
+    'button[title*="New Folder"]'
+  ) as HTMLButtonElement | null;
+  assert.ok(newFolderBtn, 'New Folder button should exist');
+  await act(async () => newFolderBtn.click());
+  await flushPromises();
+  console.error('[mcp-f] 3 opened input');
+
+  const folderInput = container.querySelector(
+    'input[placeholder*="Folder or Parent"]'
+  ) as HTMLInputElement | null;
+  assert.ok(folderInput, 'Folder name input should appear');
+  await act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(env.win.HTMLInputElement.prototype, 'value')!.set!;
+    setter.call(folderInput, 'Folder B');
+    folderInput.dispatchEvent(new env.win.Event('input', { bubbles: true }));
+    folderInput.dispatchEvent(new env.win.Event('change', { bubbles: true }));
+  });
+  await clickButton('Add');
+  console.error('[mcp-f] 4 clicked Add');
+
+  assert.ok(container.textContent?.includes('Folder B'));
+  const folderInputEl = container.querySelector(
+    'input[placeholder="Folder (e.g. Prod/Auth)"]'
+  ) as HTMLInputElement | null;
+  assert.equal(folderInputEl?.value, 'Folder A', 'Active server must remain in Folder A');
+});
+
+test('UI: VariableInput and KeyValueEditor show resolved and unresolved tooltips on hover', async () => {
+  await mount(
+    <VariableInput
+      value="https://{{baseUrl}}/{{missingVar}}"
+      onChangeValue={() => {}}
+      availableVars={{ baseUrl: 'api.example.com' }}
+    />
+  );
+
+  const resolvedSpan = container.querySelector('[data-var-name="baseUrl"]') as HTMLElement | null;
+  assert.ok(resolvedSpan, 'Resolved span should exist');
+  resolvedSpan.getBoundingClientRect = () =>
+    ({ left: 50, right: 120, top: 20, bottom: 40, width: 70, height: 20 } as DOMRect);
+
+  const inputEl = container.querySelector('input') as HTMLInputElement;
+  await act(async () => {
+    inputEl.dispatchEvent(
+      new env.win.MouseEvent('mousemove', { bubbles: true, clientX: 80, clientY: 30 })
+    );
+  });
+  await flushPromises();
+  assert.ok(document.body.textContent?.includes('api.example.com'));
+  assert.ok(document.body.textContent?.includes('Resolved'));
+
+  // KeyValueEditor hover
+  await mount(
+    <KeyValueEditor
+      items={[{ id: 'kv-1', key: 'Auth', value: 'Bearer {{token}}', enabled: true }]}
+      onChange={() => {}}
+      availableVars={{ token: 'tok-xyz-999' }}
+    />
+  );
+  const valInput = container.querySelector('input[name="value-kv-1"]') as HTMLInputElement | null;
+  assert.ok(valInput);
+  valInput.getBoundingClientRect = () =>
+    ({ left: 10, right: 200, top: 50, bottom: 70, width: 190, height: 20 } as DOMRect);
+  await act(async () => {
+    valInput.dispatchEvent(
+      new env.win.MouseEvent('mousemove', { bubbles: true, clientX: 50, clientY: 60 })
+    );
+  });
+  await flushPromises();
+  assert.ok(document.body.textContent?.includes('tok-xyz-999'));
+});
+
+test('UI: ScopedEnvManager clones keys with empty values on New Env and deletes env', async () => {
+  let envs = [
+    {
+      id: 'e1',
+      name: 'Env 1',
+      variables: [{ id: 'v1', key: 'API_KEY', value: 'secret-1', enabled: true }],
+    },
+  ];
+  let activeId: string | null = 'e1';
+
+  const Wrapper = () => {
+    const [list, setList] = React.useState(envs);
+    const [actId, setActId] = React.useState<string | null>(activeId);
+    return (
+      <ScopedEnvManager
+        title="Test Scoped Envs"
+        environments={list}
+        activeEnvironmentId={actId}
+        onChange={(next, nextActive) => {
+          envs = next;
+          activeId = nextActive;
+          setList(next);
+          setActId(nextActive);
+        }}
+      />
+    );
+  };
+
+  await mount(<Wrapper />);
+  await clickButton('New Env');
+  assert.equal(envs.length, 2);
+  assert.equal(activeId, envs[1].id);
+  assert.equal(envs[1].variables[0]?.key, 'API_KEY');
+  assert.equal(envs[1].variables[0]?.value, '');
+
+  await clickButton('Delete Env');
+  assert.equal(envs.length, 1);
+});
+
+test('UI: ContextMenuProvider opens Editor menu on input and Action menu on button', async () => {
+  await mount(
+    <ContextMenuProvider
+      handlers={{
+        onNewRequest: () => {},
+        onOpenCommandPalette: () => {},
+        onOpenFindReplace: () => {},
+        onOpenDevToolbox: () => {},
+        onNavigate: () => {},
+        onSendJsonToTools: () => {},
+      }}
+    >
+      <div>
+        <input type="text" defaultValue='{"a":1}' aria-label="Test input" />
+        <button type="button">Trigger Me</button>
+      </div>
+    </ContextMenuProvider>
+  );
+
+  const inp = container.querySelector('input') as HTMLInputElement;
+  await act(async () => {
+    inp.dispatchEvent(
+      new env.win.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 })
+    );
+  });
+  await flushPromises();
+  assert.ok(container.textContent?.includes('Format JSON'));
+  assert.ok(container.textContent?.includes('Insert {{$guid}}'));
+
+  const btn = findButton('Trigger Me');
+  await act(async () => {
+    btn.dispatchEvent(
+      new env.win.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 30, clientY: 30 })
+    );
+  });
+  await flushPromises();
+  assert.ok(container.textContent?.includes('Copy Label'));
 });
 
 test('UI: Full App renders and top-bar Poll/Live, Console, Search, and Tools buttons work', async () => {

@@ -78,7 +78,7 @@ export function ContextMenuProvider({
   handlers,
 }: {
   children: ReactNode;
-  handlers: AppGlobalHandlers;
+  handlers?: AppGlobalHandlers;
 }) {
   const { notify } = useToast();
   const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
@@ -104,6 +104,7 @@ export function ContextMenuProvider({
   );
 
   const buildGlobalSection = useCallback((): ContextMenuSection => {
+    if (!handlers) return { items: [] };
     return {
       title: 'DevForge',
       items: [
@@ -187,7 +188,8 @@ export function ContextMenuProvider({
       const target = e.target as HTMLElement | null;
       const built: ContextMenuSection[] = [];
 
-      // 1. Editable input / textarea context
+      // 1. Editable input / textarea / CodeMirror editor context
+      const cmContent = target?.closest('.cm-content') as HTMLElement | null;
       if (
         target &&
         (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) &&
@@ -297,7 +299,81 @@ export function ContextMenuProvider({
         );
 
         built.push({ title: 'Editor', items: editItems });
+      } else if (cmContent) {
+        const selectionText = window.getSelection()?.toString() ?? '';
+        const cmText = cmContent.innerText ?? '';
+        const parsedJson = tryParseJson(selectionText || cmText);
+        const cmItems: ContextMenuItem[] = [
+          {
+            id: 'cm-copy',
+            label: 'Copy Selection',
+            shortcut: 'Ctrl+C',
+            icon: Copy,
+            disabled: !selectionText,
+            onClick: () => {
+              void navigator.clipboard.writeText(selectionText);
+              notify('Copied to clipboard', 'success');
+            },
+          },
+          {
+            id: 'cm-copy-all',
+            label: 'Copy All Editor Text',
+            icon: Copy,
+            disabled: !cmText.trim(),
+            onClick: () => {
+              void navigator.clipboard.writeText(cmText);
+              notify('Copied editor text', 'success');
+            },
+          },
+        ];
+        if (parsedJson) {
+          cmItems.push(
+            {
+              id: 'cm-jq',
+              label: 'Query in JSON Query',
+              icon: Braces,
+              onClick: () => handlers.onSendJsonToTools('json-query', parsedJson),
+            },
+            {
+              id: 'cm-cs',
+              label: 'Convert to C# / TS Class',
+              icon: Code2,
+              onClick: () => handlers.onSendJsonToTools('json', parsedJson),
+            }
+          );
+        }
+        built.push({ title: 'Code Editor', items: cmItems });
       } else {
+        const btnOrLink = target?.closest('button, a[href]') as HTMLElement | null;
+        if (btnOrLink) {
+          const label = btnOrLink.textContent?.trim() || btnOrLink.getAttribute('title') || '';
+          const href = btnOrLink.getAttribute('href');
+          const actionItems: ContextMenuItem[] = [
+            {
+              id: 'act-trigger',
+              label: label ? `Trigger "${label.slice(0, 28)}"` : 'Activate',
+              onClick: () => btnOrLink.click(),
+            },
+          ];
+          if (label) {
+            actionItems.push({
+              id: 'act-copy-label',
+              label: 'Copy Label',
+              icon: Copy,
+              onClick: () => void navigator.clipboard.writeText(label),
+            });
+          }
+          if (href) {
+            actionItems.push({
+              id: 'act-copy-href',
+              label: 'Copy Link',
+              icon: Copy,
+              onClick: () => void navigator.clipboard.writeText(href),
+            });
+          }
+          built.push({ title: 'Action', items: actionItems });
+        }
+
         // 2. Selected text on page
         const selectionText = window.getSelection()?.toString() ?? '';
         if (selectionText.trim()) {
@@ -366,7 +442,7 @@ export function ContextMenuProvider({
         <div
           ref={menuRef}
           style={{ left: menuPos.x, top: menuPos.y }}
-          className="fixed z-[9999] min-w-56 max-w-72 rounded-xl border border-zinc-800 bg-zinc-950/95 py-1.5 shadow-2xl backdrop-blur-md"
+          className="fixed z-[9999] max-h-[80vh] min-w-56 max-w-72 overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-950/95 py-1.5 shadow-2xl backdrop-blur-md"
         >
           {sections.map((sec, sIdx) => (
             <div key={sIdx}>
