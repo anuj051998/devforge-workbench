@@ -4,6 +4,9 @@ export type WorkbenchTabId =
   | 'diff'
   | 'json'
   | 'folder-compare'
+  | 'svg-color-studio'
+  | 'text-transformer'
+  | 'log-viewer'
   | 'toolbox';
 
 export interface JsonQueryResult {

@@ -46,57 +46,51 @@ import type { ToolsSeed } from '../shared/workbenchTypes';
 import type { WorkbenchTabId } from '../shared/workbenchTypes';
 import { api } from './api';
 import { CollectionEditor } from './components/CollectionEditor';
-import { CommandPalette } from './components/CommandPalette';
 import { ContextMenuProvider, useAppContextMenu } from './components/ContextMenuProvider';
-import { CookieJarDrawer } from './components/CookieJarDrawer';
 import { ConfirmDialog, PromptDialog } from './components/Dialogs';
-import { DevToolboxModal } from './components/DevToolboxModal';
-import { FindReplaceModal } from './components/FindReplaceModal';
 import { FolderEditor } from './components/FolderEditor';
-import { LoadTestModal } from './components/LoadTestModal';
-import { ImportModal } from './components/Modals';
-import { ProxyCaptureDrawer } from './components/ProxyCaptureDrawer';
 import { RequestEditor } from './components/RequestEditor';
 import { ResizableSplit } from './components/ResizableSplit';
 import { ResponseViewer } from './components/ResponseViewer';
 import { GlobalRichTooltip } from './components/shared/GlobalRichTooltip';
+import { LoadingSpinner } from './components/shared/LoadingSpinner';
 import { methodColor, Sidebar } from './components/Sidebar';
 import { useToast } from './components/ToastProvider';
-import { useRealtimeEvent, useRealtimeStatus } from './realtime';
+import { realtimeClient, useRealtimeEvent, useRealtimeStatus } from './realtime';
 import { UNIFIED_CATEGORIES, UNIFIED_TOOLS, usePinnedTools } from './toolRegistry';
 
 const EnvironmentsPage = lazy(() =>
   import('./pages/EnvironmentsPage').then((m) => ({ default: m.EnvironmentsPage }))
 );
 const FlowsPage = lazy(() =>
-  import('./pages/FlowsPage').then((m) => ({ default: m.FlowsPage }))
+  import('./tools/flows').then((m) => ({ default: m.FlowsPage }))
 );
 const GrpcPage = lazy(() =>
-  import('./pages/GrpcPage').then((m) => ({ default: m.GrpcPage }))
+  import('./tools/grpc').then((m) => ({ default: m.GrpcPage }))
 );
 const LoadTestPage = lazy(() =>
-  import('./pages/LoadTestPage').then((m) => ({ default: m.LoadTestPage }))
+  import('./tools/load-test').then((m) => ({ default: m.LoadTestPage }))
 );
 const McpPage = lazy(() =>
-  import('./pages/McpPage').then((m) => ({ default: m.McpPage }))
+  import('./tools/mcp').then((m) => ({ default: m.McpPage }))
 );
 const MockPage = lazy(() =>
-  import('./pages/MockPage').then((m) => ({ default: m.MockPage }))
+  import('./tools/mock').then((m) => ({ default: m.MockPage }))
 );
 const MonitorsPage = lazy(() =>
-  import('./pages/MonitorsPage').then((m) => ({ default: m.MonitorsPage }))
+  import('./tools/monitors').then((m) => ({ default: m.MonitorsPage }))
 );
 const ProjectsPage = lazy(() =>
   import('./pages/ProjectsPage').then((m) => ({ default: m.ProjectsPage }))
 );
 const RunnerPage = lazy(() =>
-  import('./pages/RunnerPage').then((m) => ({ default: m.RunnerPage }))
+  import('./tools/runner').then((m) => ({ default: m.RunnerPage }))
 );
 const SettingsPage = lazy(() =>
   import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage }))
 );
 const WsPage = lazy(() =>
-  import('./pages/WsPage').then((m) => ({ default: m.WsPage }))
+  import('./tools/ws').then((m) => ({ default: m.WsPage }))
 );
 const ToolsPage = lazy(() =>
   import('./pages/ToolsPage').then((m) => ({ default: m.ToolsPage }))
@@ -106,6 +100,27 @@ const HomePage = lazy(() =>
 );
 const AboutPage = lazy(() =>
   import('./pages/AboutPage').then((m) => ({ default: m.AboutPage }))
+);
+const CommandPalette = lazy(() =>
+  import('./components/CommandPalette').then((m) => ({ default: m.CommandPalette }))
+);
+const CookieJarDrawer = lazy(() =>
+  import('./components/CookieJarDrawer').then((m) => ({ default: m.CookieJarDrawer }))
+);
+const DevToolboxModal = lazy(() =>
+  import('./tools/dev-toolbox').then((m) => ({ default: m.DevToolboxModal }))
+);
+const FindReplaceModal = lazy(() =>
+  import('./components/FindReplaceModal').then((m) => ({ default: m.FindReplaceModal }))
+);
+const LoadTestModal = lazy(() =>
+  import('./components/LoadTestModal').then((m) => ({ default: m.LoadTestModal }))
+);
+const ImportModal = lazy(() =>
+  import('./components/Modals').then((m) => ({ default: m.ImportModal }))
+);
+const ProxyCaptureDrawer = lazy(() =>
+  import('./components/ProxyCaptureDrawer').then((m) => ({ default: m.ProxyCaptureDrawer }))
 );
 
 type AppPage =
@@ -914,6 +929,7 @@ export function App() {
   useEffect(() => {
     if (!project?.folderPath) return;
     const timer = setInterval(async () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       try {
         const { stamp } = await api.watchProject(project.folderPath);
         if (lastWatchStamp.current > 0 && stamp > lastWatchStamp.current) {
@@ -924,7 +940,7 @@ export function App() {
       } catch {
         // ignore
       }
-    }, 4000);
+    }, 15000);
     return () => clearInterval(timer);
   }, [project?.folderPath]);
 
@@ -1200,21 +1216,41 @@ export function App() {
             </button>
 
             <div className="flex shrink-0 items-center gap-1">
-              <div
-                title={`Backend Socket: ${realtimeStatus} (${realtimeEventCount} live events)`}
-                className="flex h-7 items-center gap-1 rounded-md border border-zinc-800/80 bg-zinc-900/60 px-2 text-[10px] font-medium text-zinc-400"
+              <button
+                type="button"
+                onClick={() => {
+                  if (realtimeClient.isLiveEnabled()) {
+                    void realtimeClient.disableLiveSocket();
+                  } else {
+                    void realtimeClient.enableLiveSocket();
+                  }
+                }}
+                title={
+                  realtimeStatus === 'connected'
+                    ? `Live WebSocket connected (${realtimeEventCount} events) — click to switch to low-resource Polling`
+                    : `Polling mode (${realtimeStatus}, ${realtimeEventCount} events) — click to enable Live WebSocket`
+                }
+                className="flex h-7 items-center gap-1 rounded-md border border-zinc-800/80 bg-zinc-900/60 px-2 text-[10px] font-medium text-zinc-400 transition hover:border-zinc-700 hover:text-zinc-200"
               >
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
                     realtimeStatus === 'connected'
                       ? 'bg-emerald-400'
-                      : realtimeStatus === 'connecting'
-                        ? 'bg-amber-400 animate-pulse'
-                        : 'bg-rose-400 animate-pulse'
+                      : realtimeStatus === 'polling'
+                        ? 'bg-sky-400'
+                        : realtimeStatus === 'connecting'
+                          ? 'bg-amber-400 animate-pulse'
+                          : 'bg-rose-400 animate-pulse'
                   }`}
                 />
-                <span className="hidden sm:inline">{realtimeStatus === 'connected' ? 'Live' : 'Sync'}</span>
-              </div>
+                <span className="hidden sm:inline">
+                  {realtimeStatus === 'connected'
+                    ? 'Live'
+                    : realtimeStatus === 'polling'
+                      ? 'Poll'
+                      : 'Sync'}
+                </span>
+              </button>
               <button
                 type="button"
                 onClick={async () => {
@@ -1379,13 +1415,7 @@ export function App() {
 
       {/* Route Views */}
       {page !== 'http' ? (
-        <Suspense
-          fallback={
-            <div className="flex flex-1 items-center justify-center bg-zinc-950 text-xs text-zinc-500">
-              Loading module...
-            </div>
-          }
-        >
+        <Suspense fallback={<LoadingSpinner label="Loading module..." />}>
           {page === 'home' ? (
             <HomePage onNavigate={navigate} />
           ) : page === 'about' ? (
@@ -2386,74 +2416,84 @@ export function App() {
       </div>
 
       {showImportModal && (
-        <ImportModal
-          folderPath={project.folderPath}
-          onClose={() => setShowImportModal(false)}
-          onImportedCollection={(col) => {
-            setProject((prev) =>
-              prev ? { ...prev, collections: [...prev.collections, col] } : prev
-            );
-            notify(`Imported collection "${col.name}"`, 'success');
-          }}
-          onImportedEnvironment={(env) => {
-            setProject((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    environments: [...prev.environments, env],
-                    activeEnvironmentId: env.id,
-                  }
-                : prev
-            );
-            notify(`Imported environment "${env.name}"`, 'success');
-          }}
-          onImportedWorkspace={(updatedProject) => {
-            setProject(updatedProject);
-            notify(`Imported workspace "${updatedProject.name}"`, 'success');
-          }}
-          onImportedCurl={(req) => {
-            openRequestInTab(req);
-            notify('Imported cURL request', 'success');
-          }}
-        />
+        <Suspense fallback={<LoadingSpinner overlay label="Loading import..." />}>
+          <ImportModal
+            folderPath={project.folderPath}
+            onClose={() => setShowImportModal(false)}
+            onImportedCollection={(col) => {
+              setProject((prev) =>
+                prev ? { ...prev, collections: [...prev.collections, col] } : prev
+              );
+              notify(`Imported collection "${col.name}"`, 'success');
+            }}
+            onImportedEnvironment={(env) => {
+              setProject((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      environments: [...prev.environments, env],
+                      activeEnvironmentId: env.id,
+                    }
+                  : prev
+              );
+              notify(`Imported environment "${env.name}"`, 'success');
+            }}
+            onImportedWorkspace={(updatedProject) => {
+              setProject(updatedProject);
+              notify(`Imported workspace "${updatedProject.name}"`, 'success');
+            }}
+            onImportedCurl={(req) => {
+              openRequestInTab(req);
+              notify('Imported cURL request', 'success');
+            }}
+          />
+        </Suspense>
       )}
 
       {showLoadTestModal && activeTab && activeTab.tabType === 'request' && (
-        <LoadTestModal
-          request={activeTab.request}
-          collectionId={activeTab.collectionId}
-          folderPath={project.folderPath}
-          onClose={() => setShowLoadTestModal(false)}
-        />
+        <Suspense fallback={<LoadingSpinner overlay label="Loading load test..." />}>
+          <LoadTestModal
+            request={activeTab.request}
+            collectionId={activeTab.collectionId}
+            folderPath={project.folderPath}
+            onClose={() => setShowLoadTestModal(false)}
+          />
+        </Suspense>
       )}
 
       {showCommandPalette && (
-        <CommandPalette
-          project={project}
-          features={appSettings.features}
-          onClose={() => setShowCommandPalette(false)}
-          onNavigate={navigate}
-          onSelectRequest={(req, colId) => openRequestInTab(req, colId)}
-        />
+        <Suspense fallback={<LoadingSpinner overlay label="Loading search..." />}>
+          <CommandPalette
+            project={project}
+            features={appSettings.features}
+            onClose={() => setShowCommandPalette(false)}
+            onNavigate={navigate}
+            onSelectRequest={(req, colId) => openRequestInTab(req, colId)}
+          />
+        </Suspense>
       )}
 
       {showFindReplace && (
-        <FindReplaceModal
-          project={project}
-          onClose={() => setShowFindReplace(false)}
-          onUpdatedProject={setProject}
-          onSelectRequest={(req, colId) => {
-            navigate('http');
-            openRequestInTab(req, colId);
-          }}
-        />
+        <Suspense fallback={<LoadingSpinner overlay label="Loading find & replace..." />}>
+          <FindReplaceModal
+            project={project}
+            onClose={() => setShowFindReplace(false)}
+            onUpdatedProject={setProject}
+            onSelectRequest={(req, colId) => {
+              navigate('http');
+              openRequestInTab(req, colId);
+            }}
+          />
+        </Suspense>
       )}
 
       {showDevToolbox && (
-        <DevToolboxModal
-          activeRequest={activeTab?.tabType === 'request' ? activeTab.request : null}
-          onClose={() => setShowDevToolbox(false)}
-        />
+        <Suspense fallback={<LoadingSpinner overlay label="Loading dev toolbox..." />}>
+          <DevToolboxModal
+            activeRequest={activeTab?.tabType === 'request' ? activeTab.request : null}
+            onClose={() => setShowDevToolbox(false)}
+          />
+        </Suspense>
       )}
 
       {promptState && (
@@ -2489,30 +2529,34 @@ export function App() {
       )}
 
       {showCookieJar && (
-        <CookieJarDrawer
-          folderPath={project.folderPath}
-          onClose={() => setShowCookieJar(false)}
-        />
+        <Suspense fallback={<LoadingSpinner overlay label="Loading cookie jar..." />}>
+          <CookieJarDrawer
+            folderPath={project.folderPath}
+            onClose={() => setShowCookieJar(false)}
+          />
+        </Suspense>
       )}
 
       {showProxyCapture && (
-        <ProxyCaptureDrawer
-          folderPath={project.folderPath}
-          collections={project.collections}
-          onSavedCollection={(updatedCol) => {
-            setProject((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    collections: prev.collections.map((c) =>
-                      c.id === updatedCol.id ? updatedCol : c
-                    ),
-                  }
-                : prev
-            );
-          }}
-          onClose={() => setShowProxyCapture(false)}
-        />
+        <Suspense fallback={<LoadingSpinner overlay label="Loading proxy capture..." />}>
+          <ProxyCaptureDrawer
+            folderPath={project.folderPath}
+            collections={project.collections}
+            onSavedCollection={(updatedCol) => {
+              setProject((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      collections: prev.collections.map((c) =>
+                        c.id === updatedCol.id ? updatedCol : c
+                      ),
+                    }
+                  : prev
+              );
+            }}
+            onClose={() => setShowProxyCapture(false)}
+          />
+        </Suspense>
       )}
 
       {showConsole && (

@@ -7,6 +7,21 @@ export default defineConfig({
   build: {
     outDir: 'dist/client',
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          mermaid: ['mermaid'],
+          codemirror: [
+            'codemirror',
+            '@codemirror/state',
+            '@codemirror/view',
+            '@codemirror/lint',
+            '@codemirror/theme-one-dark',
+          ],
+          charts: ['chart.js', 'react-chartjs-2'],
+        },
+      },
+    },
   },
   server: {
     host: true,

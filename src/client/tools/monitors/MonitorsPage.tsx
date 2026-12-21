@@ -1,0 +1,261 @@
+﻿import { Activity, CheckCircle2, Play, Plus, Trash2, XCircle } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import type { ApiFlow, MonitorConfig, MonitorRunRecord, ProjectData } from '../../../shared/types';
+import { api } from '../../api';
+import { ToggleSwitch } from '../../components/shared/ToggleSwitch';
+import { InfoHint } from '../../components/shared/InfoHint';
+import { useToast } from '../../components/ToastProvider';
+
+export function MonitorsPage({ project }: { project: ProjectData }) {
+  const [monitors, setMonitors] = useState<MonitorConfig[]>([]);
+  const [runs, setRuns] = useState<MonitorRunRecord[]>([]);
+  const [flows, setFlows] = useState<ApiFlow[]>([]);
+  const [monFilter, setMonFilter] = useState('');
+  const { notify } = useToast();
+
+  useEffect(() => {
+    api.getMonitors(project.folderPath).then((res) => {
+      setMonitors(res.monitors);
+      setRuns(res.runs);
+    });
+    api.getFlows(project.folderPath).then((res) => setFlows(res.flows));
+  }, [project.folderPath]);
+
+  useEffect(() => {
+    if (!monitors.some((m) => m.enabled)) return;
+    const timer = setInterval(async () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      try {
+        const res = await api.getMonitorRuns();
+        setRuns(res.runs);
+      } catch {
+        // ignore
+      }
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [monitors]);
+
+  const persist = async (next: MonitorConfig[]) => {
+    setMonitors(next);
+    await api.saveMonitors(project.folderPath, next);
+  };
+
+  const addMonitor = async () => {
+    const firstCol = project.collections[0];
+    const m: MonitorConfig = {
+      id: crypto.randomUUID(),
+      name: `Monitor ${monitors.length + 1}`,
+      targetType: firstCol ? 'collection' : 'flow',
+      targetId: firstCol?.id ?? flows[0]?.id ?? '',
+      intervalSec: 60,
+      enabled: false,
+    };
+    await persist([...monitors, m]);
+    notify('Added monitor', 'success');
+  };
+
+  return (
+    <div className="flex flex-1 flex-col overflow-y-auto bg-zinc-950 p-6 text-xs">
+      <div className="flex w-full flex-col gap-5">
+        <div className="flex items-center justify-between border-b border-zinc-800 pb-4">
+          <div className="flex items-center gap-2.5">
+            <Activity className="h-5 w-5 text-emerald-400" />
+            <div>
+              <h1 className="inline-flex items-center gap-2 text-lg font-bold text-zinc-100">
+                Scheduled Monitors
+                <InfoHint
+                  title="How Scheduled Monitors Work"
+                  align="left"
+                  description="Monitors run any Collection or API Flow locally on your chosen interval (1m–60m) while LocalPost is running, recording pass/fail status and latency."
+                  example={'Interval: 5m -> runs all requests & pm.test assertions every 5 minutes'}
+                />
+              </h1>
+              <p className="text-zinc-500">
+                Run collections or API flows automatically on a local schedule while LocalPost is open.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={addMonitor}
+            className="inline-flex items-center gap-1.5 rounded bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-500"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            New Monitor
+          </button>
+        </div>
+
+        <div className="flex flex-col gap-2.5">
+          {monitors.length > 0 && (
+            <input
+              type="text"
+              value={monFilter}
+              onChange={(e) => setMonFilter(e.target.value)}
+              placeholder="Filter monitors..."
+              className="w-64 rounded border border-zinc-800 bg-zinc-900/60 px-2.5 py-1.5 text-xs text-zinc-200 placeholder:text-zinc-600"
+            />
+          )}
+          {monitors.length === 0 ? (
+            <div className="rounded-lg border border-zinc-800 bg-zinc-900/30 p-6 text-center text-zinc-500">
+              No monitors configured yet. Click &ldquo;New Monitor&rdquo; to schedule a Collection or Flow.
+            </div>
+          ) : (
+            monitors
+              .filter(
+                (m) =>
+                  !monFilter.trim() ||
+                  m.name.toLowerCase().includes(monFilter.trim().toLowerCase())
+              )
+              .map((m) => (
+              <div
+                key={m.id}
+                className="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/30 p-3"
+              >
+                <ToggleSwitch
+                  checked={m.enabled}
+                  ariaLabel="Enable scheduled run"
+                  onChange={(enabled) =>
+                    persist(
+                      monitors.map((x) =>
+                        x.id === m.id ? { ...x, enabled } : x
+                      )
+                    )
+                  }
+                />
+                <input
+                  type="text"
+                  value={m.name}
+                  onChange={(e) =>
+                    persist(
+                      monitors.map((x) =>
+                        x.id === m.id ? { ...x, name: e.target.value } : x
+                      )
+                    )
+                  }
+                  className="w-40 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-semibold text-zinc-100"
+                />
+                <select
+                  value={m.targetType}
+                  onChange={(e) => {
+                    const targetType = e.target.value as 'collection' | 'flow';
+                    const targetId =
+                      targetType === 'collection'
+                        ? (project.collections[0]?.id ?? '')
+                        : (flows[0]?.id ?? '');
+                    persist(
+                      monitors.map((x) =>
+                        x.id === m.id ? { ...x, targetType, targetId } : x
+                      )
+                    );
+                  }}
+                  className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-zinc-200"
+                >
+                  <option value="collection">Collection</option>
+                  <option value="flow">API Flow</option>
+                </select>
+                <select
+                  value={m.targetId}
+                  onChange={(e) =>
+                    persist(
+                      monitors.map((x) =>
+                        x.id === m.id ? { ...x, targetId: e.target.value } : x
+                      )
+                    )
+                  }
+                  className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-zinc-100"
+                >
+                  {(m.targetType === 'collection' ? project.collections : flows).map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+                <label className="flex items-center gap-1 text-zinc-400">
+                  Every
+                  <input
+                    type="number"
+                    min={10}
+                    max={3600}
+                    value={m.intervalSec}
+                    onChange={(e) =>
+                      persist(
+                        monitors.map((x) =>
+                          x.id === m.id
+                            ? { ...x, intervalSec: Number(e.target.value) || 60 }
+                            : x
+                        )
+                      )
+                    }
+                    className="w-16 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 font-mono text-zinc-100"
+                  />
+                  s
+                </label>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const res = await api.runMonitorOnce(project.folderPath, m);
+                    setRuns(res.runs);
+                    notify(
+                      `${m.name}: ${res.record.summary}`,
+                      res.record.ok ? 'success' : 'error'
+                    );
+                  }}
+                  className="inline-flex items-center gap-1 rounded bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-500"
+                >
+                  <Play className="h-3 w-3 fill-current" />
+                  Run Now
+                </button>
+                <button
+                  type="button"
+                  onClick={() => persist(monitors.filter((x) => x.id !== m.id))}
+                  className="rounded p-1.5 text-zinc-500 hover:text-rose-400"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Run History */}
+        <div className="rounded-lg border border-zinc-800 bg-zinc-900/30 p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="font-semibold text-zinc-200">Recent Monitor Runs ({runs.length})</h2>
+            {runs.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setRuns([])}
+                className="text-zinc-500 hover:text-rose-400"
+              >
+                Clear View
+              </button>
+            )}
+          </div>
+          {runs.length === 0 ? (
+            <div className="text-zinc-500">No monitor runs yet.</div>
+          ) : (
+            <div className="flex max-h-64 flex-col gap-1.5 overflow-y-auto">
+              {runs.map((r) => (
+                <div
+                  key={r.id}
+                  className="flex items-center justify-between rounded border border-zinc-800/80 bg-zinc-950/60 px-3 py-2 font-mono text-[11px]"
+                >
+                  <div className="flex items-center gap-2">
+                    {r.ok ? (
+                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                    ) : (
+                      <XCircle className="h-3.5 w-3.5 text-rose-400" />
+                    )}
+                    <span className="text-zinc-500">{r.timestamp.slice(11, 19)}</span>
+                    <span className="text-zinc-200">{r.summary}</span>
+                  </div>
+                  <span className="text-zinc-400">{r.durationMs}ms</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

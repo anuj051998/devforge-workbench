@@ -1,10 +1,42 @@
 import type { Server as HttpServer } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
-import type { RealtimeEvent } from '../shared/types.js';
+import type { RealtimeChannel, RealtimeEvent } from '../shared/types.js';
 
 let wss: WebSocketServer | null = null;
 let heartbeatTimer: NodeJS.Timeout | null = null;
 const subscribers = new Set<(event: RealtimeEvent) => void>();
+
+const MAX_EVENT_BUFFER = 200;
+let latestSeq = 0;
+const eventBuffer: Array<{ seq: number; event: RealtimeEvent }> = [];
+
+export function isRealtimeBusActive(): boolean {
+  return wss !== null;
+}
+
+export function getLatestRealtimeSeq(): number {
+  return latestSeq;
+}
+
+export function pollRealtimeEvents(
+  since = 0,
+  channels?: Set<RealtimeChannel>
+): {
+  seq: number;
+  events: RealtimeEvent[];
+  liveActive: boolean;
+  clientCount: number;
+} {
+  const filtered = eventBuffer
+    .filter((entry) => entry.seq > since && (!channels || channels.has(entry.event.channel)))
+    .map((entry) => entry.event);
+  return {
+    seq: latestSeq,
+    events: filtered,
+    liveActive: wss !== null,
+    clientCount: wss?.clients.size ?? 0,
+  };
+}
 
 export function initRealtimeBus(server: HttpServer): WebSocketServer {
   if (wss) return wss;
@@ -54,6 +86,11 @@ export function closeRealtimeBus(): void {
 }
 
 export function emitRealtime(event: RealtimeEvent): void {
+  latestSeq += 1;
+  eventBuffer.push({ seq: latestSeq, event });
+  if (eventBuffer.length > MAX_EVENT_BUFFER) {
+    eventBuffer.splice(0, eventBuffer.length - MAX_EVENT_BUFFER);
+  }
   for (const fn of subscribers) {
     try {
       fn(event);

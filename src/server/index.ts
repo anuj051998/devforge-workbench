@@ -1,12 +1,10 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { exec } from 'node:child_process';
-import { existsSync, statSync, readdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import fastifyStatic from '@fastify/static';
 import Fastify from 'fastify';
 import { fetch as undiciFetch, request as undiciRequest } from 'undici';
@@ -38,15 +36,9 @@ import {
   stopDummyMcpServer,
 } from './dummyMcpServer.js';
 import { getCookies, saveCookies } from './cookieJar.js';
-import { exportCollectionAsBackendStub, exportCollectionAsTypedSdk } from './codeExporter.js';
-import { createLocalPostMcpServer } from './localpostMcpServer.js';
-import { exportCollectionAsOpenApi } from './openApiExporter.js';
-import { autoWireFlowFromCollection } from './flowAutoWirer.js';
-import { runRaceBarrierTest, runSecurityFuzzProbe } from './fuzzRunner.js';
 import { serviceBusEmulator } from './serviceBusEmulator.js';
 import { runApiFlow } from './flowRunner.js';
 import { pickNativeFolder } from './folderPicker.js';
-import { inspectProto, invokeGrpcUnary } from './grpcManager.js';
 import { executeHttpRequest } from './httpRunner.js';
 import {
   fetchOpenApiSpecFromUrl,
@@ -58,7 +50,6 @@ import {
   parsePostmanCollection,
   parsePostmanEnvironment,
 } from './importers.js';
-import { runLoadTest } from './loadTester.js';
 import {
   generateMocksFromOpenApi,
   getMockServerStatus,
@@ -92,7 +83,15 @@ import {
   stopProxyCapture,
   toHttpRequestItem,
 } from './proxyCapture.js';
-import { closeRealtimeBus, emitRealtime, initRealtimeBus } from './realtimeBus.js';
+import {
+  closeRealtimeBus,
+  emitRealtime,
+  getLatestRealtimeSeq,
+  getRealtimeClientCount,
+  initRealtimeBus,
+  isRealtimeBusActive,
+  pollRealtimeEvents,
+} from './realtimeBus.js';
 import { runScriptAsync } from './scriptRunner.js';
 import { validateJsonSchema } from './schemaValidator.js';
 import { connectSse, disconnectSse, getSseState } from './sseManager.js';
@@ -156,29 +155,43 @@ Usage:
     await rememberFolder(dataFolder, projectName);
 
     const targetCjs = path.join(baseDir, 'devforge.cjs');
-    const currentScript = process.argv[1] ? await fs.realpath(process.argv[1]).catch(() => '') : '';
-    let copiedCjs = false;
-    if (
-      currentScript &&
-      currentScript.endsWith('.cjs') &&
-      path.resolve(currentScript) !== path.resolve(targetCjs)
-    ) {
-      await fs.copyFile(currentScript, targetCjs);
-      copiedCjs = true;
+    const serverEntryPath = path.join(__dirname, 'index.js');
+    let wroteLauncher = false;
+    if (existsSync(serverEntryPath)) {
+      const launcherCode = `#!/usr/bin/env node
+const { pathToFileURL } = require('node:url');
+process.env.DEVFORGE_PACKAGED = '1';
+let entry;
+try {
+  entry = require.resolve('devforge-workbench/dist/server/index.js');
+} catch {
+  entry = ${JSON.stringify(serverEntryPath)};
+}
+import(pathToFileURL(entry).href).catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
+`;
+      await fs.writeFile(targetCjs, launcherCode, 'utf8');
+      wroteLauncher = true;
     }
 
     console.log(`\nInitialized DevForge Workbench in: ${baseDir}`);
-    if (copiedCjs) {
-      console.log(`  - Bundle: ${targetCjs}`);
+    if (wroteLauncher) {
+      console.log(`  - Launcher: ${targetCjs}`);
     }
-    console.log(`  - Data:   ${dataFolder}`);
+    console.log(`  - Data:     ${dataFolder}`);
     console.log('\nStart the server:');
-    console.log(copiedCjs ? '  node devforge.cjs start' : '  npx devforge-workbench start');
+    console.log(wroteLauncher ? '  node devforge.cjs start' : '  npx devforge-workbench start');
     console.log('');
     return true;
   }
 
   if (args[0] === 'mcp') {
+    const [{ createLocalPostMcpServer }, { StdioServerTransport }] = await Promise.all([
+      import('./localpostMcpServer.js'),
+      import('@modelcontextprotocol/sdk/server/stdio.js'),
+    ]);
     const server = createLocalPostMcpServer();
     const transport = new StdioServerTransport();
     await server.connect(transport);
@@ -281,7 +294,8 @@ Usage:
 }
 
 const __dirname =
-  typeof __LOCALPOST_EMBEDDED_HTML__ === 'string'
+  typeof __LOCALPOST_EMBEDDED_HTML__ === 'string' &&
+  __LOCALPOST_EMBEDDED_HTML__.length > 0
     ? process.cwd()
     : path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 4310);
@@ -876,6 +890,7 @@ app.post<{ Body: LoadTestPayload & { runId?: string } }>('/api/load-test', async
 
   const inheritedAuth = req.body.folderAuth ?? collection?.auth;
   try {
+    const { runLoadTest } = await import('./loadTester.js');
     const result = await runLoadTest({
       request: req.body.request,
       vars,
@@ -1255,9 +1270,10 @@ app.get<{ Querystring: { folderPath: string } }>('/api/projects/watch', async (r
   for (const sub of ['collections', 'environments']) {
     const dir = path.join(resolved, sub);
     try {
-      for (const entry of readdirSync(dir)) {
+      const entries = await fs.readdir(dir);
+      for (const entry of entries) {
         if (entry.endsWith('.json')) {
-          const st = statSync(path.join(dir, entry));
+          const st = await fs.stat(path.join(dir, entry));
           stamp = Math.max(stamp, st.mtimeMs);
         }
       }
@@ -1760,6 +1776,7 @@ app.get<{ Params: { id: string }; Querystring: { folderPath?: string } }>(
     if (!col) {
       return reply.code(404).send({ error: 'Collection not found' });
     }
+    const { exportCollectionAsOpenApi } = await import('./openApiExporter.js');
     return { openapi: exportCollectionAsOpenApi(col) };
   }
 );
@@ -1774,6 +1791,7 @@ app.get<{ Params: { id: string }; Querystring: { folderPath?: string } }>(
     const project = await ensureProjectFolder(folderPath);
     const col = project.collections.find((c) => c.id === req.params.id);
     if (!col) return reply.code(404).send({ error: 'Collection not found' });
+    const { exportCollectionAsTypedSdk } = await import('./codeExporter.js');
     return { code: exportCollectionAsTypedSdk(col) };
   }
 );
@@ -1788,6 +1806,7 @@ app.get<{ Params: { id: string }; Querystring: { folderPath?: string } }>(
     const project = await ensureProjectFolder(folderPath);
     const col = project.collections.find((c) => c.id === req.params.id);
     if (!col) return reply.code(404).send({ error: 'Collection not found' });
+    const { exportCollectionAsBackendStub } = await import('./codeExporter.js');
     return { code: exportCollectionAsBackendStub(col) };
   }
 );
@@ -1798,6 +1817,7 @@ app.post<{ Body: { folderPath: string; collectionId: string; name?: string } }>(
     const project = await ensureProjectFolder(req.body.folderPath);
     const col = project.collections.find((c) => c.id === req.body.collectionId);
     if (!col) return reply.code(404).send({ error: 'Collection not found' });
+    const { autoWireFlowFromCollection } = await import('./flowAutoWirer.js');
     const flow = autoWireFlowFromCollection(col, req.body.name);
     const existing = await getFlows(project.folderPath);
     await saveFlows(project.folderPath, [...existing, flow]);
@@ -1825,6 +1845,7 @@ app.post<{
     [...(project.variables ?? []), ...(activeEnv?.variables ?? [])],
     [...(col?.variables ?? []), ...(colEnv?.variables ?? [])]
   );
+  const { runRaceBarrierTest } = await import('./fuzzRunner.js');
   return runRaceBarrierTest({
     request: req.body.request,
     vars,
@@ -1855,6 +1876,7 @@ app.post<{
     [...(project.variables ?? []), ...(activeEnv?.variables ?? [])],
     [...(col?.variables ?? []), ...(colEnv?.variables ?? [])]
   );
+  const { runSecurityFuzzProbe } = await import('./fuzzRunner.js');
   return runSecurityFuzzProbe({
     request: req.body.request,
     vars,
@@ -1865,12 +1887,44 @@ app.post<{
   });
 });
 
-const mcpServerTransports = new Map<string, StreamableHTTPServerTransport>();
+type BuiltinMcpTransport = import('@modelcontextprotocol/sdk/server/streamableHttp.js').StreamableHTTPServerTransport;
+const mcpServerTransports = new Map<string, BuiltinMcpTransport>();
+let builtinMcpRunning = false;
+
+async function stopBuiltinMcp() {
+  builtinMcpRunning = false;
+  const transports = Array.from(mcpServerTransports.values());
+  mcpServerTransports.clear();
+  await Promise.allSettled(transports.map((t) => t.close()));
+}
+
+app.get('/api/mcp/builtin/status', async () => {
+  return { running: builtinMcpRunning, activeSessions: mcpServerTransports.size };
+});
+
+app.post('/api/mcp/builtin/start', async () => {
+  builtinMcpRunning = true;
+  return { running: true, activeSessions: mcpServerTransports.size };
+});
+
+app.post('/api/mcp/builtin/stop', async () => {
+  await stopBuiltinMcp();
+  return { running: false, activeSessions: 0 };
+});
 
 app.all('/mcp', async (req, reply) => {
+  if (!builtinMcpRunning) {
+    return reply.code(503).send({
+      error: 'Built-in MCP server is stopped. Start it from MCP Studio to accept connections.',
+    });
+  }
   const sessionId = req.headers['mcp-session-id'] as string | undefined;
   let transport = sessionId ? mcpServerTransports.get(sessionId) : undefined;
   if (!transport) {
+    const [{ StreamableHTTPServerTransport }, { createLocalPostMcpServer }] = await Promise.all([
+      import('@modelcontextprotocol/sdk/server/streamableHttp.js'),
+      import('./localpostMcpServer.js'),
+    ]);
     transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: () => randomUUID(),
       onsessioninitialized: (sid) => {
@@ -1956,6 +2010,7 @@ app.post<{ Body: { protoContent?: string; protoPath?: string } }>(
   '/api/grpc/inspect',
   async (req, reply) => {
     try {
+      const { inspectProto } = await import('./grpcManager.js');
       const services = await inspectProto(req.body);
       return { services };
     } catch (err) {
@@ -1986,6 +2041,7 @@ app.post<{
     method: req.body.methodName,
   });
   try {
+    const { invokeGrpcUnary } = await import('./grpcManager.js');
     const out = await invokeGrpcUnary(req.body);
     pushConsoleLog(
       'grpc',
@@ -2041,6 +2097,45 @@ app.post<{ Body: { folderPath: string; monitor: MonitorConfig } }>(
 );
 
 app.get('/api/monitors/runs', async () => ({ runs: getMonitorRuns() }));
+
+app.get<{ Querystring: { since?: string; channels?: string } }>(
+  '/api/realtime/poll',
+  async (req) => {
+    const since = Number(req.query.since ?? 0) || 0;
+    const rawChannels = (req.query.channels ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean) as Array<import('../shared/types.js').RealtimeChannel>;
+    const channelSet = rawChannels.length > 0 ? new Set(rawChannels) : undefined;
+    return pollRealtimeEvents(since, channelSet);
+  }
+);
+
+app.get('/api/realtime/status', async () => {
+  return {
+    liveActive: isRealtimeBusActive(),
+    clientCount: getRealtimeClientCount(),
+    latestSeq: getLatestRealtimeSeq(),
+  };
+});
+
+app.post('/api/realtime/start', async () => {
+  initRealtimeBus(app.server);
+  return {
+    liveActive: true,
+    clientCount: getRealtimeClientCount(),
+    latestSeq: getLatestRealtimeSeq(),
+  };
+});
+
+app.post('/api/realtime/stop', async () => {
+  closeRealtimeBus();
+  return {
+    liveActive: false,
+    clientCount: 0,
+    latestSeq: getLatestRealtimeSeq(),
+  };
+});
 
 function findAvailablePort(startPort: number): Promise<number> {
   return new Promise((resolve) => {
@@ -2104,14 +2199,16 @@ async function startServer() {
     const noOpen = cliArgs.includes('--no-open');
     const basePort = cliPort ?? PORT;
     const isBundled =
-      typeof __LOCALPOST_EMBEDDED_HTML__ === 'string' &&
-      __LOCALPOST_EMBEDDED_HTML__.length > 0;
+      (typeof __LOCALPOST_EMBEDDED_HTML__ === 'string' &&
+        __LOCALPOST_EMBEDDED_HTML__.length > 0) ||
+      process.env.DEVFORGE_PACKAGED === '1';
     const chosenPort =
       cliPort || process.env.PORT || !isBundled
         ? basePort
         : await findAvailablePort(basePort);
     await app.listen({ port: chosenPort, host: '127.0.0.1' });
-    initRealtimeBus(app.server);
+    // Realtime WebSocket bus is started on demand (/api/realtime/start) to save VDI resources;
+    // clients poll /api/realtime/poll by default.
     const appUrl = `http://127.0.0.1:${chosenPort}`;
     console.log(`DevForge server listening on ${appUrl}`);
     if (isBundled && !noOpen) {
@@ -2121,6 +2218,7 @@ async function startServer() {
     const shutdown = async () => {
       stopAllMonitors();
       await stopMockServer();
+      await stopBuiltinMcp();
       await stopDummyMcpServer();
       await stopProxyCapture();
       closeRealtimeBus();

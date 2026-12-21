@@ -2,7 +2,7 @@ import { Play, Radio, Save, Square, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { Collection, HttpMethod } from '../../shared/types';
 import { api } from '../api';
-import { useRealtimeEvent } from '../realtime';
+import { useRealtimeEvent, useRealtimeLiveLease } from '../realtime';
 import { HttpMethodBadge } from './shared/HttpMethod';
 import { StatusBadge } from './shared/StatusBadge';
 import { useToast } from './ToastProvider';
@@ -41,6 +41,8 @@ export function ProxyCaptureDrawer({
       setEntries(s.entries);
     });
   }, []);
+
+  useRealtimeLiveLease(running);
 
   useRealtimeEvent('proxy', (ev) => {
     setEntries((prev) => [ev.entry, ...prev.slice(0, 199)]);
