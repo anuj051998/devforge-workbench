@@ -472,6 +472,7 @@ export interface McpServerProfile {
   env?: KeyValuePair[];
   url?: string;
   headers?: KeyValuePair[];
+  validateSsl?: boolean;
   savedToolArgs?: Record<string, string>;
 }
 

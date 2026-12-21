@@ -1090,9 +1090,18 @@ export function McpPage({
                   type="text"
                   value={activeProfile.url ?? ''}
                   onChange={(e) => updateProfile({ url: e.target.value })}
-                  placeholder="https://example.com/mcp or http://localhost:3000/sse"
+                  placeholder="https://10.0.0.5:3000/mcp or http://localhost:3000/sse"
                   className="rounded border border-zinc-800 bg-zinc-900/70 px-2.5 py-1.5 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
                 />
+                <label className="flex items-center gap-2 text-[11px] text-zinc-400">
+                  <input
+                    type="checkbox"
+                    checked={activeProfile.validateSsl === true}
+                    onChange={(e) => updateProfile({ validateSsl: e.target.checked })}
+                    className="rounded border-zinc-700 bg-zinc-900 accent-indigo-500"
+                  />
+                  <span>Verify SSL certificates (disabled by default for VM IPs &amp; self-signed certs)</span>
+                </label>
                 <details className="rounded border border-zinc-800/80 bg-zinc-900/30 p-2">
                   <summary className="cursor-pointer text-[11px] font-medium text-zinc-400">
                     HTTP Headers ({activeProfile.headers?.length ?? 0})

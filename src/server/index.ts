@@ -604,11 +604,17 @@ app.post<{ Body: ExecuteRequestPayload }>('/api/execute', async (req) => {
     response.envUpdates = allEnvUpdates;
   }
 
+  const httpDetail =
+    response.error ||
+    (!response.ok
+      ? `${response.status} ${response.statusText}${response.body ? ` — ${response.body.slice(0, 300)}` : ''}`
+      : undefined);
+
   pushConsoleLog(
     'http',
     response.ok ? 'info' : 'error',
     `${req.body.request.method} ${response.resolvedUrl} → ${response.status || 'ERR'} (${response.durationMs}ms)`,
-    response.error
+    httpDetail
   );
   for (const line of response.scriptLogs) {
     pushConsoleLog('script', 'info', line);
@@ -981,8 +987,15 @@ app.post<{ Body: { folderPath?: string; profile: McpServerProfile } }>(
       const session = await connectMcpServer(req.body.profile, vars);
       return { session };
     } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to connect to MCP server';
+      pushConsoleLog(
+        'mcp',
+        'error',
+        `MCP connect failed (${req.body.profile.name}): ${req.body.profile.url || req.body.profile.command || req.body.profile.transport}`,
+        msg
+      );
       return reply.code(400).send({
-        error: err instanceof Error ? err.message : 'Failed to connect to MCP server',
+        error: msg,
       });
     }
   }

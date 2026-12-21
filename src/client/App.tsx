@@ -2575,6 +2575,7 @@ export function App() {
                 <option value="all">All Sources</option>
                 <option value="http">HTTP</option>
                 <option value="script">Script</option>
+                <option value="mcp">MCP</option>
                 <option value="grpc">gRPC</option>
                 <option value="monitor">Monitor</option>
               </select>
@@ -2626,19 +2627,44 @@ export function App() {
                   if (consoleSource !== 'all' && entry.source !== consoleSource) return false;
                   const q = consoleSearch.trim().toLowerCase();
                   if (!q) return true;
-                  return entry.summary.toLowerCase().includes(q);
+                  return (
+                    entry.summary.toLowerCase().includes(q) ||
+                    (entry.detail ?? '').toLowerCase().includes(q)
+                  );
                 })
                 .map((entry) => (
-                  <div key={entry.id} className="mb-1 flex gap-2 border-b border-zinc-800/50 pb-1">
-                    <span className="text-zinc-600">{entry.timestamp.slice(11, 19)}</span>
-                    <span className="uppercase text-indigo-400">[{entry.source}]</span>
-                    <span
-                      className={
-                        entry.level === 'error' ? 'text-rose-400' : 'text-zinc-300'
-                      }
-                    >
-                      {entry.summary}
-                    </span>
+                  <div key={entry.id} className="mb-1.5 border-b border-zinc-800/50 pb-1.5">
+                    <div className="flex gap-2">
+                      <span className="shrink-0 text-zinc-500">{entry.timestamp.slice(11, 19)}</span>
+                      <span className="shrink-0 uppercase text-indigo-400">[{entry.source}]</span>
+                      <span
+                        className={
+                          entry.level === 'error'
+                            ? 'text-rose-400'
+                            : entry.level === 'warn'
+                              ? 'text-amber-400'
+                              : 'text-zinc-300'
+                        }
+                      >
+                        {entry.summary}
+                      </span>
+                    </div>
+                    {entry.detail && (
+                      <div className="mt-1 ml-16 flex items-start justify-between gap-2 rounded border border-rose-500/20 bg-rose-500/5 px-2 py-1 font-mono text-[10px] whitespace-pre-wrap break-all text-rose-300 devforge-console-detail">
+                        <span>{entry.detail}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(entry.detail ?? '');
+                            notify('Copied error details', 'info');
+                          }}
+                          className="shrink-0 rounded px-1.5 py-0.5 text-[10px] text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                          title="Copy details"
+                        >
+                          Copy
+                        </button>
+                      </div>
+                    )}
                   </div>
                 ))
             )}

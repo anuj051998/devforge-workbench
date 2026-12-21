@@ -36,6 +36,9 @@
     "bundle": "vite build && node scripts/build-single.mjs",
     "prepublishOnly": "npm run bundle",
     "test": "tsx --test tests/*/*.test.ts tests/*/*.test.tsx",
+    "test:summary": "node scripts/test-summary.mjs",
+    "verify": "node scripts/verify.mjs",
+    "stats": "node scripts/repo-stats.mjs",
     "start": "node dist/server/index.js"
   },
   "devDependencies": {

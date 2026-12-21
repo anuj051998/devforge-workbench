@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { Agent, fetch as undiciFetch } from 'undici';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -20,6 +21,23 @@ interface ActiveMcpSession {
   profile: McpServerProfile;
   client: Client;
   logs: McpLogEntry[];
+  dispatcher?: Agent;
+}
+
+function formatMcpError(err: unknown): string {
+  if (!(err instanceof Error)) return String(err);
+  const cause = (err as Error & { cause?: unknown }).cause;
+  if (cause instanceof Error) {
+    const code = (cause as Error & { code?: string }).code;
+    const detail = code && !cause.message.includes(code) ? `${code}: ${cause.message}` : cause.message;
+    return detail && detail !== err.message ? `${err.message} (${detail})` : err.message;
+  }
+  if (cause && typeof cause === 'object') {
+    const c = cause as { code?: string; message?: string };
+    const detail = [c.code, c.message].filter(Boolean).join(': ');
+    return detail ? `${err.message} (${detail})` : err.message;
+  }
+  return err.message;
 }
 
 const sessions = new Map<string, ActiveMcpSession>();
@@ -135,8 +153,9 @@ export async function connectMcpServer(
 
     await client.connect(transport);
   } else {
-    const rawUrl = interpolateString(profile.url ?? '', vars).trim();
-    if (!rawUrl) throw new Error('HTTP/SSE URL is required');
+    const interpolated = interpolateString(profile.url ?? '', vars).trim();
+    if (!interpolated) throw new Error('HTTP/SSE URL is required');
+    const rawUrl = /^https?:\/\//i.test(interpolated) ? interpolated : `http://${interpolated}`;
     const url = new URL(rawUrl);
 
     const headers: Record<string, string> = {};
@@ -149,19 +168,48 @@ export async function connectMcpServer(
       }
     }
 
+    const validateSsl = profile.validateSsl === true;
+    const dispatcher = new Agent({
+      connect: {
+        rejectUnauthorized: validateSsl,
+        ...(validateSsl ? {} : { checkServerIdentity: () => undefined }),
+      },
+    });
+    session.dispatcher = dispatcher;
+
+    const customFetch = ((input: RequestInfo | URL, init?: RequestInit) =>
+      undiciFetch(input as Parameters<typeof undiciFetch>[0], {
+        ...(init as Parameters<typeof undiciFetch>[1]),
+        dispatcher,
+      })) as unknown as typeof fetch;
+
     try {
       const transport = new StreamableHTTPClientTransport(url, {
         requestInit: { headers },
+        fetch: customFetch,
       });
       await client.connect(transport);
       pushLog(session, 'info', `Connected via Streamable HTTP (${rawUrl})`);
-    } catch {
-      pushLog(session, 'info', `Streamable HTTP failed, trying legacy SSE (${rawUrl})...`);
-      const sseTransport = new SSEClientTransport(url, {
-        requestInit: { headers },
-      });
-      await client.connect(sseTransport);
-      pushLog(session, 'info', `Connected via SSE (${rawUrl})`);
+    } catch (streamErr) {
+      const streamMsg = formatMcpError(streamErr);
+      pushLog(
+        session,
+        'stderr',
+        `Streamable HTTP failed (${streamMsg}), trying legacy SSE (${rawUrl})...`
+      );
+      try {
+        const sseTransport = new SSEClientTransport(url, {
+          requestInit: { headers },
+          fetch: customFetch,
+        });
+        await client.connect(sseTransport);
+        pushLog(session, 'info', `Connected via SSE (${rawUrl})`);
+      } catch (sseErr) {
+        await client.close().catch(() => {});
+        await dispatcher.destroy().catch(() => {});
+        const sseMsg = formatMcpError(sseErr);
+        throw new Error(`MCP HTTP connection failed — Streamable HTTP: ${streamMsg} | SSE: ${sseMsg}`);
+      }
     }
   }
 
@@ -241,6 +289,11 @@ export async function disconnectMcpServer(sessionId: string): Promise<void> {
     await session.client.close();
   } catch {
     // Ignore close errors
+  }
+  try {
+    await session.dispatcher?.destroy();
+  } catch {
+    // Ignore dispatcher close errors
   }
   emitRealtime({
     channel: 'mcp',

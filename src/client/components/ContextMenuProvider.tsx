@@ -332,13 +332,13 @@ export function ContextMenuProvider({
               id: 'cm-jq',
               label: 'Query in JSON Query',
               icon: Braces,
-              onClick: () => handlers.onSendJsonToTools('json-query', parsedJson),
+              onClick: () => handlers?.onSendJsonToTools('json-query', parsedJson),
             },
             {
               id: 'cm-cs',
               label: 'Convert to C# / TS Class',
               icon: Code2,
-              onClick: () => handlers.onSendJsonToTools('json', parsedJson),
+              onClick: () => handlers?.onSendJsonToTools('json', parsedJson),
             }
           );
         }
@@ -396,13 +396,13 @@ export function ContextMenuProvider({
                 id: 'sel-jq',
                 label: 'Query in JSON Query',
                 icon: Braces,
-                onClick: () => handlers.onSendJsonToTools('json-query', parsedJson),
+                onClick: () => handlers?.onSendJsonToTools('json-query', parsedJson),
               },
               {
                 id: 'sel-cs',
                 label: 'Convert to C# / TS Class',
                 icon: Code2,
-                onClick: () => handlers.onSendJsonToTools('json', parsedJson),
+                onClick: () => handlers?.onSendJsonToTools('json', parsedJson),
               }
             );
           }

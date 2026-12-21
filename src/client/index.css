@@ -203,6 +203,12 @@ html.light .caret-zinc-100 {
   caret-color: #0f172a !important;
 }
 
+html.light .devforge-console-detail {
+  color: #be123c !important;
+  background-color: rgba(244, 63, 94, 0.08) !important;
+  border-color: rgba(244, 63, 94, 0.25) !important;
+}
+
 /* Accent color theme overrides */
 html[data-accent="rose"] .bg-indigo-600 { background-color: #e11d48 !important; }
 html[data-accent="rose"] .hover\:bg-indigo-500:hover { background-color: #f43f5e !important; }

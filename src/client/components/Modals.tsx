@@ -4,6 +4,7 @@ import {
   FileCode2,
   FolderOpen,
   FolderSearch,
+  Loader2,
   Plus,
   Sparkles,
   Trash2,
@@ -771,11 +772,18 @@ export function ImportModal({
               type="button"
               disabled={busy || (!content.trim() && !specUrl.trim() && !filePath.trim())}
               onClick={handleImport}
-              className="rounded-lg bg-indigo-600 px-5 py-1.5 font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-5 py-1.5 font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
             >
+              {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               {busy ? 'Importing...' : 'Import'}
             </button>
           </div>
+          {busy && (
+            <div className="flex items-center gap-2 rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-[11px] text-indigo-300">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <span>Importing and parsing specification...</span>
+            </div>
+          )}
         </div>
       </div>
     </ModalShell>
