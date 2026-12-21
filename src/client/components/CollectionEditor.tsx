@@ -1,7 +1,9 @@
 import {
+  ChevronDown,
   Download,
   FileText,
   FolderGit2,
+  Globe,
   Play,
   Plus,
   Radio,
@@ -16,6 +18,7 @@ import type {
   Collection,
   CollectionFolder,
   HttpRequestItem,
+  KeyValuePair,
   MockRouteConfig,
 } from '../../shared/types';
 import { collectionToHttpFile } from '../../shared/httpFileExporter';
@@ -124,6 +127,7 @@ export function CollectionEditor({
     collection.requests.length + countRequestsInFolders(collection.folders);
 
   const [syncing, setSyncing] = useState(false);
+  const [showExportMenu, setShowExportMenu] = useState(false);
 
   const handleSaveClick = async () => {
     setSaving(true);
@@ -199,99 +203,148 @@ export function CollectionEditor({
             <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
             {syncing ? 'Fetching...' : 'Fetch'}
           </button>
-          <button
-            type="button"
-            onClick={async () => {
-              try {
-                const { code } = await api.exportTypedSdk(folderPath, collection.id);
-                const blob = new Blob([code], { type: 'text/typescript' });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = `${collection.name.replace(/[^a-z0-9-_]+/gi, '_') || 'client'}.sdk.ts`;
-                a.click();
-                URL.revokeObjectURL(url);
-                notify('Exported Typed TypeScript SDK (.ts)', 'success');
-              } catch (err) {
-                notify((err as Error).message, 'error');
+          {/* Collection-Bounded Environment Selector */}
+          <div className="flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-xs">
+            <Globe className="h-3.5 w-3.5 text-emerald-400" />
+            <select
+              aria-label={`Active Environment for ${collection.name}`}
+              value={collection.activeEnvironmentId ?? ''}
+              onChange={(e) =>
+                onChange({
+                  ...collection,
+                  activeEnvironmentId: e.target.value || null,
+                })
               }
-            }}
-            title="Export collection as a zero-dependency Typed TypeScript SDK"
-            className="flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800"
-          >
-            <Download className="h-3.5 w-3.5 text-sky-400" />
-            Export SDK
-          </button>
+              className="bg-transparent text-zinc-200 focus:outline-none"
+            >
+              <option value="" className="bg-zinc-900">
+                No Env
+              </option>
+              {(collection.environments ?? []).map((ce) => (
+                <option key={ce.id} value={ce.id} className="bg-zinc-900">
+                  {ce.name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => setTab('variables')}
+              className="ml-1 rounded border border-zinc-700 bg-zinc-950 px-1.5 py-0.5 text-[10px] text-indigo-300 hover:bg-zinc-800"
+              title="Manage collection environments"
+            >
+              Envs
+            </button>
+          </div>
 
-          <button
-            type="button"
-            onClick={async () => {
-              try {
-                const { code } = await api.exportBackendStub(folderPath, collection.id);
-                const blob = new Blob([code], { type: 'text/javascript' });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = `${collection.name.replace(/[^a-z0-9-_]+/gi, '_') || 'stub'}.server.mjs`;
-                a.click();
-                URL.revokeObjectURL(url);
-                notify('Exported runnable Node.js Stub Server (.mjs)', 'success');
-              } catch (err) {
-                notify((err as Error).message, 'error');
-              }
-            }}
-            title="Export collection as a runnable Node.js mock stub server"
-            className="flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800"
-          >
-            <Download className="h-3.5 w-3.5 text-emerald-400" />
-            Export Stub
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              const content = collectionToHttpFile(collection);
-              const blob = new Blob([content], { type: 'text/plain' });
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement('a');
-              a.href = url;
-              a.download = `${collection.name.replace(/[^a-z0-9-_]+/gi, '_') || 'collection'}.http`;
-              a.click();
-              URL.revokeObjectURL(url);
-              notify('Exported VS Code / JetBrains .http file', 'success');
-            }}
-            title="Export collection as a .http file (VS Code REST Client / JetBrains HTTP)"
-            className="flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800"
-          >
-            <Download className="h-3.5 w-3.5 text-amber-400" />
-            Export .http
-          </button>
-
-          <button
-            type="button"
-            onClick={async () => {
-              try {
-                const { openapi } = await api.exportOpenApi(folderPath, collection.id);
-                const blob = new Blob([JSON.stringify(openapi, null, 2)], {
-                  type: 'application/json',
-                });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = `${collection.name.replace(/[^a-z0-9-_]+/gi, '_') || 'collection'}.openapi.json`;
-                a.click();
-                URL.revokeObjectURL(url);
-                notify('Exported OpenAPI 3.0.3 JSON', 'success');
-              } catch (err) {
-                notify((err as Error).message, 'error');
-              }
-            }}
-            title="Export collection as OpenAPI 3.0.3 JSON"
-            className="flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800"
-          >
-            <Download className="h-3.5 w-3.5 text-indigo-400" />
-            Export OpenAPI
-          </button>
+          {/* Unified Export Dropdown */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setShowExportMenu((v) => !v)}
+              className="flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800"
+            >
+              <Download className="h-3.5 w-3.5 text-indigo-400" />
+              <span>Export</span>
+              <ChevronDown className="h-3 w-3 text-zinc-400" />
+            </button>
+            {showExportMenu && (
+              <>
+                <div className="fixed inset-0 z-30" onClick={() => setShowExportMenu(false)} />
+                <div className="absolute right-0 top-9 z-40 w-52 rounded-lg border border-zinc-800 bg-zinc-950 p-1 shadow-2xl">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setShowExportMenu(false);
+                      try {
+                        const { code } = await api.exportTypedSdk(folderPath, collection.id);
+                        const blob = new Blob([code], { type: 'text/typescript' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `${collection.name.replace(/[^a-z0-9-_]+/gi, '_') || 'client'}.sdk.ts`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                        notify('Exported Typed TypeScript SDK (.ts)', 'success');
+                      } catch (err) {
+                        notify((err as Error).message, 'error');
+                      }
+                    }}
+                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-zinc-200 hover:bg-zinc-900"
+                  >
+                    <Download className="h-3.5 w-3.5 text-sky-400" />
+                    Export Typed SDK (.ts)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setShowExportMenu(false);
+                      try {
+                        const { code } = await api.exportBackendStub(folderPath, collection.id);
+                        const blob = new Blob([code], { type: 'text/javascript' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `${collection.name.replace(/[^a-z0-9-_]+/gi, '_') || 'stub'}.server.mjs`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                        notify('Exported runnable Node.js Stub Server (.mjs)', 'success');
+                      } catch (err) {
+                        notify((err as Error).message, 'error');
+                      }
+                    }}
+                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-zinc-200 hover:bg-zinc-900"
+                  >
+                    <Download className="h-3.5 w-3.5 text-emerald-400" />
+                    Export Node Stub (.mjs)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowExportMenu(false);
+                      const content = collectionToHttpFile(collection);
+                      const blob = new Blob([content], { type: 'text/plain' });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `${collection.name.replace(/[^a-z0-9-_]+/gi, '_') || 'collection'}.http`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                      notify('Exported VS Code / JetBrains .http file', 'success');
+                    }}
+                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-zinc-200 hover:bg-zinc-900"
+                  >
+                    <Download className="h-3.5 w-3.5 text-amber-400" />
+                    Export .http File
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setShowExportMenu(false);
+                      try {
+                        const { openapi } = await api.exportOpenApi(folderPath, collection.id);
+                        const blob = new Blob([JSON.stringify(openapi, null, 2)], {
+                          type: 'application/json',
+                        });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `${collection.name.replace(/[^a-z0-9-_]+/gi, '_') || 'collection'}.openapi.json`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                        notify('Exported OpenAPI 3.0.3 JSON', 'success');
+                      } catch (err) {
+                        notify((err as Error).message, 'error');
+                      }
+                    }}
+                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-zinc-200 hover:bg-zinc-900"
+                  >
+                    <Download className="h-3.5 w-3.5 text-indigo-400" />
+                    Export OpenAPI 3.0.3
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
 
           <button
             type="button"
@@ -317,7 +370,7 @@ export function CollectionEditor({
             ['overview', 'Overview'],
             ['headers', `Headers (${collection.headers?.length ?? 0})`],
             ['auth', 'Authorization'],
-            ['variables', `Variables (${collection.variables.length})`],
+            ['variables', `Environments & Vars (${(collection.environments?.length ?? 0)})`],
             ['scripts', 'Scripts'],
             ['mock', `Mock Server (${collection.mockRoutes?.length ?? 0})`],
             ['docs', 'API Docs'],
@@ -666,15 +719,33 @@ export function CollectionEditor({
                     type="button"
                     onClick={() => {
                       const list = collection.environments ?? [];
+                      // Clone all unique variable keys from existing envs with empty values
+                      const seenKeys = new Set<string>();
+                      const clonedVars: KeyValuePair[] = [];
+                      for (const existingEnv of list) {
+                        for (const v of existingEnv.variables ?? []) {
+                          const k = v.key.trim();
+                          if (!k || seenKeys.has(k)) continue;
+                          seenKeys.add(k);
+                          clonedVars.push({
+                            id: crypto.randomUUID(),
+                            key: k,
+                            value: '',
+                            enabled: true,
+                            secret: v.secret,
+                            description: v.description,
+                          });
+                        }
+                      }
                       const env = {
                         id: crypto.randomUUID(),
                         name: `Env ${list.length + 1}`,
-                        variables: [],
+                        variables: clonedVars,
                       };
                       onChange({
                         ...collection,
                         environments: [...list, env],
-                        activeEnvironmentId: collection.activeEnvironmentId ?? env.id,
+                        activeEnvironmentId: env.id,
                       });
                     }}
                     className="inline-flex items-center gap-1 rounded bg-indigo-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-indigo-500"

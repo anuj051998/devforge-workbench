@@ -464,6 +464,7 @@ export interface LoadTestCallSample {
 export interface McpServerProfile {
   id: string;
   name: string;
+  folderPath?: string;
   transport: 'stdio' | 'http';
   command?: string;
   args?: string;
@@ -471,6 +472,13 @@ export interface McpServerProfile {
   env?: KeyValuePair[];
   url?: string;
   headers?: KeyValuePair[];
+  savedToolArgs?: Record<string, string>;
+}
+
+export interface McpFolderEnvs {
+  folderPath: string;
+  environments: Environment[];
+  activeEnvironmentId: string | null;
 }
 
 export interface McpToolInfo {

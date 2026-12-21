@@ -93,15 +93,6 @@ export const UNIFIED_TOOLS: UnifiedToolDef[] = [
     route: 'mcp',
     icon: Cpu,
   },
-  {
-    id: 'environments',
-    label: 'Environments & Vars',
-    railLabel: 'Envs',
-    desc: 'Manage project variables & secrets',
-    category: 'API & Protocols',
-    route: 'environments',
-    icon: Globe,
-  },
 
   // Automation & Testing
   {
