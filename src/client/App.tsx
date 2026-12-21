@@ -1,5 +1,6 @@
 import {
   Activity,
+  ChevronDown,
   Cookie,
   Cpu,
   FileCode2,
@@ -13,6 +14,8 @@ import {
   Maximize2,
   Minimize2,
   Moon,
+  Pin,
+  PinOff,
   Plus,
   Radio,
   Replace,
@@ -59,6 +62,7 @@ import { GlobalRichTooltip } from './components/shared/GlobalRichTooltip';
 import { methodColor, Sidebar } from './components/Sidebar';
 import { useToast } from './components/ToastProvider';
 import { useRealtimeEvent, useRealtimeStatus } from './realtime';
+import { UNIFIED_CATEGORIES, UNIFIED_TOOLS, usePinnedTools } from './toolRegistry';
 
 const EnvironmentsPage = lazy(() =>
   import('./pages/EnvironmentsPage').then((m) => ({ default: m.EnvironmentsPage }))
@@ -96,8 +100,16 @@ const WsPage = lazy(() =>
 const ToolsPage = lazy(() =>
   import('./pages/ToolsPage').then((m) => ({ default: m.ToolsPage }))
 );
+const HomePage = lazy(() =>
+  import('./pages/HomePage').then((m) => ({ default: m.HomePage }))
+);
+const AboutPage = lazy(() =>
+  import('./pages/AboutPage').then((m) => ({ default: m.AboutPage }))
+);
 
 type AppPage =
+  | 'home'
+  | 'about'
   | 'http'
   | 'flows'
   | 'mcp'
@@ -115,10 +127,17 @@ type AppPage =
 
 function getPageFromHash(): AppPage {
   const h = window.location.hash.replace(/^#\/?/, '').toLowerCase();
+  if (!h || h === 'home') {
+    return 'home';
+  }
+  if (h === 'about') {
+    return 'about';
+  }
   if (h === 'tools' || h.startsWith('tools/')) {
     return 'tools';
   }
   if (
+    h === 'http' ||
     h === 'flows' ||
     h === 'mcp' ||
     h === 'ws' ||
@@ -341,9 +360,15 @@ export function App() {
   const [showCookieJar, setShowCookieJar] = useState(false);
   const [showProxyCapture, setShowProxyCapture] = useState(false);
   const [showConsole, setShowConsole] = useState(false);
+  const [showToolsMenu, setShowToolsMenu] = useState(false);
+  const toolsMenuRef = useRef<HTMLDivElement>(null);
   const [consoleLogs, setConsoleLogs] = useState<ConsoleLogEntry[]>([]);
   const [consoleSearch, setConsoleSearch] = useState('');
   const [consoleSource, setConsoleSource] = useState<string>('all');
+  const [pinnedToolIds, togglePinTool] = usePinnedTools();
+  const [hashPath, setHashPath] = useState<string>(
+    () => window.location.hash.replace(/^#\/?/, '').toLowerCase() || 'http'
+  );
   const { status: realtimeStatus, eventCount: realtimeEventCount } = useRealtimeStatus();
 
   useRealtimeEvent('console', (ev) => {
@@ -445,13 +470,19 @@ export function App() {
     return () => window.removeEventListener('paste', onPaste);
   }, [page, notify]);
 
-  const navigate = (next: AppPage) => {
-    window.location.hash = `#/${next}`;
-    setPage(next);
+  const navigate = (next: AppPage | string) => {
+    const clean = String(next).replace(/^#\/?/, '');
+    window.location.hash = `#/${clean}`;
+    setHashPath(clean.toLowerCase());
+    setPage(getPageFromHash());
+    setShowToolsMenu(false);
   };
 
   useEffect(() => {
-    const onHash = () => setPage(getPageFromHash());
+    const onHash = () => {
+      setHashPath(window.location.hash.replace(/^#\/?/, '').toLowerCase() || 'http');
+      setPage(getPageFromHash());
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
@@ -965,172 +996,298 @@ export function App() {
         },
       }}
     >
-      <div className="flex h-screen w-screen overflow-hidden bg-zinc-950 text-zinc-100">
-      {/* Multi-Page Activity Navigation Rail */}
-      {!isFullscreen && (
-      <nav className="flex w-16 shrink-0 flex-col items-center justify-between border-r border-zinc-800 bg-zinc-950 py-3">
-        <div className="flex flex-col items-center gap-1.5">
-          <div
-            className="mb-1 flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600 font-mono text-xs font-bold text-white shadow-sm"
-            title="DevForge — Local-First Developer & API Workbench"
-          >
-            DF
-          </div>
-          <button
-            type="button"
-            onClick={() => void toggleFullscreen()}
-            title="Full Screen (Alt+F)"
-            className="flex h-7 w-12 items-center justify-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 text-[10px] text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100"
-          >
-            <Maximize2 className="h-3 w-3 text-indigo-400" />
-            <span>Full</span>
-          </button>
-          <button
-            type="button"
-            onClick={async () => {
-              const current = config.settings?.theme ?? config.theme ?? 'dark';
-              const nextTheme: 'dark' | 'light' = current === 'dark' ? 'light' : 'dark';
-              const nextCfg: GlobalConfig = {
-                ...config,
-                theme: nextTheme,
-                settings: { ...appSettings, theme: nextTheme },
-              };
-              setConfig(nextCfg);
-              await api.saveConfig(nextCfg);
-            }}
-            title={`Switch to ${(config.settings?.theme ?? config.theme ?? 'dark') === 'dark' ? 'Light' : 'Dark'} Mode`}
-            className="mb-1 flex h-7 w-12 items-center justify-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 text-[10px] text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100"
-          >
-            {(config.settings?.theme ?? config.theme ?? 'dark') === 'dark' ? (
-              <Sun className="h-3.5 w-3.5 text-amber-400" />
-            ) : (
-              <Moon className="h-3.5 w-3.5 text-indigo-400" />
-            )}
-            <span>{(config.settings?.theme ?? config.theme ?? 'dark') === 'dark' ? 'Light' : 'Dark'}</span>
-          </button>
-          {(
-            [
-              ['http', 'HTTP', 'HTTP / REST APIs', Send, 'http'],
-              ['flows', 'Flows', 'API Flow Sequence Builder', GitBranch, 'flows'],
-              ['mcp', 'MCP', 'MCP Studio', Cpu, 'mcp'],
-              ['ws', 'WS/SSE', 'WebSocket & SSE Tester', Radio, 'ws'],
-              ['grpc', 'gRPC', 'gRPC Studio', FileCode2, 'grpc'],
-              ['runner', 'Runner', 'Collection Runner & Performance Stats', ListChecks, 'runner'],
-              ['monitors', 'Monitor', 'Scheduled Monitors', Activity, 'monitors'],
-              ['mock', 'Mock', 'Local Mock Server & JS Validation', Radio, 'mock'],
-              ['load-test', 'Load', 'HTTP Load Tester', Gauge, 'loadTest'],
-              ['environments', 'Envs', 'Environments & Variables', Globe, 'environments'],
-              ['tools', 'Tools', 'Diagrams, JSON Query, Deep Diff & JSON → C#', Workflow, 'workbench'],
-            ] as const
-          )
-            .filter(([, , , , toggleKey]) => {
-              const features = config.settings?.features ?? {
-                http: true,
-                flows: true,
-                mcp: true,
-                ws: false,
-                grpc: false,
-                runner: false,
-                monitors: false,
-                mock: false,
-                loadTest: false,
-                environments: false,
-                workbench: true,
-              };
-              if (toggleKey === 'workbench') return features.workbench !== false;
-              return features[toggleKey];
-            })
-            .map(([key, shortLabel, title, Icon]) => {
-            const active = page === key;
-            return (
+      <div className="flex h-screen w-screen flex-col overflow-hidden bg-zinc-950 text-zinc-100">
+      {/* Unified Single-Menu Top App Bar (No Left Rail) */}
+      {!isFullscreen && (() => {
+        const activeTool =
+          UNIFIED_TOOLS.find((t) => t.route === hashPath) ??
+          (page !== 'home' && page !== 'about' && page !== 'tools' && page !== 'settings' && page !== 'projects'
+            ? UNIFIED_TOOLS.find((t) => t.id === page)
+            : undefined);
+        const isPinned = activeTool ? pinnedToolIds.includes(activeTool.id) : false;
+        const pinnedList = pinnedToolIds
+          .map((id) => UNIFIED_TOOLS.find((t) => t.id === id))
+          .filter((t): t is NonNullable<typeof t> => Boolean(t));
+
+        return (
+          <header className="relative z-40 flex h-11 shrink-0 items-center justify-between gap-2 border-b border-zinc-800 bg-zinc-950 px-3">
+            <div className="flex min-w-0 items-center gap-1.5">
               <button
-                key={key}
                 type="button"
-                onClick={() => navigate(key)}
-                title={title}
-                className={`flex h-11 w-12 flex-col items-center justify-center rounded-lg text-[10px] transition ${
-                  active
-                    ? 'bg-indigo-500/20 text-indigo-400 ring-1 ring-indigo-500/40'
-                    : 'text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200'
+                onClick={() => navigate('home')}
+                title="DevForge Home & About"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-indigo-600 font-mono text-[11px] font-bold text-white shadow-sm hover:bg-indigo-500"
+              >
+                DF
+              </button>
+
+              {/* Single Unified Tools Dropdown Menu */}
+              <div ref={toolsMenuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowToolsMenu((v) => !v)}
+                  className={`flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition ${
+                    showToolsMenu || hashPath === 'tools'
+                      ? 'border-indigo-500/60 bg-indigo-500/20 text-indigo-300'
+                      : 'border-zinc-800 bg-zinc-900 text-zinc-200 hover:bg-zinc-800'
+                  }`}
+                >
+                  <LayoutGrid className="h-3.5 w-3.5 text-indigo-400" />
+                  <span>Tools</span>
+                  <ChevronDown className="h-3 w-3 text-zinc-400" />
+                </button>
+
+                {showToolsMenu && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setShowToolsMenu(false)}
+                    />
+                    <div className="absolute left-0 top-9 z-50 w-[720px] max-w-[92vw] rounded-xl border border-zinc-800 bg-zinc-950 p-3 shadow-2xl">
+                      <div className="mb-2.5 flex items-center justify-between border-b border-zinc-800 pb-2">
+                        <span className="text-xs font-semibold text-zinc-200">
+                          All DevForge Tools ({UNIFIED_TOOLS.length})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => navigate('tools')}
+                          className="rounded-md bg-indigo-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-indigo-500"
+                        >
+                          Open Tools Hub
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                        {UNIFIED_CATEGORIES.map((cat) => (
+                          <div key={cat} className="space-y-1">
+                            <div className="px-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                              {cat}
+                            </div>
+                            {UNIFIED_TOOLS.filter((t) => t.category === cat).map((tool) => {
+                              const Icon = tool.icon;
+                              const active =
+                                hashPath === tool.route ||
+                                (tool.id === 'http' && (hashPath === '' || hashPath === 'http'));
+                              return (
+                                <button
+                                  key={tool.id}
+                                  type="button"
+                                  onClick={() => navigate(tool.route)}
+                                  className={`flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs transition ${
+                                    active
+                                      ? 'bg-indigo-500/20 font-medium text-indigo-300'
+                                      : 'text-zinc-300 hover:bg-zinc-900 hover:text-white'
+                                  }`}
+                                >
+                                  <Icon className="h-3.5 w-3.5 shrink-0 text-indigo-400" />
+                                  <span className="truncate">{tool.label}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <div className="mx-0.5 h-4 w-px bg-zinc-800" />
+
+              {/* Pinned Tool Pills + Active Tool Pill */}
+              <div className="hidden items-center gap-1 overflow-x-auto lg:flex">
+                {pinnedList.map((tool) => {
+                  const Icon = tool.icon;
+                  const active = hashPath === tool.route;
+                  return (
+                    <button
+                      key={tool.id}
+                      type="button"
+                      onClick={() => navigate(tool.route)}
+                      title={`${tool.label} — ${tool.desc}`}
+                      className={`flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs transition ${
+                        active
+                          ? 'bg-indigo-500/20 font-semibold text-indigo-300 ring-1 ring-indigo-500/40'
+                          : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100'
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5 shrink-0" />
+                      <span>{tool.railLabel}</span>
+                    </button>
+                  );
+                })}
+                {activeTool && !isPinned && (
+                  <button
+                    type="button"
+                    onClick={() => navigate(activeTool.route)}
+                    className="flex h-7 items-center gap-1.5 rounded-md bg-indigo-500/20 px-2.5 text-xs font-semibold text-indigo-300 ring-1 ring-indigo-500/40"
+                  >
+                    <activeTool.icon className="h-3.5 w-3.5 shrink-0" />
+                    <span>{activeTool.railLabel}</span>
+                  </button>
+                )}
+                {activeTool && (
+                  <button
+                    type="button"
+                    onClick={() => togglePinTool(activeTool.id)}
+                    title={isPinned ? 'Unpin from Top Bar' : 'Pin to Top Bar'}
+                    className={`ml-0.5 flex h-7 w-7 items-center justify-center rounded-md border transition ${
+                      isPinned
+                        ? 'border-amber-500/40 bg-amber-500/15 text-amber-400'
+                        : 'border-zinc-800 bg-zinc-900 text-zinc-500 hover:text-amber-300'
+                    }`}
+                  >
+                    {isPinned ? <PinOff className="h-3 w-3" /> : <Pin className="h-3 w-3" />}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowCommandPalette(true)}
+              title="Quick Switcher (Ctrl+K)"
+              className="hidden max-w-[220px] flex-1 items-center gap-2 rounded-md border border-zinc-800 bg-zinc-900/70 px-2.5 py-1 text-left text-xs text-zinc-400 transition hover:border-zinc-700 hover:text-zinc-200 md:flex"
+            >
+              <Search className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+              <span className="truncate">Search...</span>
+              <kbd className="ml-auto rounded border border-zinc-700 bg-zinc-950 px-1.5 py-0.5 font-mono text-[10px] text-zinc-500">
+                Ctrl+K
+              </kbd>
+            </button>
+
+            <div className="flex shrink-0 items-center gap-1">
+              <div
+                title={`Backend Socket: ${realtimeStatus} (${realtimeEventCount} live events)`}
+                className="flex h-7 items-center gap-1 rounded-md border border-zinc-800/80 bg-zinc-900/60 px-2 text-[10px] font-medium text-zinc-400"
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    realtimeStatus === 'connected'
+                      ? 'bg-emerald-400'
+                      : realtimeStatus === 'connecting'
+                        ? 'bg-amber-400 animate-pulse'
+                        : 'bg-rose-400 animate-pulse'
+                  }`}
+                />
+                <span className="hidden sm:inline">{realtimeStatus === 'connected' ? 'Live' : 'Sync'}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('projects')}
+                title="Workspaces & Projects"
+                className={`flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] transition ${
+                  page === 'projects'
+                    ? 'border-indigo-500/50 bg-indigo-500/20 text-indigo-300'
+                    : 'border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
                 }`}
               >
-                <Icon className="h-4 w-4" />
-                <span className="mt-0.5 font-medium">{shortLabel}</span>
+                <FolderGit2 className="h-3.5 w-3.5" />
+                <span className="hidden xl:inline">Projects</span>
               </button>
-            );
-          })}
-        </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  const next = !showConsole;
+                  setShowConsole(next);
+                  if (next) {
+                    const res = await api.getConsoleLogs();
+                    setConsoleLogs(res.logs);
+                  }
+                }}
+                title="Global Network & Service Console"
+                className={`flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] transition ${
+                  showConsole
+                    ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-300'
+                    : 'border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
+                }`}
+              >
+                <Terminal className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowFindReplace(true)}
+                title="Global Find & Replace (Ctrl+Shift+F)"
+                className="flex h-7 items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2 text-[11px] text-zinc-300 hover:bg-zinc-800"
+              >
+                <Replace className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowProxyCapture(true)}
+                title="HTTP Proxy Traffic Capture"
+                className="inline-flex h-7 items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2 text-[11px] text-zinc-300 hover:bg-zinc-800"
+              >
+                <Radio className="h-3 w-3 text-emerald-400" />
+                <span className="hidden xl:inline">Proxy</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowCookieJar(true)}
+                title="Inspect Persistent Cookie Jar"
+                className="inline-flex h-7 items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2 text-[11px] text-zinc-300 hover:bg-zinc-800"
+              >
+                <Cookie className="h-3 w-3 text-amber-400" />
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const current = config.settings?.theme ?? config.theme ?? 'dark';
+                  const nextTheme: 'dark' | 'light' = current === 'dark' ? 'light' : 'dark';
+                  const nextCfg: GlobalConfig = {
+                    ...config,
+                    theme: nextTheme,
+                    settings: { ...appSettings, theme: nextTheme },
+                  };
+                  setConfig(nextCfg);
+                  await api.saveConfig(nextCfg);
+                }}
+                title={`Switch to ${(config.settings?.theme ?? config.theme ?? 'dark') === 'dark' ? 'Light' : 'Dark'} Mode`}
+                className="flex h-7 items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2 text-[11px] text-zinc-300 hover:bg-zinc-800"
+              >
+                {(config.settings?.theme ?? config.theme ?? 'dark') === 'dark' ? (
+                  <Sun className="h-3.5 w-3.5 text-amber-400" />
+                ) : (
+                  <Moon className="h-3.5 w-3.5 text-indigo-400" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => void toggleFullscreen()}
+                title="Full Screen (Alt+F)"
+                className="flex h-7 items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2 text-[11px] text-zinc-300 hover:bg-zinc-800"
+              >
+                <Maximize2 className="h-3 w-3 text-indigo-400" />
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('about')}
+                title="About DevForge, Features & Libraries"
+                className={`flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] transition ${
+                  page === 'about'
+                    ? 'border-indigo-500/50 bg-indigo-500/20 text-indigo-300'
+                    : 'border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
+                }`}
+              >
+                <span>About</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('settings')}
+                title="App Settings & Theme"
+                className={`flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] transition ${
+                  page === 'settings'
+                    ? 'border-indigo-500/50 bg-indigo-500/20 text-indigo-300'
+                    : 'border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
+                }`}
+              >
+                <Settings className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </header>
+        );
+      })()}
 
-        <div className="flex flex-col items-center gap-1.5">
-          <div
-            title={`Backend Socket: ${realtimeStatus} (${realtimeEventCount} live events)`}
-            className="flex h-7 w-12 items-center justify-center gap-1 rounded-md border border-zinc-800/80 bg-zinc-900/60 text-[9px] font-medium text-zinc-400"
-          >
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                realtimeStatus === 'connected'
-                  ? 'bg-emerald-400'
-                  : realtimeStatus === 'connecting'
-                    ? 'bg-amber-400 animate-pulse'
-                    : 'bg-rose-400 animate-pulse'
-              }`}
-            />
-            <span>{realtimeStatus === 'connected' ? 'Live' : 'Sync'}</span>
-          </div>
-          <button
-            type="button"
-            onClick={async () => {
-              const next = !showConsole;
-              setShowConsole(next);
-              if (next) {
-                const res = await api.getConsoleLogs();
-                setConsoleLogs(res.logs);
-              }
-            }}
-            title="Global Network Console"
-            className={`flex h-10 w-12 flex-col items-center justify-center rounded-lg text-[10px] transition ${
-              showConsole
-                ? 'bg-emerald-500/20 text-emerald-400 ring-1 ring-emerald-500/40'
-                : 'text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200'
-            }`}
-          >
-            <Terminal className="h-4 w-4" />
-            <span className="mt-0.5 font-medium">Console</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowFindReplace(true)}
-            title="Global Find & Replace (Ctrl+Shift+F)"
-            className="flex h-10 w-12 flex-col items-center justify-center rounded-lg text-[10px] text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200"
-          >
-            <Replace className="h-4 w-4" />
-            <span className="mt-0.5 font-medium">Replace</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowCommandPalette(true)}
-            title="Quick Switcher (Ctrl+K)"
-            className="flex h-10 w-12 flex-col items-center justify-center rounded-lg text-[10px] text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200"
-          >
-            <Search className="h-4 w-4" />
-            <span className="mt-0.5 font-medium">Ctrl+K</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate('settings')}
-            title="App Settings & Theme"
-            className={`flex h-11 w-12 flex-col items-center justify-center rounded-lg text-[10px] transition ${
-              page === 'settings'
-                ? 'bg-indigo-500/20 text-indigo-400 ring-1 ring-indigo-500/40'
-                : 'text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200'
-            }`}
-          >
-            <Settings className="h-4 w-4" />
-            <span className="mt-0.5 font-medium">Settings</span>
-          </button>
-        </div>
-      </nav>
-      )}
+      <div className="flex flex-1 overflow-hidden">
       {isFullscreen && (
         <button
           type="button"
@@ -1144,64 +1301,7 @@ export function App() {
       )}
 
       {/* Route Views */}
-      {(() => {
-        const f = appSettings.features;
-        const featureMap: Record<string, keyof NonNullable<typeof f> | undefined> = {
-          http: 'http',
-          tools: 'workbench',
-          flows: 'flows',
-          mcp: 'mcp',
-          ws: 'ws',
-          grpc: 'grpc',
-          runner: 'runner',
-          dashboard: 'runner',
-          monitors: 'monitors',
-          mock: 'mock',
-          'load-test': 'loadTest',
-          environments: 'environments',
-        };
-        const fKey = featureMap[page];
-        if (fKey && f && f[fKey] === false) {
-          return (
-            <div className="flex flex-1 flex-col items-center justify-center gap-3 bg-zinc-950 p-6 text-center">
-              <div className="max-w-sm rounded-xl border border-zinc-800 bg-zinc-900/60 p-6">
-                <h2 className="text-sm font-semibold text-zinc-100">Feature Disabled</h2>
-                <p className="mt-1.5 text-xs text-zinc-400">
-                  This module is currently turned off in Settings &rarr; Feature Toggle.
-                </p>
-                <div className="mt-4 flex justify-center gap-2">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const nextCfg = {
-                        ...config,
-                        settings: {
-                          ...appSettings,
-                          features: { ...f, [fKey]: true },
-                        },
-                      };
-                      setConfig(nextCfg);
-                      await api.saveConfig(nextCfg);
-                      notify('Feature enabled', 'success');
-                    }}
-                    className="rounded bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500"
-                  >
-                    Enable Feature
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => navigate('settings')}
-                    className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800"
-                  >
-                    Open Settings
-                  </button>
-                </div>
-              </div>
-            </div>
-          );
-        }
-        return null;
-      })() ?? (page !== 'http' ? (
+      {page !== 'http' ? (
         <Suspense
           fallback={
             <div className="flex flex-1 items-center justify-center bg-zinc-950 text-xs text-zinc-500">
@@ -1209,7 +1309,11 @@ export function App() {
             </div>
           }
         >
-          {page === 'tools' ? (
+          {page === 'home' ? (
+            <HomePage onNavigate={navigate} />
+          ) : page === 'about' ? (
+            <AboutPage onNavigate={navigate} />
+          ) : page === 'tools' ? (
             <ToolsPage
               project={project}
               seed={toolsSeed}
@@ -1947,26 +2051,6 @@ export function App() {
               >
                 <Plus className="h-3.5 w-3.5" />
               </button>
-              <div className="ml-auto flex items-center gap-1.5 pr-2">
-                <button
-                  type="button"
-                  onClick={() => setShowProxyCapture(true)}
-                  className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-300 hover:bg-zinc-800"
-                  title="HTTP Proxy Traffic Capture"
-                >
-                  <Radio className="h-3 w-3 text-emerald-400" />
-                  Proxy
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowCookieJar(true)}
-                  className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-300 hover:bg-zinc-800"
-                  title="Inspect Persistent Cookie Jar"
-                >
-                  <Cookie className="h-3 w-3 text-amber-400" />
-                  Cookies
-                </button>
-              </div>
             </div>
 
             {activeTab ? (
@@ -2216,7 +2300,8 @@ export function App() {
             )}
           </main>
         </>
-      ))}
+      )}
+      </div>
 
       {showImportModal && (
         <ImportModal

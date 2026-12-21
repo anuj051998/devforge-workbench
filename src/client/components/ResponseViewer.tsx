@@ -139,6 +139,15 @@ export function ResponseViewer({
     }
   }, [response?.body, isTruncated, maxChars]);
 
+  const jsonLeaves = useMemo(() => {
+    if (!response?.body || !showExtractVars) return [];
+    try {
+      return flattenJsonLeaves(JSON.parse(response.body));
+    } catch {
+      return [];
+    }
+  }, [response?.body, showExtractVars]);
+
   const downloadFullBody = () => {
     if (!response) return;
     const blob = new Blob([response.body], { type: response.contentType || 'text/plain' });
@@ -173,15 +182,6 @@ export function ResponseViewer({
       : response.status >= 300 && response.status < 400
         ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
         : 'bg-rose-500/15 text-rose-400 border-rose-500/30';
-
-  const jsonLeaves = useMemo(() => {
-    if (!response?.body || !showExtractVars) return [];
-    try {
-      return flattenJsonLeaves(JSON.parse(response.body));
-    } catch {
-      return [];
-    }
-  }, [response?.body, showExtractVars]);
 
   const headerEntries = Object.entries(response.headers);
   const sentHeaderEntries = Object.entries(response.requestHeaders ?? {});

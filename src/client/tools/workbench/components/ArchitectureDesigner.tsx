@@ -59,7 +59,6 @@ import {
 } from './arch/archTypes';
 import { autoLayoutGraph, exportDrawioXml, importDrawioXml, parseMermaidFlowchart } from './arch/archUtils';
 
-const STORAGE_KEY_PREFIX = 'devforge.archDesigns.';
 const CATEGORIES: ArchCategory[] = [
   'Azure',
   'AWS',
@@ -122,16 +121,7 @@ export function ArchitectureDesigner({
   onOpenMermaid?: (mermaidCode: string) => void;
 }) {
   const { notify } = useToast();
-  const storageKey = `${STORAGE_KEY_PREFIX}${project.folderPath}`;
-
-  const [savedDesigns, setSavedDesigns] = useState<ArchDesign[]>(() => {
-    try {
-      const raw = localStorage.getItem(storageKey);
-      return raw ? (JSON.parse(raw) as ArchDesign[]) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [savedDesigns, setSavedDesigns] = useState<ArchDesign[]>([]);
 
   const [designId, setDesignId] = useState<string>(() => crypto.randomUUID());
   const [designName, setDesignName] = useState('Microservices & Event Bus');
@@ -163,6 +153,18 @@ export function ArchitectureDesigner({
   const [showGrid, setShowGrid] = useState(true);
   const [showMinimap, setShowMinimap] = useState(true);
   const [animateFlows, setAnimateFlows] = useState(false);
+  const [isLight, setIsLight] = useState(() =>
+    typeof document !== 'undefined' && document.documentElement.classList.contains('light')
+  );
+
+  useEffect(() => {
+    const el = document.documentElement;
+    const update = () => setIsLight(el.classList.contains('light'));
+    update();
+    const obs = new MutationObserver(update);
+    obs.observe(el, { attributes: true, attributeFilter: ['class'] });
+    return () => obs.disconnect();
+  }, []);
   const [defaultRouting, setDefaultRouting] = useState<EdgeRouting>('orthogonal');
   const [visibleLayers, setVisibleLayers] = useState<Record<ArchLayer, boolean>>({
     core: true,
@@ -238,24 +240,49 @@ export function ArchitectureDesigner({
   }, [future, nodes, edges]);
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(storageKey);
-      setSavedDesigns(raw ? (JSON.parse(raw) as ArchDesign[]) : []);
-    } catch {
-      setSavedDesigns([]);
-    }
-  }, [storageKey]);
+    let active = true;
+    void fetch(`/api/workbench/arch-designs?folderPath=${encodeURIComponent(project.folderPath)}`)
+      .then((r) => (r.ok ? r.json() : { designs: [] }))
+      .then((data: { designs?: ArchDesign[] }) => {
+        if (active) setSavedDesigns(Array.isArray(data.designs) ? data.designs : []);
+      })
+      .catch(() => {
+        if (active) setSavedDesigns([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [project.folderPath]);
 
-  const persistDesigns = useCallback(
-    (list: ArchDesign[]) => {
-      setSavedDesigns(list);
+  const saveDesignToServer = useCallback(
+    async (entry: ArchDesign) => {
+      const next = [entry, ...savedDesigns.filter((d) => d.id !== entry.id)];
+      setSavedDesigns(next);
       try {
-        localStorage.setItem(storageKey, JSON.stringify(list));
+        await fetch('/api/workbench/arch-designs', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ folderPath: project.folderPath, design: entry }),
+        });
       } catch {
-        // ignore storage quota errors
+        // ignore transient network errors
       }
     },
-    [storageKey]
+    [project.folderPath, savedDesigns]
+  );
+
+  const deleteSavedDesign = useCallback(
+    async (id: string) => {
+      setSavedDesigns((prev) => prev.filter((x) => x.id !== id));
+      try {
+        await fetch(`/api/workbench/arch-designs/${encodeURIComponent(id)}?folderPath=${encodeURIComponent(project.folderPath)}`, {
+          method: 'DELETE',
+        });
+      } catch {
+        // ignore
+      }
+    },
+    [project.folderPath]
   );
 
   const syncedPages = useCallback(
@@ -324,10 +351,9 @@ export function ArchitectureDesigner({
       edges,
       pages: allPages,
     };
-    const next = [entry, ...savedDesigns.filter((d) => d.id !== designId)];
-    persistDesigns(next);
+    void saveDesignToServer(entry);
     notify(`Saved architecture "${entry.name}"`, 'success');
-  }, [designId, designName, nodes, edges, syncedPages, savedDesigns, persistDesigns, notify]);
+  }, [designId, designName, nodes, edges, syncedPages, saveDesignToServer, notify]);
 
   const deleteSelected = useCallback(() => {
     if (selectedNodeIds.length > 0) {
@@ -787,7 +813,7 @@ export function ArchitectureDesigner({
       canvas.height = clone.height.baseVal.value * 2;
       const ctx = canvas.getContext('2d');
       if (ctx) {
-        ctx.fillStyle = '#09090b';
+        ctx.fillStyle = isLight ? '#f8fafc' : '#09090b';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.scale(2, 2);
         ctx.drawImage(img, 0, 0);
@@ -1378,7 +1404,7 @@ export function ArchitectureDesigner({
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      persistDesigns(savedDesigns.filter((x) => x.id !== d.id));
+                      void deleteSavedDesign(d.id);
                     }}
                     className="text-zinc-500 hover:text-rose-400"
                   >
@@ -1419,11 +1445,11 @@ export function ArchitectureDesigner({
             >
               <defs>
                 <pattern id="arch-grid-minor" width="20" height="20" patternUnits="userSpaceOnUse">
-                  <circle cx="1" cy="1" r="1" fill="#27272a" />
+                  <circle cx="1" cy="1" r="1" fill={isLight ? '#cbd5e1' : '#27272a'} />
                 </pattern>
                 <pattern id="arch-grid-major" width="100" height="100" patternUnits="userSpaceOnUse">
                   <rect width="100" height="100" fill="url(#arch-grid-minor)" />
-                  <path d="M 100 0 L 0 0 0 100" fill="none" stroke="#18181b" strokeWidth="1" />
+                  <path d="M 100 0 L 0 0 0 100" fill="none" stroke={isLight ? '#e2e8f0' : '#18181b'} strokeWidth="1" />
                 </pattern>
                 <marker id="arch-arrow-end" markerWidth="10" markerHeight="10" refX="8" refY="3.5" orient="auto">
                   <path d="M0,0.5 L0,6.5 L9,3.5 z" fill="#818cf8" />
@@ -1438,7 +1464,7 @@ export function ArchitectureDesigner({
               {showGrid ? (
                 <rect width="100%" height="100%" fill="url(#arch-grid-major)" />
               ) : (
-                <rect width="100%" height="100%" fill="#09090b" />
+                <rect width="100%" height="100%" fill={isLight ? '#f8fafc' : '#09090b'} />
               )}
 
               <g transform={`translate(${pan.x}, ${pan.y}) scale(${zoom})`}>
@@ -1500,10 +1526,10 @@ export function ArchitectureDesigner({
                             width={Math.max(76, edge.label.length * 6.8 + 24)}
                             height={20}
                             rx={4}
-                            fill="#09090b"
-                            stroke={isSel ? '#f59e0b' : '#3f3f46'}
+                            fill={isLight ? '#ffffff' : '#09090b'}
+                            stroke={isSel ? '#f59e0b' : isLight ? '#cbd5e1' : '#3f3f46'}
                           />
-                          <text textAnchor="middle" dominantBaseline="central" fill="#e4e4e7" fontSize="10" fontFamily="monospace">
+                          <text textAnchor="middle" dominantBaseline="central" fill={isLight ? '#1e293b' : '#e4e4e7'} fontSize="10" fontFamily="monospace">
                             {edge.label.slice(0, 22)}
                           </text>
                         </g>
@@ -1532,8 +1558,10 @@ export function ArchitectureDesigner({
                   const isHover = hoveredNodeId === node.id;
                   const isConnectSource = connectFromId === node.id;
                   const isGroup = node.shape === 'group';
-                  const stroke = isConnectSource ? '#f59e0b' : isSel ? '#ffffff' : node.color;
-                  const strokeWidth = isSel || isConnectSource ? 2.2 : 1.5;
+                  const stroke = isConnectSource ? '#f59e0b' : isSel ? (isLight ? '#4f46e5' : '#ffffff') : node.color;
+                  const strokeWidth = isSel || isConnectSource ? 2.4 : 1.5;
+                  const titleFill = isLight ? '#0f172a' : '#f4f4f5';
+                  const subFill = isLight ? '#475569' : '#a1a1aa';
                   const showPorts = isSel || isHover || Boolean(wirePreview);
                   const iconSize = node.shape === 'circle' ? 20 : 18;
                   const hasIcon = node.icon !== 'none';
@@ -1552,7 +1580,7 @@ export function ArchitectureDesigner({
                       }}
                       className="cursor-move"
                     >
-                      <SvgNodeShape node={node} stroke={stroke} strokeWidth={strokeWidth} />
+                      <SvgNodeShape node={node} stroke={stroke} strokeWidth={strokeWidth} isLight={isLight} />
 
                       {/* Embedded SVG Icon */}
                       {hasIcon && !isGroup && node.shape !== 'diamond' && node.shape !== 'circle' && (
@@ -1584,7 +1612,7 @@ export function ArchitectureDesigner({
                             x={node.w / 2}
                             y={hasIcon ? node.h / 2 + 16 : node.h / 2 + 4}
                             textAnchor="middle"
-                            fill="#f4f4f5"
+                            fill={titleFill}
                             fontSize="11"
                             fontWeight="600"
                             fontFamily="Inter, system-ui, sans-serif"
@@ -1598,7 +1626,7 @@ export function ArchitectureDesigner({
                             x={node.w / 2}
                             y={node.h / 2 - 2}
                             textAnchor="middle"
-                            fill="#f4f4f5"
+                            fill={titleFill}
                             fontSize="11"
                             fontWeight="600"
                             fontFamily="Inter, system-ui, sans-serif"
@@ -1609,7 +1637,7 @@ export function ArchitectureDesigner({
                             x={node.w / 2}
                             y={node.h / 2 + 13}
                             textAnchor="middle"
-                            fill="#a1a1aa"
+                            fill={subFill}
                             fontSize="9"
                             fontFamily="monospace"
                           >
@@ -1621,7 +1649,7 @@ export function ArchitectureDesigner({
                           <text
                             x={isGroup ? 14 : hasIcon ? 40 : 12}
                             y={isGroup ? 22 : node.shape === 'cylinder' ? 32 : 28}
-                            fill="#f4f4f5"
+                            fill={titleFill}
                             fontSize="12"
                             fontWeight="600"
                             fontFamily="Inter, system-ui, sans-serif"
@@ -1631,7 +1659,7 @@ export function ArchitectureDesigner({
                           <text
                             x={isGroup ? 14 : hasIcon ? 40 : 12}
                             y={isGroup ? 38 : node.shape === 'cylinder' ? 49 : 47}
-                            fill="#a1a1aa"
+                            fill={subFill}
                             fontSize="10"
                             fontFamily="monospace"
                           >
