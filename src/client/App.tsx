@@ -45,15 +45,25 @@ import type {
 import type { ToolsSeed } from '../shared/workbenchTypes';
 import type { WorkbenchTabId } from '../shared/workbenchTypes';
 import { api } from './api';
-import { CollectionEditor } from './components/CollectionEditor';
+const CollectionEditor = lazy(() =>
+  import('./components/CollectionEditor').then((m) => ({ default: m.CollectionEditor }))
+);
 import { ContextMenuProvider, useAppContextMenu } from './components/ContextMenuProvider';
 import { ConfirmDialog, PromptDialog } from './components/Dialogs';
-import { FolderEditor } from './components/FolderEditor';
-import { RequestEditor } from './components/RequestEditor';
+const FolderEditor = lazy(() =>
+  import('./components/FolderEditor').then((m) => ({ default: m.FolderEditor }))
+);
+const RequestEditor = lazy(() =>
+  import('./components/RequestEditor').then((m) => ({ default: m.RequestEditor }))
+);
 import { ResizableSplit } from './components/ResizableSplit';
-import { ResponseViewer } from './components/ResponseViewer';
+const ResponseViewer = lazy(() =>
+  import('./components/ResponseViewer').then((m) => ({ default: m.ResponseViewer }))
+);
 import { GlobalRichTooltip } from './components/shared/GlobalRichTooltip';
 import { LoadingSpinner } from './components/shared/LoadingSpinner';
+import { AppSelect, Button, Input } from './components/shared/ui';
+import { useClipboard, useEscapeKey } from './hooks';
 import { methodColor, Sidebar } from './components/Sidebar';
 import { useToast } from './components/ToastProvider';
 import { realtimeClient, useRealtimeEvent, useRealtimeStatus } from './realtime';
@@ -406,6 +416,8 @@ export function App() {
   const lastWatchStamp = useRef<number>(0);
 
   const { notify } = useToast();
+  const { copy: copyText } = useClipboard();
+  useEscapeKey(showToolsMenu, () => setShowToolsMenu(false));
 
   // Smart Clipboard Import: paste cURL or raw HTTP request when in HTTP workspace
   useEffect(() => {
@@ -1082,7 +1094,16 @@ export function App() {
               </button>
 
               {/* Single Unified Tools Dropdown Menu */}
-              <div ref={toolsMenuRef} className="relative">
+              <div
+                ref={toolsMenuRef}
+                className="relative"
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && showToolsMenu) {
+                    e.stopPropagation();
+                    setShowToolsMenu(false);
+                  }
+                }}
+              >
                 <button
                   type="button"
                   onClick={() => setShowToolsMenu((v) => !v)}
@@ -2165,6 +2186,7 @@ export function App() {
               </button>
             </div>
 
+            <Suspense fallback={<LoadingSpinner label="Loading HTTP Studio..." />}>
             {activeTab ? (
               activeTab.tabType === 'collection' ? (
                 <CollectionEditor
@@ -2410,6 +2432,7 @@ export function App() {
                 </button>
               </div>
             )}
+            </Suspense>
           </main>
         </>
       )}
@@ -2567,53 +2590,60 @@ export function App() {
               <span>Global Network Console ({consoleLogs.length})</span>
             </div>
             <div className="flex items-center gap-2">
-              <select
+              <AppSelect
+                ariaLabel="Console log source"
                 value={consoleSource}
-                onChange={(e) => setConsoleSource(e.target.value)}
-                className="rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300"
-              >
-                <option value="all">All Sources</option>
-                <option value="http">HTTP</option>
-                <option value="script">Script</option>
-                <option value="mcp">MCP</option>
-                <option value="grpc">gRPC</option>
-                <option value="monitor">Monitor</option>
-              </select>
-              <input
+                onValueChange={setConsoleSource}
+                options={[
+                  { value: 'all', label: 'All Sources' },
+                  { value: 'http', label: 'HTTP' },
+                  { value: 'script', label: 'Script' },
+                  { value: 'mcp', label: 'MCP' },
+                  { value: 'grpc', label: 'gRPC' },
+                  { value: 'monitor', label: 'Monitor' },
+                ]}
+                className="h-6 text-[11px]"
+              />
+              <Input
                 type="text"
                 value={consoleSearch}
                 onChange={(e) => setConsoleSearch(e.target.value)}
                 placeholder="Filter logs..."
-                className="w-36 rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-200"
+                className="h-6 w-36 py-0.5 text-[11px]"
               />
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="xs"
                 onClick={async () => {
                   const res = await api.getConsoleLogs();
                   setConsoleLogs(res.logs);
                 }}
-                className="rounded px-2 py-0.5 text-[11px] text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
               >
                 Refresh
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="ghost"
+                size="xs"
                 onClick={async () => {
                   await api.clearConsoleLogs();
                   setConsoleLogs([]);
                 }}
-                className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] text-zinc-400 hover:bg-zinc-800 hover:text-rose-400"
+                className="hover:text-rose-400"
               >
                 <Trash2 className="h-3 w-3" />
                 Clear
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon"
                 onClick={() => setShowConsole(false)}
-                className="rounded p-0.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                className="h-6 w-6"
               >
                 <X className="h-3.5 w-3.5" />
-              </button>
+              </Button>
             </div>
           </div>
           <div className="flex-1 overflow-y-auto p-2.5 font-mono text-[11px]">
@@ -2654,10 +2684,9 @@ export function App() {
                         <span>{entry.detail}</span>
                         <button
                           type="button"
-                          onClick={() => {
-                            navigator.clipboard?.writeText(entry.detail ?? '');
-                            notify('Copied error details', 'info');
-                          }}
+                          onClick={() =>
+                            void copyText(entry.detail ?? '', { toastMessage: 'Copied error details' })
+                          }
                           className="shrink-0 rounded px-1.5 py-0.5 text-[10px] text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
                           title="Copy details"
                         >

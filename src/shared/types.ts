@@ -253,6 +253,9 @@ export interface FeatureToggles {
   loadTest: boolean;
   environments: boolean;
   workbench?: boolean;
+  gitHelper?: boolean;
+  browserRecorder?: boolean;
+  folderCompare?: boolean;
 }
 
 export interface AppSettings {

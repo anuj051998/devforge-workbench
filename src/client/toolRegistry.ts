@@ -302,6 +302,15 @@ export const UNIFIED_TOOLS: UnifiedToolDef[] = [
     route: 'tools/log-viewer',
     icon: ScrollText,
   },
+  {
+    id: 'git-helper',
+    label: 'Git Helper',
+    railLabel: 'Git',
+    desc: 'Draft commit messages, PR descriptions & release notes from diffs',
+    category: 'Files, JSON & Code',
+    route: 'tools/git-helper',
+    icon: GitBranch,
+  },
 
   // Patterns & Security
   {

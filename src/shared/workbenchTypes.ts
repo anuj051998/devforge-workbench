@@ -7,6 +7,7 @@ export type WorkbenchTabId =
   | 'svg-color-studio'
   | 'text-transformer'
   | 'log-viewer'
+  | 'git-helper'
   | 'toolbox';
 
 export interface JsonQueryResult {

@@ -54,7 +54,7 @@ test('UI: ImportModal displays loading spinner and Importing... banner while imp
     />
   );
 
-  const textarea = h.getContainer().querySelector('textarea') as HTMLTextAreaElement;
+  const textarea = env.win.document.body.querySelector('textarea') as HTMLTextAreaElement;
   assert.ok(textarea);
   await h.setFieldValue(
     textarea,
@@ -67,8 +67,8 @@ test('UI: ImportModal displays loading spinner and Importing... banner while imp
   });
   await flushPromises(2);
 
-  assert.ok(h.getContainer().textContent?.includes('Importing...'));
-  assert.ok(h.getContainer().textContent?.includes('Importing and parsing specification...'));
+  assert.ok(env.win.document.body.textContent?.includes('Importing...'));
+  assert.ok(env.win.document.body.textContent?.includes('Importing and parsing specification...'));
 
   await act(async () => {
     resolveImport(
@@ -167,10 +167,10 @@ test('UI: ImportModal stops spinner and shows error when import fails', async ()
     />
   );
 
-  const ta = h.getContainer().querySelector('textarea') as HTMLTextAreaElement;
+  const ta = env.win.document.body.querySelector('textarea') as HTMLTextAreaElement;
   await h.setFieldValue(ta, 'not-valid-spec');
   await h.clickButton('Import');
-  assert.ok(!h.getContainer().textContent?.includes('Importing...'));
+  assert.ok(!env.win.document.body.textContent?.includes('Importing...'));
 });
 
 test('UI: Global Network Console shows error details, filters by source/detail, copies, and Light Mode toggles', async () => {
@@ -242,7 +242,14 @@ test('UI: Global Network Console shows error details, filters by source/detail, 
   assert.ok(h.getContainer().textContent?.includes('MCP HTTP connection failed — ETIMEDOUT'));
 
   // Click Copy on entry.detail
-  await h.clickButton('Copy');
+  const copyDetailBtn = h.getContainer().querySelector(
+    'button[title="Copy details"]'
+  ) as HTMLButtonElement | null;
+  assert.ok(copyDetailBtn, 'Copy details button should exist');
+  await act(async () => {
+    copyDetailBtn.click();
+    await flushPromises();
+  });
   assert.ok(env.copiedTexts.some((t) => t.includes('ECONNREFUSED') || t.includes('ETIMEDOUT')));
 });
 

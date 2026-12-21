@@ -28,12 +28,44 @@ export function setupDomEnvironment() {
   (globalThis as unknown as { HTMLInputElement: unknown }).HTMLInputElement = win.HTMLInputElement;
   (globalThis as unknown as { HTMLTextAreaElement: unknown }).HTMLTextAreaElement = win.HTMLTextAreaElement;
   (globalThis as unknown as { HTMLSelectElement: unknown }).HTMLSelectElement = win.HTMLSelectElement;
+  (globalThis as unknown as { HTMLFormElement: unknown }).HTMLFormElement = win.HTMLFormElement;
+  (globalThis as unknown as { HTMLButtonElement: unknown }).HTMLButtonElement = win.HTMLButtonElement;
+  (globalThis as unknown as { HTMLDivElement: unknown }).HTMLDivElement = win.HTMLDivElement;
+  (globalThis as unknown as { HTMLSpanElement: unknown }).HTMLSpanElement = win.HTMLSpanElement;
+  (globalThis as unknown as { SVGElement: unknown }).SVGElement = win.SVGElement;
+  (globalThis as unknown as { DocumentFragment: unknown }).DocumentFragment = win.DocumentFragment;
+  if (!win.DOMRect) {
+    (win as unknown as { DOMRect: unknown }).DOMRect = class DOMRect {
+      constructor(public x = 0, public y = 0, public width = 0, public height = 0) {}
+      get top() { return this.y; }
+      get left() { return this.x; }
+      get right() { return this.x + this.width; }
+      get bottom() { return this.y + this.height; }
+    };
+  }
+  (globalThis as unknown as { DOMRect: unknown }).DOMRect = (win as unknown as { DOMRect: unknown }).DOMRect;
+  (globalThis as unknown as { getComputedStyle: unknown }).getComputedStyle = win.getComputedStyle.bind(win);
   (globalThis as unknown as { Element: unknown }).Element = win.Element;
+  (globalThis as unknown as { EventTarget: unknown }).EventTarget = (win as unknown as { EventTarget: unknown }).EventTarget;
   (globalThis as unknown as { Node: unknown }).Node = win.Node;
+  (globalThis as unknown as { NodeFilter: unknown }).NodeFilter = win.NodeFilter;
   (globalThis as unknown as { Event: unknown }).Event = win.Event;
   (globalThis as unknown as { CustomEvent: unknown }).CustomEvent = win.CustomEvent;
   (globalThis as unknown as { KeyboardEvent: unknown }).KeyboardEvent = win.KeyboardEvent;
   (globalThis as unknown as { MouseEvent: unknown }).MouseEvent = win.MouseEvent;
+  if (!win.PointerEvent) {
+    (win as unknown as { PointerEvent: unknown }).PointerEvent = win.MouseEvent;
+  }
+  (globalThis as unknown as { PointerEvent: unknown }).PointerEvent =
+    (win as unknown as { PointerEvent: unknown }).PointerEvent ?? win.MouseEvent;
+  if (!win.HTMLElement.prototype.hasPointerCapture) {
+    win.HTMLElement.prototype.hasPointerCapture = () => false;
+    win.HTMLElement.prototype.setPointerCapture = () => {};
+    win.HTMLElement.prototype.releasePointerCapture = () => {};
+  }
+  if (!win.HTMLElement.prototype.scrollIntoView) {
+    win.HTMLElement.prototype.scrollIntoView = () => {};
+  }
   (globalThis as unknown as { localStorage: unknown }).localStorage = win.localStorage;
   (globalThis as unknown as { sessionStorage: unknown }).sessionStorage = win.sessionStorage;
   (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -381,8 +413,9 @@ export function createTestHarness(env: ReturnType<typeof setupDomEnvironment>) {
 
   const findButton = (text: string): HTMLButtonElement => {
     const btns = Array.from(container.querySelectorAll('button'));
-    const exact = btns.find((b) => b.textContent?.trim() === text);
-    const found = exact ?? btns.find((b) => b.textContent?.includes(text));
+    const allBtns = btns.length > 0 ? [...btns, ...Array.from(env.win.document.body.querySelectorAll('button'))] : Array.from(env.win.document.body.querySelectorAll('button'));
+    const exact = allBtns.find((b) => b.textContent?.trim() === text);
+    const found = exact ?? allBtns.find((b) => b.textContent?.includes(text));
     assert.ok(found, `Expected button containing "${text}"`);
     return found;
   };

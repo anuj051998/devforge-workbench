@@ -43,7 +43,7 @@ test('UI: ToolsPage filters by category, pins tools, and copies link', async () 
   assert.ok(env.copiedTexts.some((t) => t.includes('#/')));
 });
 
-test('UI: ToolsPage renders all 20 workbench tools without crashing', async () => {
+test('UI: ToolsPage renders all 21 workbench tools without crashing', async () => {
   const toolIds = [
     'service-bus-emulator',
     'browser-recorder',
@@ -62,6 +62,7 @@ test('UI: ToolsPage renders all 20 workbench tools without crashing', async () =
     'svg-color-studio',
     'text-transformer',
     'log-viewer',
+    'git-helper',
     'regex-cron',
     'toolbox-jwt',
     'toolbox-conv',

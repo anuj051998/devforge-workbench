@@ -26,7 +26,6 @@ import type {
   StoredCookie,
   WorkspaceExportBundle,
 } from '../shared/types.js';
-import { runCollectionBenchmark } from './benchmarkRunner.js';
 import { workbenchController } from './controllers/workbenchController.js';
 import { runCollection } from './collectionRunner.js';
 import { clearConsoleLogs, getConsoleLogs, pushConsoleLog } from './consoleLog.js';
@@ -37,7 +36,6 @@ import {
 } from './dummyMcpServer.js';
 import { getCookies, saveCookies } from './cookieJar.js';
 import { serviceBusEmulator } from './serviceBusEmulator.js';
-import { runApiFlow } from './flowRunner.js';
 import { pickNativeFolder } from './folderPicker.js';
 import { executeHttpRequest } from './httpRunner.js';
 import {
@@ -51,20 +49,6 @@ import {
   parsePostmanEnvironment,
 } from './importers.js';
 import {
-  generateMocksFromOpenApi,
-  getMockServerStatus,
-  resetStatefulMockResources,
-  startMockServer,
-  stopMockServer,
-} from './mockServer.js';
-import {
-  executeMonitorOnce,
-  getMonitorRuns,
-  getMonitors,
-  saveMonitors,
-  stopAllMonitors,
-} from './monitorManager.js';
-import {
   callMcpTool,
   connectMcpServer,
   disconnectMcpServer,
@@ -73,16 +57,7 @@ import {
   loadTestMcpTool,
   readMcpResource,
 } from './mcpManager.js';
-import {
-  type ChaosRule,
-  clearProxyEntries,
-  getChaosRules,
-  getProxyStatus,
-  setChaosRules,
-  startProxyCapture,
-  stopProxyCapture,
-  toHttpRequestItem,
-} from './proxyCapture.js';
+import type { ChaosRule } from './proxyCapture.js';
 import {
   closeRealtimeBus,
   emitRealtime,
@@ -94,7 +69,6 @@ import {
 } from './realtimeBus.js';
 import { runScriptAsync } from './scriptRunner.js';
 import { validateJsonSchema } from './schemaValidator.js';
-import { connectSse, disconnectSse, getSseState } from './sseManager.js';
 import {
   appendHistory,
   clearHistory,
@@ -116,7 +90,6 @@ import {
   saveProjectMeta,
 } from './storage.js';
 import { buildVariableMap, DYNAMIC_VARIABLES } from './variables.js';
-import { connectWs, disconnectWs, getWsState, sendWsMessage } from './wsManager.js';
 
 declare const __LOCALPOST_EMBEDDED_HTML__: string | undefined;
 
@@ -1101,6 +1074,7 @@ app.post<{ Body: { folderPath?: string; url: string; headers: KeyValuePair[] } }
   async (req, reply) => {
     try {
       const vars = await resolveProjectVars(req.body.folderPath);
+      const { connectWs } = await import('./wsManager.js');
       return await connectWs(req.body.url, req.body.headers ?? [], vars);
     } catch (err) {
       return reply.code(400).send({
@@ -1115,6 +1089,7 @@ app.post<{ Body: { folderPath?: string; sessionId: string; data: string } }>(
   async (req, reply) => {
     try {
       const vars = await resolveProjectVars(req.body.folderPath);
+      const { sendWsMessage } = await import('./wsManager.js');
       return { messages: sendWsMessage(req.body.sessionId, req.body.data, vars) };
     } catch (err) {
       return reply.code(400).send({
@@ -1125,10 +1100,12 @@ app.post<{ Body: { folderPath?: string; sessionId: string; data: string } }>(
 );
 
 app.get<{ Params: { sessionId: string } }>('/api/ws/state/:sessionId', async (req) => {
+  const { getWsState } = await import('./wsManager.js');
   return getWsState(req.params.sessionId);
 });
 
 app.post<{ Body: { sessionId: string } }>('/api/ws/disconnect', async (req) => {
+  const { disconnectWs } = await import('./wsManager.js');
   disconnectWs(req.body.sessionId);
   return { ok: true };
 });
@@ -1142,6 +1119,7 @@ app.post<{ Body: { folderPath?: string; url: string; headers: KeyValuePair[] } }
   async (req, reply) => {
     try {
       const vars = await resolveProjectVars(req.body.folderPath);
+      const { connectSse } = await import('./sseManager.js');
       return await connectSse(req.body.url, req.body.headers ?? [], vars);
     } catch (err) {
       return reply.code(400).send({
@@ -1152,10 +1130,12 @@ app.post<{ Body: { folderPath?: string; url: string; headers: KeyValuePair[] } }
 );
 
 app.get<{ Params: { sessionId: string } }>('/api/sse/state/:sessionId', async (req) => {
+  const { getSseState } = await import('./sseManager.js');
   return getSseState(req.params.sessionId);
 });
 
 app.post<{ Body: { sessionId: string } }>('/api/sse/disconnect', async (req) => {
+  const { disconnectSse } = await import('./sseManager.js');
   disconnectSse(req.body.sessionId);
   return { ok: true };
 });
@@ -1238,6 +1218,7 @@ app.post<{
 
   try {
     if (concurrency > 1 && !hasDataRows) {
+      const { runCollectionBenchmark } = await import('./benchmarkRunner.js');
       const stats = await runCollectionBenchmark({
         collection,
         folderId: req.body.folderId,
@@ -1461,10 +1442,14 @@ app.get<{ Params: { state: string } }>('/api/auth/oauth2-pkce/status/:state', as
 });
 
 // HTTP Proxy Traffic Capture
-app.get('/api/proxy/status', async () => getProxyStatus());
+app.get('/api/proxy/status', async () => {
+  const { getProxyStatus } = await import('./proxyCapture.js');
+  return getProxyStatus();
+});
 
 app.post<{ Body: { port?: number } }>('/api/proxy/start', async (req, reply) => {
   try {
+    const { startProxyCapture } = await import('./proxyCapture.js');
     return await startProxyCapture(req.body?.port ?? 8888);
   } catch (err) {
     return reply.code(400).send({
@@ -1473,20 +1458,31 @@ app.post<{ Body: { port?: number } }>('/api/proxy/start', async (req, reply) => 
   }
 });
 
-app.post('/api/proxy/stop', async () => await stopProxyCapture());
+app.post('/api/proxy/stop', async () => {
+  const { stopProxyCapture } = await import('./proxyCapture.js');
+  return await stopProxyCapture();
+});
 
 app.post('/api/proxy/clear', async () => {
+  const { clearProxyEntries, getProxyStatus } = await import('./proxyCapture.js');
   clearProxyEntries();
   return getProxyStatus();
 });
 
-app.get('/api/proxy/chaos', async () => ({ rules: getChaosRules() }));
+app.get('/api/proxy/chaos', async () => {
+  const { getChaosRules } = await import('./proxyCapture.js');
+  return { rules: getChaosRules() };
+});
 
 app.post<{ Body: { rules?: ChaosRule[] } }>('/api/proxy/chaos', async (req) => {
+  const { setChaosRules } = await import('./proxyCapture.js');
   return { rules: setChaosRules(req.body?.rules ?? []) };
 });
 
-app.post('/api/mock/reset-state', async () => resetStatefulMockResources());
+app.post('/api/mock/reset-state', async () => {
+  const { resetStatefulMockResources } = await import('./mockServer.js');
+  return resetStatefulMockResources();
+});
 
 app.post<{ Body: { folderPath: string; collectionId: string; entryIds: string[] } }>(
   '/api/proxy/save',
@@ -1494,6 +1490,7 @@ app.post<{ Body: { folderPath: string; collectionId: string; entryIds: string[] 
     const project = await ensureProjectFolder(req.body.folderPath);
     const col = project.collections.find((c) => c.id === req.body.collectionId);
     if (!col) return reply.code(404).send({ error: 'Collection not found' });
+    const { getProxyStatus, toHttpRequestItem } = await import('./proxyCapture.js');
     const status = getProxyStatus();
     const idSet = new Set(req.body.entryIds);
     const toSave = status.entries.filter((e) => idSet.has(e.id)).map(toHttpRequestItem);
@@ -1527,6 +1524,7 @@ app.post<{ Body: { folderPath: string; flow: ApiFlow } }>(
       (e) => e.id === project.activeEnvironmentId
     );
     const vars = buildVariableMap(config.globalVariables, activeEnv?.variables ?? []);
+    const { runApiFlow } = await import('./flowRunner.js');
     const result = await runApiFlow({
       flow: req.body.flow,
       vars,
@@ -1553,6 +1551,7 @@ app.post<{ Body: { folderPath: string; flow: ApiFlow } }>(
     });
 
     try {
+      const { runApiFlow } = await import('./flowRunner.js');
       await runApiFlow({
         flow: req.body.flow,
         vars,
@@ -1607,6 +1606,7 @@ app.post<{
     activeEnv?.variables ?? [],
     collection.variables ?? []
   );
+  const { runCollectionBenchmark } = await import('./benchmarkRunner.js');
   const result = await runCollectionBenchmark({
     collection,
     vars,
@@ -1617,7 +1617,10 @@ app.post<{
   return { result };
 });
 
-app.get('/api/mock/status', async () => getMockServerStatus());
+app.get('/api/mock/status', async () => {
+  const { getMockServerStatus } = await import('./mockServer.js');
+  return getMockServerStatus();
+});
 
 app.post<{ Body: { folderPath: string; collectionId: string; port?: number } }>(
   '/api/mock/start',
@@ -1625,11 +1628,13 @@ app.post<{ Body: { folderPath: string; collectionId: string; port?: number } }>(
     const project = await ensureProjectFolder(req.body.folderPath);
     const col = project.collections.find((c) => c.id === req.body.collectionId);
     if (!col) return reply.code(404).send({ error: 'Collection not found' });
+    const { startMockServer } = await import('./mockServer.js');
     return await startMockServer(col, req.body.port ?? 4311);
   }
 );
 
 app.post('/api/mock/stop', async () => {
+  const { getMockServerStatus, stopMockServer } = await import('./mockServer.js');
   await stopMockServer();
   return getMockServerStatus();
 });
@@ -1648,6 +1653,7 @@ app.post<{ Body: { specText?: string; url?: string } }>(
       if (!rawText.trim()) {
         return reply.code(400).send({ error: 'specText or url is required' });
       }
+      const { generateMocksFromOpenApi } = await import('./mockServer.js');
       return generateMocksFromOpenApi(rawText);
     } catch (err) {
       return reply.code(400).send({
@@ -2086,6 +2092,7 @@ app.post<{
 });
 
 app.get<{ Querystring: { folderPath: string } }>('/api/monitors', async (req) => {
+  const { getMonitorRuns, getMonitors } = await import('./monitorManager.js');
   return {
     monitors: await getMonitors(req.query.folderPath),
     runs: getMonitorRuns(),
@@ -2095,6 +2102,7 @@ app.get<{ Querystring: { folderPath: string } }>('/api/monitors', async (req) =>
 app.put<{ Body: { folderPath: string; monitors: MonitorConfig[] } }>(
   '/api/monitors',
   async (req) => {
+    const { saveMonitors } = await import('./monitorManager.js');
     return {
       monitors: await saveMonitors(req.body.folderPath, req.body.monitors),
     };
@@ -2104,12 +2112,16 @@ app.put<{ Body: { folderPath: string; monitors: MonitorConfig[] } }>(
 app.post<{ Body: { folderPath: string; monitor: MonitorConfig } }>(
   '/api/monitors/run',
   async (req) => {
+    const { executeMonitorOnce, getMonitorRuns } = await import('./monitorManager.js');
     const record = await executeMonitorOnce(req.body.folderPath, req.body.monitor);
     return { record, runs: getMonitorRuns() };
   }
 );
 
-app.get('/api/monitors/runs', async () => ({ runs: getMonitorRuns() }));
+app.get('/api/monitors/runs', async () => {
+  const { getMonitorRuns } = await import('./monitorManager.js');
+  return { runs: getMonitorRuns() };
+});
 
 app.get<{ Querystring: { since?: string; channels?: string } }>(
   '/api/realtime/poll',
@@ -2229,6 +2241,11 @@ async function startServer() {
     }
 
     const shutdown = async () => {
+      const [{ stopAllMonitors }, { stopMockServer }, { stopProxyCapture }] = await Promise.all([
+        import('./monitorManager.js'),
+        import('./mockServer.js'),
+        import('./proxyCapture.js'),
+      ]);
       stopAllMonitors();
       await stopMockServer();
       await stopBuiltinMcp();

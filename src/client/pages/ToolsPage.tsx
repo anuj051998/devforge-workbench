@@ -31,6 +31,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import type { HttpRequestItem, ProjectData } from '../../shared/types';
 import type { ToolsSeed, WorkbenchTabId } from '../../shared/workbenchTypes';
 import { api } from '../api';
+import { useContextProvider } from '../components/ContextMenuProvider';
 import { useToast } from '../components/ToastProvider';
 import { CollapsibleSidePanel } from '../components/shared/CollapsibleSidePanel';
 import { LoadingSpinner } from '../components/shared/LoadingSpinner';
@@ -127,6 +128,11 @@ const TextTransformerLab = lazy(() =>
 const LogViewerPanel = lazy(() =>
   import('../tools/log-viewer').then((m) => ({
     default: m.LogViewerPanel,
+  }))
+);
+const GitHelperTool = lazy(() =>
+  import('../tools/git-helper').then((m) => ({
+    default: m.GitHelperTool,
   }))
 );
 
@@ -276,6 +282,12 @@ const CATEGORIES: ToolCategory[] = [
         desc: 'Filter logs by level, parse NDJSON & stack traces',
         icon: ScrollText,
       },
+      {
+        id: 'git-helper',
+        label: 'Git Helper',
+        desc: 'Draft commit messages, PR descriptions & release notes',
+        icon: GitCompare,
+      },
     ],
   },
   {
@@ -395,6 +407,7 @@ export function ToolsPage({
     right?: string;
     key?: number;
   }>({});
+  const { getContextMenuProps } = useContextProvider();
 
   useEffect(() => {
     const onHash = () => {
@@ -573,6 +586,32 @@ export function ToolsPage({
                         <div
                           key={item.id}
                           onClick={() => openUnifiedTool(item)}
+                          {...getContextMenuProps([
+                            {
+                              title: item.label,
+                              items: [
+                                {
+                                  id: `hub-open-${item.id}`,
+                                  label: 'Open Tool',
+                                  onClick: () => openUnifiedTool(item),
+                                },
+                                {
+                                  id: `hub-pin-${item.id}`,
+                                  label: favorites.includes(item.id) ? 'Unpin from Top Bar' : 'Pin to Top Bar',
+                                  onClick: () => toggleFavorite(item.id),
+                                },
+                                {
+                                  id: `hub-copy-${item.id}`,
+                                  label: 'Copy Tool Link',
+                                  onClick: () => {
+                                    const url = `${window.location.origin}${window.location.pathname}#/${item.route}`;
+                                    void navigator.clipboard.writeText(url);
+                                    notify(`Copied #/${item.route}`, 'success');
+                                  },
+                                },
+                              ],
+                            },
+                          ])}
                           role="button"
                           tabIndex={0}
                           onKeyDown={(e) => {
@@ -705,6 +744,7 @@ export function ToolsPage({
         {selected === 'svg-color-studio' && <SvgColorStudio />}
         {selected === 'text-transformer' && <TextTransformerLab />}
         {selected === 'log-viewer' && <LogViewerPanel />}
+        {selected === 'git-helper' && <GitHelperTool />}
         {selected === 'regex-cron' && <RegexCronLab />}
         {(selected === 'toolbox' ||
           selected === 'toolbox-jwt' ||

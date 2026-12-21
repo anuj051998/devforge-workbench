@@ -5,7 +5,8 @@ DevForge Workbench (`devforge-workbench` / `dfw`) is a local-first, zero-signin 
 ## Repository Structure
 
 - `src/client/tools/<tool-name>/` — Self-contained folder per tool with an `index.ts` barrel export.
-- `src/client/components/shared/` — Reusable UI primitives (`LoadingSpinner`, `ScopedEnvManager`, `VariableInput`, `EditableTable`, `JsonViewer`, `StatusBadge`, `ToggleSwitch`, `RichTooltip`, `Charts`, `CollapsibleSidePanel`, `ScriptEditorPanel`, `HttpMethod`, `InfoHint`, `GlobalRichTooltip`).
+- `src/client/components/shared/` — Reusable UI primitives (`LoadingSpinner`, `ScopedEnvManager`, `VariableInput`, `EditableTable`, `JsonViewer`, `StatusBadge`, `ToggleSwitch`, `RichTooltip`, `Charts`, `CollapsibleSidePanel`, `ScriptEditorPanel`, `HttpMethod`, `InfoHint`, `GlobalRichTooltip`) plus the Radix-backed design system in `src/client/components/shared/ui/` (`Accordion`, `AlertDialog`, `Badge`, `Button`, `Callout`, `Card`, `Checkbox`, `CheckboxCards`, `Collapsible`, `ContextMenu`, `Dialog`, `DropdownMenu`, `HoverCard`, `Input`/`TextField`, `Popover`, `Progress`, `ScrollArea`, `Select`/`AppSelect`, `Skeleton`, `Slider`, `Spinner`, `Switch`, `Table`, `Tabs`, `Textarea`/`TextArea`, `Tooltip`).
+- `src/client/hooks/` — Reusable React hooks (`useClipboard`, `useAsyncAction`, `useElapsedTimer`, `useDebouncedValue`, `useEscapeKey`, `useContextProvider`).
 - `src/client/components/` — App-wide providers and modals (`ToastProvider`, `ContextMenuProvider`, `Modals`, `Layout`, etc.).
 - `src/client/pages/` — Top-level route pages (`HomePage`, `ToolsPage`, `AboutPage`, `SettingsPage`, `HttpStudioPage`, etc.).
 - `src/client/toolRegistry.ts` — Central metadata registry for all 29 unified tools and categories.
@@ -30,7 +31,7 @@ DevForge Workbench (`devforge-workbench` / `dfw`) is a local-first, zero-signin 
    - Use theme-aware classes or `html.light` overrides in `src/client/index.css`; never hardcode dark-only backgrounds, borders, or text colors without light-mode counterparts, and verify focus/hover states in both themes.
 6. **Context Menu Integration (`ContextMenuProvider`)**
    - Ensure interactive inputs, textareas, CodeMirror editors (`.cm-content`), buttons, links, collections, folders, and list items integrate cleanly with `ContextMenuProvider`.
-   - Use `useContextMenu().openContextMenu(e, items)` for domain-specific right-click actions (rename, duplicate, delete, add subfolder, copy, insert variables, etc.).
+   - Use `useContextProvider` (`getContextMenuProps` / `openMenu`) from `ContextMenuProvider` for domain-specific right-click actions (rename, duplicate, delete, add subfolder, copy, insert variables, etc.).
 7. **Test Cases for Every Change**
    - Every new feature, fix, or tool must include unit/API and JSDOM UI tests under the appropriate `tests/<feature>/` and `tests/ui/<feature>.test.tsx` files, covering buttons, loading spinners, context menus, theme/hover tooltips, and error states.
 8. **Git & Release Hygiene**

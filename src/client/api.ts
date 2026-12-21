@@ -616,4 +616,182 @@ export const api = {
     jsonFetch<{ running: boolean; activeSessions: number }>('/api/mcp/builtin/stop', {
       method: 'POST',
     }),
+  getGitRepos: () => jsonFetch<{ repos: string[] }>('/api/workbench/git-helper/repos'),
+  removeGitRepo: (repoPath: string) =>
+    jsonFetch<{ repos: string[] }>('/api/workbench/git-helper/repos/remove', {
+      method: 'POST',
+      body: JSON.stringify({ repoPath }),
+    }),
+  openGitRepo: (repoPath?: string) =>
+    jsonFetch<{
+      repoRoot: string;
+      branch: string;
+      upstream: string;
+      ahead: number;
+      behind: number;
+      branches: string[];
+      remoteBranches: string[];
+      tags: string[];
+      stashes: Array<{ index: number; ref: string; message: string }>;
+      statusFiles: Array<{ path: string; staged: string; unstaged: string; untracked: boolean; conflicted?: boolean }>;
+      history: Array<{ hash: string; shortHash: string; author: string; date: string; subject: string }>;
+      unstagedDiff: string;
+      stagedDiff: string;
+      savedRepos: string[];
+    }>('/api/workbench/git-helper/open', {
+      method: 'POST',
+      body: JSON.stringify({ repoPath }),
+    }),
+  getGitFileDiff: (repoPath: string, filePath: string, staged?: boolean, untracked?: boolean) =>
+    jsonFetch<{ diffText: string }>('/api/workbench/git-helper/file-diff', {
+      method: 'POST',
+      body: JSON.stringify({ repoPath, filePath, staged, untracked }),
+    }),
+  discardGitChanges: (repoPath: string, filePath: string, untracked?: boolean) =>
+    jsonFetch<Awaited<ReturnType<typeof api.openGitRepo>>>('/api/workbench/git-helper/discard', {
+      method: 'POST',
+      body: JSON.stringify({ repoPath, filePath, untracked }),
+    }),
+  getGitCommitDetails: (repoPath: string, hash: string) =>
+    jsonFetch<{
+      hash: string;
+      author: string;
+      date: string;
+      subject: string;
+      body: string;
+      files: string[];
+      diffText: string;
+    }>('/api/workbench/git-helper/commit-details', {
+      method: 'POST',
+      body: JSON.stringify({ repoPath, hash }),
+    }),
+  deleteGitBranch: (repoPath: string, branch: string, force?: boolean) =>
+    jsonFetch<{ output: string; snapshot: Awaited<ReturnType<typeof api.openGitRepo>> }>(
+      '/api/workbench/git-helper/delete-branch',
+      { method: 'POST', body: JSON.stringify({ repoPath, branch, force }) }
+    ),
+  rebaseGitBranch: (repoPath: string, ontoBranch: string) =>
+    jsonFetch<{ output: string; snapshot: Awaited<ReturnType<typeof api.openGitRepo>> }>(
+      '/api/workbench/git-helper/rebase',
+      { method: 'POST', body: JSON.stringify({ repoPath, ontoBranch }) }
+    ),
+  fetchGitRemote: (repoPath: string) =>
+    jsonFetch<{ output: string; snapshot: Awaited<ReturnType<typeof api.openGitRepo>> }>(
+      '/api/workbench/git-helper/fetch',
+      { method: 'POST', body: JSON.stringify({ repoPath }) }
+    ),
+  stashGitChanges: (repoPath: string, message?: string) =>
+    jsonFetch<{ output: string; snapshot: Awaited<ReturnType<typeof api.openGitRepo>> }>(
+      '/api/workbench/git-helper/stash/create',
+      { method: 'POST', body: JSON.stringify({ repoPath, message }) }
+    ),
+  applyGitStash: (repoPath: string, index: number, pop?: boolean) =>
+    jsonFetch<{ output: string; snapshot: Awaited<ReturnType<typeof api.openGitRepo>> }>(
+      '/api/workbench/git-helper/stash/apply',
+      { method: 'POST', body: JSON.stringify({ repoPath, index, pop }) }
+    ),
+  dropGitStash: (repoPath: string, index: number) =>
+    jsonFetch<{ output: string; snapshot: Awaited<ReturnType<typeof api.openGitRepo>> }>(
+      '/api/workbench/git-helper/stash/drop',
+      { method: 'POST', body: JSON.stringify({ repoPath, index }) }
+    ),
+  stageGitFiles: (repoPath: string, paths?: string[]) =>
+    jsonFetch<ReturnType<typeof api.openGitRepo> extends Promise<infer T> ? T : never>(
+      '/api/workbench/git-helper/stage',
+      { method: 'POST', body: JSON.stringify({ repoPath, paths }) }
+    ),
+  unstageGitFiles: (repoPath: string, paths?: string[]) =>
+    jsonFetch<ReturnType<typeof api.openGitRepo> extends Promise<infer T> ? T : never>(
+      '/api/workbench/git-helper/unstage',
+      { method: 'POST', body: JSON.stringify({ repoPath, paths }) }
+    ),
+  commitGitChanges: (repoPath: string, message: string) =>
+    jsonFetch<{ output: string; snapshot: Awaited<ReturnType<typeof api.openGitRepo>> }>(
+      '/api/workbench/git-helper/commit',
+      { method: 'POST', body: JSON.stringify({ repoPath, message }) }
+    ),
+  getGitCommitDiff: (repoPath: string, hash: string) =>
+    jsonFetch<{ diffText: string }>('/api/workbench/git-helper/commit-diff', {
+      method: 'POST',
+      body: JSON.stringify({ repoPath, hash }),
+    }),
+  compareGitRefs: (repoPath: string, baseRef: string, targetRef: string) =>
+    jsonFetch<{
+      diffText: string;
+      commits: Array<{ hash: string; shortHash: string; author: string; date: string; subject: string }>;
+      files: Array<{ path: string; status: string; insertions: number; deletions: number; area: string }>;
+    }>('/api/workbench/git-helper/compare', {
+      method: 'POST',
+      body: JSON.stringify({ repoPath, baseRef, targetRef }),
+    }),
+  checkoutGitBranch: (repoPath: string, branch: string, createNew?: boolean, startPoint?: string) =>
+    jsonFetch<{ output: string; snapshot: Awaited<ReturnType<typeof api.openGitRepo>> }>(
+      '/api/workbench/git-helper/checkout',
+      { method: 'POST', body: JSON.stringify({ repoPath, branch, createNew, startPoint }) }
+    ),
+  mergeGitBranch: (repoPath: string, sourceBranch: string) =>
+    jsonFetch<{ output: string; snapshot: Awaited<ReturnType<typeof api.openGitRepo>> }>(
+      '/api/workbench/git-helper/merge',
+      { method: 'POST', body: JSON.stringify({ repoPath, sourceBranch }) }
+    ),
+  pullGitBranch: (repoPath: string, remote?: string, branch?: string) =>
+    jsonFetch<{ output: string; snapshot: Awaited<ReturnType<typeof api.openGitRepo>> }>(
+      '/api/workbench/git-helper/pull',
+      { method: 'POST', body: JSON.stringify({ repoPath, remote, branch }) }
+    ),
+  pushGitBranch: (repoPath: string, remote?: string, branch?: string) =>
+    jsonFetch<{ output: string; snapshot: Awaited<ReturnType<typeof api.openGitRepo>> }>(
+      '/api/workbench/git-helper/push',
+      { method: 'POST', body: JSON.stringify({ repoPath, remote, branch }) }
+    ),
+  squashGitCommits: (repoPath: string, count: number, message: string) =>
+    jsonFetch<{ output: string; snapshot: Awaited<ReturnType<typeof api.openGitRepo>> }>(
+      '/api/workbench/git-helper/squash',
+      { method: 'POST', body: JSON.stringify({ repoPath, count, message }) }
+    ),
+  cherryPickGitCommit: (repoPath: string, hash: string) =>
+    jsonFetch<{ output: string; snapshot: Awaited<ReturnType<typeof api.openGitRepo>> }>(
+      '/api/workbench/git-helper/cherry-pick',
+      { method: 'POST', body: JSON.stringify({ repoPath, hash }) }
+    ),
+  revertGitCommit: (repoPath: string, hash: string) =>
+    jsonFetch<{ output: string; snapshot: Awaited<ReturnType<typeof api.openGitRepo>> }>(
+      '/api/workbench/git-helper/revert',
+      { method: 'POST', body: JSON.stringify({ repoPath, hash }) }
+    ),
+  readGitConflict: (repoPath: string, filePath: string) =>
+    jsonFetch<{ content: string }>('/api/workbench/git-helper/conflict/read', {
+      method: 'POST',
+      body: JSON.stringify({ repoPath, filePath }),
+    }),
+  resolveGitConflict: (
+    repoPath: string,
+    filePath: string,
+    resolution: 'ours' | 'theirs' | 'both' | 'custom',
+    customContent?: string
+  ) =>
+    jsonFetch<Awaited<ReturnType<typeof api.openGitRepo>>>('/api/workbench/git-helper/conflict/resolve', {
+      method: 'POST',
+      body: JSON.stringify({ repoPath, filePath, resolution, customContent }),
+    }),
+  readGitDiff: (payload: { repoPath?: string; scope?: 'all' | 'staged' | 'unstaged' | 'branch'; baseBranch?: string }) =>
+    jsonFetch<{ branch: string; repoRoot: string; diffText: string; statusSummary: string }>(
+      '/api/workbench/git-helper/read-diff',
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
+  draftGitArtifacts: (payload: { diffText: string; style?: 'conventional' | 'simple' | 'detailed'; baseBranch?: string }) =>
+    jsonFetch<{
+      commitMessage: string;
+      prDescription: string;
+      releaseNotes: string;
+      stats: {
+        filesChanged: number;
+        insertions: number;
+        deletions: number;
+        inferredType: string;
+        inferredScope: string;
+        areas: string[];
+        files: Array<{ path: string; status: string; insertions: number; deletions: number; area: string }>;
+      };
+    }>('/api/workbench/git-helper/draft', { method: 'POST', body: JSON.stringify(payload) }),
 };

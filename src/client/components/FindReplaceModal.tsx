@@ -1,4 +1,4 @@
-import { Replace, Search, X } from 'lucide-react';
+import { Replace, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type {
   Collection,
@@ -8,6 +8,7 @@ import type {
   ProjectData,
 } from '../../shared/types';
 import { api } from '../api';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from './shared/ui';
 import { useToast } from './ToastProvider';
 
 interface MatchEntry {
@@ -289,21 +290,14 @@ export function FindReplaceModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-      <div className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
-          <div className="flex items-center gap-2 text-xs font-semibold text-zinc-100">
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="flex max-h-[85vh] max-w-2xl flex-col overflow-hidden p-0">
+        <DialogHeader className="border-b border-zinc-800 px-4 py-3 mb-0">
+          <DialogTitle className="flex items-center gap-2 text-xs">
             <Replace className="h-4 w-4 text-indigo-400" />
-            Global Find &amp; Replace (Ctrl+Shift+F)
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded p-1 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+            <span>Global Find &amp; Replace (Ctrl+Shift+F)</span>
+          </DialogTitle>
+        </DialogHeader>
 
         <div className="flex flex-col gap-2.5 border-b border-zinc-800 p-4 text-xs">
           <div className="grid grid-cols-2 gap-2">
@@ -381,7 +375,7 @@ export function FindReplaceModal({
             </div>
           )}
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

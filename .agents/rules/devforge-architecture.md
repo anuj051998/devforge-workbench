@@ -4,13 +4,11 @@ description: Architecture, common components, theme options, context menus, and 
 
 # DevForge Architecture, Common Components, Themes & Context Menu Rules
 
-## 1. Common & Reusable Components (`src/client/components/shared/`)
-- **Always check `src/client/components/shared/` first** before building new UI controls:
-  - `LoadingSpinner` — inline and overlay loading states (e.g., collection imports, server actions).
-  - `ScopedEnvManager` — collection- and folder-scoped environment editors.
-  - `VariableInput` — inputs supporting `{{var}}` interpolation and hover resolution tooltips.
-  - `JsonViewer` / `CodeEditor` — formatted JSON/code payloads with copy/format actions.
-  - `EditableTable`, `CollapsibleSidePanel`, `ScriptEditorPanel`, `StatusBadge`, `ToggleSwitch`, `RichTooltip`, `GlobalRichTooltip`, `Charts`, `HttpMethod`, `InfoHint`.
+## 1. Common & Reusable Components (`src/client/components/shared/` & `shared/ui/`)
+- **Always use `src/client/components/shared/ui/`** instead of raw HTML `<select>`, `<details>`, `fixed inset-0` modals, `<input type="checkbox">`, or ad-hoc buttons/tabs/cards:
+  `Accordion`, `AlertDialog`, `Badge`, `Button`, `Callout`, `Card`, `Checkbox`, `CheckboxCards`, `Collapsible` (`AppCollapsible`), `ContextMenu`, `Dialog`, `DropdownMenu`, `HoverCard`, `Input`/`TextField`, `Popover`, `Progress`, `ScrollArea`, `Select`/`AppSelect`, `Skeleton`, `Slider`, `Spinner`, `Switch`, `Table`, `Tabs`, `Textarea`/`TextArea`, `Tooltip` (`SimpleTooltip`).
+- **Domain shared components (`src/client/components/shared/`)**:
+  - `LoadingSpinner`, `ScopedEnvManager`, `VariableInput`, `JsonViewer`, `EditableTable`, `CollapsibleSidePanel`, `ScriptEditorPanel`, `StatusBadge`, `ToggleSwitch`, `RichTooltip`, `GlobalRichTooltip`, `Charts`, `HttpMethod`, `InfoHint`.
 - **Extract repeated patterns**: If two or more tools/pages share a UI pattern (modals, tables, env pickers, formatters, toolbars), extract it into a common component in `src/client/components/shared/` rather than copying JSX or logic.
 
 ## 2. Theme Options (Light & Dark Mode)

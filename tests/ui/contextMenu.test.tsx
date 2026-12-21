@@ -7,7 +7,7 @@ const env = setupDomEnvironment();
 const h = createTestHarness(env);
 
 const { ToastProvider } = await import('../../src/client/components/ToastProvider.js');
-const { ContextMenuProvider } = await import('../../src/client/components/ContextMenuProvider.js');
+const { ContextMenuProvider, useContextProvider } = await import('../../src/client/components/ContextMenuProvider.js');
 const { realtimeClient } = await import('../../src/client/realtime.js');
 
 const mount = h.createMount(ToastProvider, ContextMenuProvider);
@@ -77,10 +77,62 @@ test('UI: ContextMenuProvider opens on CodeMirror .cm-content and closes on Esca
     await flushPromises();
   });
   assert.ok(h.getContainer().textContent?.includes('Editor'));
+  assert.ok(h.getContainer().textContent?.includes('Paste'));
+  assert.ok(h.getContainer().textContent?.includes('Insert {{$guid}}'));
 
   await act(async () => {
     env.win.document.dispatchEvent(new env.win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await flushPromises();
   });
   assert.ok(!h.getContainer().textContent?.includes('Insert {{$guid}}'));
+});
+
+test('UI: ContextMenuProvider shows Viewer menu with Copy and Select All on readOnly textarea', async () => {
+  await mount(
+    <ContextMenuProvider>
+      <textarea readOnly defaultValue='{"readonly":true}' />
+    </ContextMenuProvider>
+  );
+
+  const ta = h.getContainer().querySelector('textarea') as HTMLTextAreaElement;
+  await act(async () => {
+    ta.dispatchEvent(
+      new env.win.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 25, clientY: 25 })
+    );
+    await flushPromises();
+  });
+  assert.ok(h.getContainer().textContent?.includes('Viewer'));
+  assert.ok(h.getContainer().textContent?.includes('Select All'));
+});
+
+test('UI: useContextProvider hook attaches custom page/row options declaratively', async () => {
+  let triggered = false;
+  const DemoRow = () => {
+    const { getContextMenuProps } = useContextProvider([
+      {
+        title: 'Custom Row',
+        items: [{ id: 'row-act', label: 'Run Row Action', onClick: () => { triggered = true; } }],
+      },
+    ]);
+    return <div {...getContextMenuProps()}>Right-click me</div>;
+  };
+
+  await mount(
+    <ContextMenuProvider>
+      <DemoRow />
+    </ContextMenuProvider>
+  );
+
+  const row = Array.from(h.getContainer().querySelectorAll('div')).find(
+    (d) => d.textContent === 'Right-click me'
+  ) as HTMLElement;
+  await act(async () => {
+    row.dispatchEvent(
+      new env.win.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 25, clientY: 25 })
+    );
+    await flushPromises();
+  });
+  assert.ok(h.getContainer().textContent?.includes('Run Row Action'));
+  await h.clickButton('Run Row Action');
+  assert.equal(triggered, true);
 });

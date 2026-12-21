@@ -31,6 +31,8 @@ import type {
 import { api } from '../../api';
 import { CollapsibleSidePanel } from '../../components/shared/CollapsibleSidePanel';
 import { ScopedEnvManager } from '../../components/shared/ScopedEnvManager';
+import { LoadingSpinner } from '../../components/shared/LoadingSpinner';
+import { AppCollapsible, Checkbox, Input } from '../../components/shared/ui';
 import { useAppContextMenu } from '../../components/ContextMenuProvider';
 import { JsonHighlight } from '../../components/JsonHighlight';
 import { KeyValueEditor } from '../../components/KeyValueEditor';
@@ -828,23 +830,31 @@ export function McpPage({
                                     void api.saveMcpProfiles(folderPath, next);
                                   },
                                 },
-                                ...(members.length === 0
-                                  ? [
-                                      {
-                                        id: 'mcp-fld-del',
-                                        label: 'Remove Empty Folder',
-                                        danger: true,
-                                        onClick: () => {
-                                          setCustomFolders((prev) =>
-                                            prev.filter((f) => f !== folder)
-                                          );
-                                          void persistFolderEnvs(
-                                            folderEnvsList.filter((fe) => fe.folderPath !== folder)
-                                          );
-                                        },
-                                      },
-                                    ]
-                                  : []),
+                                {
+                                  id: 'mcp-fld-del',
+                                  label: 'Delete Folder',
+                                  danger: true,
+                                  onClick: () => {
+                                    const updatedProfiles = profiles.map((p) =>
+                                      (p.folderPath ?? '').trim() === folder ||
+                                      (p.folderPath ?? '').trim().startsWith(`${folder}/`)
+                                        ? { ...p, folderPath: undefined }
+                                        : p
+                                    );
+                                    setProfiles(updatedProfiles);
+                                    void api.saveMcpProfiles(folderPath, updatedProfiles);
+                                    setCustomFolders((prev) =>
+                                      prev.filter((f) => f !== folder && !f.startsWith(`${folder}/`))
+                                    );
+                                    void persistFolderEnvs(
+                                      folderEnvsList.filter(
+                                        (fe) =>
+                                          fe.folderPath !== folder &&
+                                          !fe.folderPath.startsWith(`${folder}/`)
+                                      )
+                                    );
+                                  },
+                                },
                               ],
                             },
                           ])
@@ -885,6 +895,33 @@ export function McpPage({
                           className="hidden rounded p-0.5 text-zinc-500 hover:text-amber-300 group-hover:block"
                         >
                           <FolderPlus className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          title={`Delete Folder ${folder}`}
+                          onClick={() => {
+                            const updatedProfiles = profiles.map((p) =>
+                              (p.folderPath ?? '').trim() === folder ||
+                              (p.folderPath ?? '').trim().startsWith(`${folder}/`)
+                                ? { ...p, folderPath: undefined }
+                                : p
+                            );
+                            setProfiles(updatedProfiles);
+                            void api.saveMcpProfiles(folderPath, updatedProfiles);
+                            setCustomFolders((prev) =>
+                              prev.filter((f) => f !== folder && !f.startsWith(`${folder}/`))
+                            );
+                            void persistFolderEnvs(
+                              folderEnvsList.filter(
+                                (fe) =>
+                                  fe.folderPath !== folder &&
+                                  !fe.folderPath.startsWith(`${folder}/`)
+                              )
+                            );
+                          }}
+                          className="hidden rounded p-0.5 text-zinc-500 hover:text-rose-400 group-hover:block"
+                        >
+                          <Trash2 className="h-3 w-3" />
                         </button>
                       </div>
                       {!collapsed && members.map((p) => renderServerRow(p, depth * 12 + 12))}
@@ -1068,53 +1105,39 @@ export function McpPage({
                   className="rounded border border-zinc-800 bg-zinc-900/70 px-2.5 py-1.5 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
                 />
                 <div className="col-span-3">
-                  <details className="rounded border border-zinc-800/80 bg-zinc-900/30 p-2">
-                    <summary className="cursor-pointer text-[11px] font-medium text-zinc-400">
-                      Environment Variables ({activeProfile.env?.length ?? 0})
-                    </summary>
-                    <div className="mt-2">
-                      <KeyValueEditor
-                        items={activeProfile.env ?? []}
-                        onChange={(env) => updateProfile({ env })}
-                        keyPlaceholder="ENV_VAR"
-                        valuePlaceholder="Value"
-                        showSecretToggle
-                      />
-                    </div>
-                  </details>
+                  <AppCollapsible title={`Environment Variables (${activeProfile.env?.length ?? 0})`}>
+                    <KeyValueEditor
+                      items={activeProfile.env ?? []}
+                      onChange={(env) => updateProfile({ env })}
+                      keyPlaceholder="ENV_VAR"
+                      valuePlaceholder="Value"
+                      showSecretToggle
+                    />
+                  </AppCollapsible>
                 </div>
               </div>
             ) : (
               <div className="mt-3 flex flex-col gap-2">
-                <input
+                <Input
+                  mono
                   type="text"
                   value={activeProfile.url ?? ''}
                   onChange={(e) => updateProfile({ url: e.target.value })}
                   placeholder="https://10.0.0.5:3000/mcp or http://localhost:3000/sse"
-                  className="rounded border border-zinc-800 bg-zinc-900/70 px-2.5 py-1.5 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
                 />
-                <label className="flex items-center gap-2 text-[11px] text-zinc-400">
-                  <input
-                    type="checkbox"
-                    checked={activeProfile.validateSsl === true}
-                    onChange={(e) => updateProfile({ validateSsl: e.target.checked })}
-                    className="rounded border-zinc-700 bg-zinc-900 accent-indigo-500"
+                <Checkbox
+                  label="Verify SSL certificates (disabled by default for VM IPs & self-signed certs)"
+                  checked={activeProfile.validateSsl === true}
+                  onCheckedChange={(checked) => updateProfile({ validateSsl: checked === true })}
+                />
+                <AppCollapsible title={`HTTP Headers (${activeProfile.headers?.length ?? 0})`}>
+                  <KeyValueEditor
+                    items={activeProfile.headers ?? []}
+                    onChange={(headers) => updateProfile({ headers })}
+                    keyPlaceholder="Header"
+                    valuePlaceholder="Value"
                   />
-                  <span>Verify SSL certificates (disabled by default for VM IPs &amp; self-signed certs)</span>
-                </label>
-                <details className="rounded border border-zinc-800/80 bg-zinc-900/30 p-2">
-                  <summary className="cursor-pointer text-[11px] font-medium text-zinc-400">
-                    HTTP Headers ({activeProfile.headers?.length ?? 0})
-                  </summary>
-                  <div className="mt-2">
-                    <KeyValueEditor
-                      items={activeProfile.headers ?? []}
-                      onChange={(headers) => updateProfile({ headers })}
-                      keyPlaceholder="Header"
-                      valuePlaceholder="Value"
-                    />
-                  </div>
-                </details>
+                </AppCollapsible>
               </div>
             )}
 
@@ -1277,6 +1300,11 @@ export function McpPage({
                             {runningTool ? 'Running...' : 'Run Tool'}
                           </button>
                         </div>
+                        {runningTool && (
+                          <div className="mb-2">
+                            <LoadingSpinner showTimer label={`Executing ${selectedTool.name}...`} />
+                          </div>
+                        )}
                         {argsMode === 'form' ? (
                           <SchemaForm
                             schema={selectedTool.inputSchema}

@@ -6,7 +6,10 @@ import { CodeEditor } from '../../components/CodeEditor';
 import { JsonHighlight } from '../../components/JsonHighlight';
 import { KeyValueEditor } from '../../components/KeyValueEditor';
 import { ResizableSplit } from '../../components/ResizableSplit';
+import { AppCollapsible, AppSelect } from '../../components/shared/ui';
 import { useToast } from '../../components/ToastProvider';
+
+const GRPC_NONE = '__none__';
 
 const SAMPLE_PROTO = `syntax = "proto3";
 package helloworld;
@@ -116,34 +119,31 @@ export function GrpcPage() {
           />
           TLS
         </label>
-        <select
-          value={selectedService}
-          onChange={(e) => {
-            setSelectedService(e.target.value);
-            const svc = services.find((s) => s.fullName === e.target.value);
+        <AppSelect
+          ariaLabel="gRPC Service"
+          value={selectedService || GRPC_NONE}
+          onValueChange={(val) => {
+            const nextSvc = val === GRPC_NONE ? '' : val;
+            setSelectedService(nextSvc);
+            const svc = services.find((s) => s.fullName === nextSvc);
             setSelectedMethod(svc?.methods[0]?.name ?? '');
           }}
-          className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100"
-        >
-          <option value="">Select Service (Load .proto first)</option>
-          {services.map((s) => (
-            <option key={s.fullName} value={s.fullName}>
-              {s.fullName}
-            </option>
-          ))}
-        </select>
-        <select
-          value={selectedMethod}
-          onChange={(e) => setSelectedMethod(e.target.value)}
-          className="w-48 rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100"
-        >
-          <option value="">Select Method</option>
-          {(activeSvc?.methods ?? []).map((m) => (
-            <option key={m.name} value={m.name}>
-              {m.name}
-            </option>
-          ))}
-        </select>
+          options={[
+            { value: GRPC_NONE, label: 'Select Service (Load .proto first)' },
+            ...services.map((s) => ({ value: s.fullName, label: s.fullName })),
+          ]}
+          className="h-9 flex-1 font-mono"
+        />
+        <AppSelect
+          ariaLabel="gRPC Method"
+          value={selectedMethod || GRPC_NONE}
+          onValueChange={(val) => setSelectedMethod(val === GRPC_NONE ? '' : val)}
+          options={[
+            { value: GRPC_NONE, label: 'Select Method' },
+            ...(activeSvc?.methods ?? []).map((m) => ({ value: m.name, label: m.name })),
+          ]}
+          className="h-9 w-48 font-mono"
+        />
         <button
           type="button"
           disabled={loading || !selectedService || !selectedMethod}
@@ -243,14 +243,9 @@ export function GrpcPage() {
             />
           </div>
 
-          <details className="rounded border border-zinc-800 bg-zinc-900/30 p-2">
-            <summary className="cursor-pointer font-medium text-zinc-400">
-              gRPC Metadata ({metadata.length})
-            </summary>
-            <div className="mt-2">
-              <KeyValueEditor items={metadata} onChange={setMetadata} />
-            </div>
-          </details>
+          <AppCollapsible title={`gRPC Metadata (${metadata.length})`}>
+            <KeyValueEditor items={metadata} onChange={setMetadata} />
+          </AppCollapsible>
         </div>
         }
         right={

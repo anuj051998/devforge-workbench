@@ -41,6 +41,9 @@ const DEFAULT_FEATURES: FeatureToggles = {
   loadTest: false,
   environments: false,
   workbench: true,
+  gitHelper: true,
+  browserRecorder: true,
+  folderCompare: true,
 };
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -738,6 +741,9 @@ export function SettingsPage({
                       ['loadTest', 'HTTP Load Tester', 'Concurrent load benchmarking & latency percentiles'],
                       ['environments', 'Environments & Variables', 'Environment & global variable management'],
                       ['workbench', 'Developer Tools Page', 'Diagrams, Shadow Replay, Live Sequence, Contract Guard, JSON Query & Code Gen'],
+                      ['gitHelper', 'Git Helper Workbench', 'Repo history, diffs, conflict resolution, branch/merge/pull/push & PR drafts'],
+                      ['browserRecorder', 'Browser Tab Recorder (CDP)', 'Capture live browser HTTP/WebSocket traffic & export HAR'],
+                      ['folderCompare', 'Folder Compare & Sync', 'Two-way folder diffing, patch generation & sync'],
                     ] as const
                   ).map(([key, title, desc]) => {
                     const currentFeatures = {

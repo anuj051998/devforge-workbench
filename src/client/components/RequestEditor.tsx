@@ -6,6 +6,7 @@ import { api } from '../api';
 import { CodeEditor } from './CodeEditor';
 import { KeyValueEditor } from './KeyValueEditor';
 import { InfoHint } from './shared/InfoHint';
+import { AppSelect } from './shared/ui';
 import { VariableInput } from './shared/VariableInput';
 import { useToast } from './ToastProvider';
 
@@ -560,17 +561,13 @@ export function RequestEditor({
 
       {/* URL Bar */}
       <div className="flex items-center gap-2 p-3">
-        <select
+        <AppSelect
+          ariaLabel="HTTP method"
           value={request.method}
-          onChange={(e) => onChange({ ...request, method: e.target.value as HttpMethod })}
-          className="rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-2 font-mono text-xs font-bold text-zinc-100 focus:border-indigo-500 focus:outline-none"
-        >
-          {METHODS.map((m) => (
-            <option key={m} value={m}>
-              {m}
-            </option>
-          ))}
-        </select>
+          onValueChange={(val) => onChange({ ...request, method: val as HttpMethod })}
+          options={METHODS.map((m) => ({ value: m, label: m }))}
+          className="h-9 min-w-[92px] font-mono font-bold"
+        />
 
         <div className="relative flex-1">
           <VariableInput
@@ -970,27 +967,29 @@ export function RequestEditor({
           <div className="flex flex-col gap-3 text-xs">
             <div className="flex items-center gap-3">
               <label className="w-28 text-zinc-400">Auth Type</label>
-              <select
+              <AppSelect
+                ariaLabel="Auth Type"
                 value={request.auth.type}
-                onChange={(e) =>
+                onValueChange={(val) =>
                   onChange({
                     ...request,
                     auth: {
                       ...request.auth,
-                      type: e.target.value as HttpRequestItem['auth']['type'],
+                      type: val as HttpRequestItem['auth']['type'],
                     },
                   })
                 }
-                className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-zinc-100 focus:border-indigo-500 focus:outline-none"
-              >
-                <option value="inherit">Inherit from Collection</option>
-                <option value="none">No Auth</option>
-                <option value="bearer">Bearer Token</option>
-                <option value="basic">Basic Auth</option>
-                <option value="apikey">API Key</option>
-                <option value="oauth2">OAuth 2.0 (Client Credentials)</option>
-                <option value="awsv4">AWS Signature v4</option>
-              </select>
+                options={[
+                  { value: 'inherit', label: 'Inherit from Collection' },
+                  { value: 'none', label: 'No Auth' },
+                  { value: 'bearer', label: 'Bearer Token' },
+                  { value: 'basic', label: 'Basic Auth' },
+                  { value: 'apikey', label: 'API Key' },
+                  { value: 'oauth2', label: 'OAuth 2.0 (Client Credentials)' },
+                  { value: 'awsv4', label: 'AWS Signature v4' },
+                ]}
+                className="min-w-[200px]"
+              />
             </div>
 
             {request.auth.type === 'bearer' && (
@@ -1077,22 +1076,24 @@ export function RequestEditor({
                 </div>
                 <div className="flex items-center gap-3">
                   <label className="w-28 text-zinc-400">Add to</label>
-                  <select
+                  <AppSelect
+                    ariaLabel="Add API Key to"
                     value={request.auth.apiKeyIn ?? 'header'}
-                    onChange={(e) =>
+                    onValueChange={(val) =>
                       onChange({
                         ...request,
                         auth: {
                           ...request.auth,
-                          apiKeyIn: e.target.value as 'header' | 'query',
+                          apiKeyIn: val as 'header' | 'query',
                         },
                       })
                     }
-                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-zinc-100 focus:border-indigo-500 focus:outline-none"
-                  >
-                    <option value="header">Header</option>
-                    <option value="query">Query Params</option>
-                  </select>
+                    options={[
+                      { value: 'header', label: 'Header' },
+                      { value: 'query', label: 'Query Params' },
+                    ]}
+                    className="min-w-[140px]"
+                  />
                 </div>
               </div>
             )}
@@ -1305,52 +1306,54 @@ export function RequestEditor({
         {subTab === 'body' && (
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
-              <select
-                aria-label="Body type"
+              <AppSelect
+                ariaLabel="Body type"
                 value={request.body.mode}
-                onChange={(e) =>
+                onValueChange={(val) =>
                   onChange({
                     ...request,
                     body: {
                       ...request.body,
-                      mode: e.target.value as HttpRequestItem['body']['mode'],
+                      mode: val as HttpRequestItem['body']['mode'],
                     },
                   })
                 }
-                className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs font-medium text-zinc-200 focus:border-indigo-500 focus:outline-none"
-              >
-                <option value="none">None</option>
-                <option value="json">JSON (application/json)</option>
-                <option value="raw">Raw Text</option>
-                <option value="urlencoded">x-www-form-urlencoded</option>
-                <option value="formdata">Form-Data (multipart)</option>
-                <option value="binary">Binary File</option>
-                <option value="graphql">GraphQL</option>
-              </select>
+                options={[
+                  { value: 'none', label: 'None' },
+                  { value: 'json', label: 'JSON (application/json)' },
+                  { value: 'raw', label: 'Raw Text' },
+                  { value: 'urlencoded', label: 'x-www-form-urlencoded' },
+                  { value: 'formdata', label: 'Form-Data (multipart)' },
+                  { value: 'binary', label: 'Binary File' },
+                  { value: 'graphql', label: 'GraphQL' },
+                ]}
+                className="min-w-[180px]"
+              />
 
               {request.body.mode === 'raw' && (
-                <select
-                  aria-label="Raw body language"
+                <AppSelect
+                  ariaLabel="Raw body language"
                   value={request.body.rawLanguage ?? 'text'}
-                  onChange={(e) =>
+                  onValueChange={(val) =>
                     onChange({
                       ...request,
                       body: {
                         ...request.body,
-                        rawLanguage: e.target.value as NonNullable<
+                        rawLanguage: val as NonNullable<
                           HttpRequestItem['body']['rawLanguage']
                         >,
                       },
                     })
                   }
-                  className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-200"
-                >
-                  <option value="text">Text (text/plain)</option>
-                  <option value="json">JSON (application/json)</option>
-                  <option value="xml">XML (application/xml)</option>
-                  <option value="html">HTML (text/html)</option>
-                  <option value="javascript">JavaScript</option>
-                </select>
+                  options={[
+                    { value: 'text', label: 'Text (text/plain)' },
+                    { value: 'json', label: 'JSON (application/json)' },
+                    { value: 'xml', label: 'XML (application/xml)' },
+                    { value: 'html', label: 'HTML (text/html)' },
+                    { value: 'javascript', label: 'JavaScript' },
+                  ]}
+                  className="min-w-[170px] text-[11px]"
+                />
               )}
 
               {request.body.mode === 'json' && (

@@ -1,4 +1,4 @@
-﻿import {
+import {
   AlertTriangle,
   Code2,
   Copy,
@@ -12,6 +12,7 @@
   Trash2,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AppSelect } from '../../components/shared/ui';
 import { useToast } from '../../components/ToastProvider';
 
 interface ServiceBusMessageRecord {
@@ -377,15 +378,16 @@ await sender.SendMessageAsync(message);`;
                 }}
                 className="min-w-0 flex-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-xs text-zinc-100 placeholder:text-zinc-500"
               />
-              <select
-                aria-label="Entity Type"
+              <AppSelect
+                ariaLabel="Entity Type"
                 value={newEntityKind}
-                onChange={(e) => setNewEntityKind(e.target.value as 'queue' | 'topic')}
-                className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-1 text-[11px] text-zinc-300"
-              >
-                <option value="queue">Q</option>
-                <option value="topic">T</option>
-              </select>
+                onValueChange={(val) => setNewEntityKind(val as 'queue' | 'topic')}
+                options={[
+                  { value: 'queue', label: 'Q' },
+                  { value: 'topic', label: 'T' },
+                ]}
+                className="h-7 min-w-[54px] px-2 text-[11px]"
+              />
               <button
                 type="button"
                 onClick={() => void createEntity()}

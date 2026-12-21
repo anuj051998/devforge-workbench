@@ -1,4 +1,4 @@
-﻿import { Download, FileCode2, Play, Plus, Radio, Save, Square, Trash2 } from 'lucide-react';
+import { Download, FileCode2, Play, Plus, Radio, Save, Square, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type {
   Collection,
@@ -16,6 +16,7 @@ import { HttpMethodSelect } from '../../components/shared/HttpMethod';
 import { StatusBadge } from '../../components/shared/StatusBadge';
 import { InfoHint, MOCK_VALIDATION_SNIPPETS } from '../../components/shared/InfoHint';
 import { ToggleSwitch } from '../../components/shared/ToggleSwitch';
+import { AppSelect, Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input } from '../../components/shared/ui';
 import { useToast } from '../../components/ToastProvider';
 import { useRealtimeEvent } from '../../realtime';
 
@@ -277,17 +278,13 @@ export function MockPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <select
+          <AppSelect
+            ariaLabel="Mock Collection"
             value={collectionId}
-            onChange={(e) => setCollectionId(e.target.value)}
-            className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-zinc-100 outline-none focus:border-indigo-500"
-          >
-            {project.collections.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+            onValueChange={setCollectionId}
+            options={project.collections.map((c) => ({ value: c.id, label: c.name }))}
+            className="min-w-[160px]"
+          />
           <input
             type="number"
             value={port}
@@ -746,31 +743,22 @@ export function MockPage({
       />
 
       {showOpenApiModal && draft && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
-          <div className="flex w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
-              <h3 className="text-sm font-semibold text-zinc-100">
-                Generate Mock Routes & Stateful CRUD from OpenAPI
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowOpenApiModal(false)}
-                className="text-xs text-zinc-400 hover:text-zinc-100"
-              >
-                Close
-              </button>
-            </div>
-            <div className="flex flex-col gap-3 p-4 text-xs">
+        <Dialog open onOpenChange={(open) => { if (!open) setShowOpenApiModal(false); }}>
+          <DialogContent className="max-w-2xl">
+            <DialogHeader className="border-b border-zinc-800 pb-3">
+              <DialogTitle>Generate Mock Routes &amp; Stateful CRUD from OpenAPI</DialogTitle>
+            </DialogHeader>
+            <div className="flex flex-col gap-3 text-xs">
               <div>
                 <label className="mb-1 block text-[11px] font-medium text-zinc-400">
                   OpenAPI Spec URL (JSON or YAML)
                 </label>
-                <input
+                <Input
+                  mono
                   type="text"
                   value={openApiUrl}
                   onChange={(e) => setOpenApiUrl(e.target.value)}
                   placeholder="https://petstore3.swagger.io/api/v3/openapi.json"
-                  className="w-full rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100"
                 />
               </div>
               <div>
@@ -809,9 +797,11 @@ export function MockPage({
               >
                 Cancel
               </button>
-              <button
+              <Button
                 type="button"
-                disabled={generatingOpenApi || (!openApiUrl.trim() && !openApiText.trim())}
+                variant="primary"
+                loading={generatingOpenApi}
+                disabled={!openApiUrl.trim() && !openApiText.trim()}
                 onClick={async () => {
                   setGeneratingOpenApi(true);
                   try {
@@ -845,10 +835,10 @@ export function MockPage({
                 className="rounded bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-40"
               >
                 {generatingOpenApi ? 'Generating...' : 'Generate Mocks'}
-              </button>
+              </Button>
             </div>
-          </div>
-        </div>
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   );

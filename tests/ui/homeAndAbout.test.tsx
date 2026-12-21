@@ -50,7 +50,7 @@ test('UI: HomePage renders and all 4 CTA buttons + Copy button work', async () =
 
   assert.ok(h.getContainer().textContent?.includes('DevForge Workbench'));
   await h.clickButton('Open HTTP Studio');
-  await h.clickButton('Explore All 29 Tools');
+  await h.clickButton('Explore All 30 Tools');
   await h.clickButton('Architecture Designer');
   await h.clickButton('Service Bus Emulator');
 

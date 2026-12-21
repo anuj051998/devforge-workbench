@@ -92,9 +92,9 @@ test('UI: McpPage New Folder creates folder without moving active server', async
 
   const sslCheckbox = Array.from(h.getContainer().querySelectorAll('label')).find((l) =>
     l.textContent?.includes('Verify SSL certificates')
-  )?.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
+  )?.querySelector('button[role="checkbox"]') as HTMLButtonElement | null;
   assert.ok(sslCheckbox, 'Verify SSL checkbox should exist for HTTP MCP profiles');
-  assert.equal(sslCheckbox.checked, false, 'SSL verification should be disabled by default');
+  assert.equal(sslCheckbox.getAttribute('aria-checked'), 'false', 'SSL verification should be disabled by default');
 
   // Open Folder Environments modal for Folder A
   const folderEnvBtn = h.getContainer().querySelector('button[title*="Folder Environments"]') as HTMLButtonElement | null;
@@ -105,4 +105,15 @@ test('UI: McpPage New Folder creates folder without moving active server', async
     });
     assert.ok(h.getContainer().textContent?.includes('Folder A'));
   }
+
+  // Delete Folder B using hover Delete Folder button
+  const deleteFolderBtn = h.getContainer().querySelector(
+    'button[title="Delete Folder Folder B"]'
+  ) as HTMLButtonElement | null;
+  assert.ok(deleteFolderBtn, 'Delete Folder button should exist');
+  await act(async () => {
+    deleteFolderBtn.click();
+    await flushPromises();
+  });
+  assert.ok(!h.getContainer().textContent?.includes('Folder B'));
 });
