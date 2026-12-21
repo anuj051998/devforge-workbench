@@ -1,0 +1,1 @@
+﻿export { FolderComparePanel } from './FolderComparePanel';

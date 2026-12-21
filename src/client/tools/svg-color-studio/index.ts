@@ -1,0 +1,1 @@
+export { SvgColorStudio } from './SvgColorStudio';

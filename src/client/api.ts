@@ -606,4 +606,14 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ folderPath, collectionId, entryIds }),
     }),
+  getBuiltinMcpStatus: () =>
+    jsonFetch<{ running: boolean; activeSessions: number }>('/api/mcp/builtin/status'),
+  startBuiltinMcp: () =>
+    jsonFetch<{ running: boolean; activeSessions: number }>('/api/mcp/builtin/start', {
+      method: 'POST',
+    }),
+  stopBuiltinMcp: () =>
+    jsonFetch<{ running: boolean; activeSessions: number }>('/api/mcp/builtin/stop', {
+      method: 'POST',
+    }),
 };

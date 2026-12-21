@@ -1,0 +1,1 @@
+export { TextTransformerLab } from './TextTransformerLab';

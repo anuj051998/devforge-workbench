@@ -16,12 +16,15 @@ import {
   Link2,
   Maximize2,
   Minimize2,
+  Palette,
   RefreshCw,
   Regex,
+  ScrollText,
   Search,
   ShieldAlert,
   Star,
   Table2,
+  Type,
   Workflow,
 } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
@@ -30,84 +33,100 @@ import type { ToolsSeed, WorkbenchTabId } from '../../shared/workbenchTypes';
 import { api } from '../api';
 import { useToast } from '../components/ToastProvider';
 import { CollapsibleSidePanel } from '../components/shared/CollapsibleSidePanel';
+import { LoadingSpinner } from '../components/shared/LoadingSpinner';
 import { UNIFIED_CATEGORIES, UNIFIED_TOOLS, usePinnedTools, type UnifiedToolDef } from '../toolRegistry';
 
 const DevToolboxModal = lazy(() =>
-  import('../components/DevToolboxModal').then((m) => ({ default: m.DevToolboxModal }))
+  import('../tools/dev-toolbox').then((m) => ({ default: m.DevToolboxModal }))
 );
 const ContractGuardPanel = lazy(() =>
-  import('../tools/workbench/components/ContractGuardPanel').then((m) => ({
+  import('../tools/contract-guard').then((m) => ({
     default: m.ContractGuardPanel,
   }))
 );
 const BrowserRecorderPanel = lazy(() =>
-  import('../tools/workbench/components/BrowserRecorderPanel').then((m) => ({
+  import('../tools/browser-recorder').then((m) => ({
     default: m.BrowserRecorderPanel,
   }))
 );
 const DataFormatLab = lazy(() =>
-  import('../tools/workbench/components/DataFormatLab').then((m) => ({
+  import('../tools/data-format').then((m) => ({
     default: m.DataFormatLab,
   }))
 );
 const DeepDiffStudio = lazy(() =>
-  import('../tools/workbench/components/DeepDiffStudio').then((m) => ({
+  import('../tools/deep-diff').then((m) => ({
     default: m.DeepDiffStudio,
   }))
 );
 const DiagramStudio = lazy(() =>
-  import('../tools/workbench/components/DiagramStudio').then((m) => ({
+  import('../tools/diagrams').then((m) => ({
     default: m.DiagramStudio,
   }))
 );
 const ArchitectureDesigner = lazy(() =>
-  import('../tools/workbench/components/ArchitectureDesigner').then((m) => ({
+  import('../tools/architecture-designer').then((m) => ({
     default: m.ArchitectureDesigner,
   }))
 );
 const ServiceBusEmulator = lazy(() =>
-  import('../tools/workbench/components/ServiceBusEmulator').then((m) => ({
+  import('../tools/service-bus-emulator').then((m) => ({
     default: m.ServiceBusEmulator,
   }))
 );
 const FolderComparePanel = lazy(() =>
-  import('../tools/workbench/components/FolderComparePanel').then((m) => ({
+  import('../tools/folder-compare').then((m) => ({
     default: m.FolderComparePanel,
   }))
 );
 const JsonExplorer = lazy(() =>
-  import('../tools/workbench/components/JsonExplorer').then((m) => ({
+  import('../tools/json-explorer').then((m) => ({
     default: m.JsonExplorer,
   }))
 );
 const JsonPreviewPanel = lazy(() =>
-  import('../tools/workbench/components/JsonPreviewPanel').then((m) => ({
+  import('../tools/json-preview').then((m) => ({
     default: m.JsonPreviewPanel,
   }))
 );
 const JsonQueryPanel = lazy(() =>
-  import('../tools/workbench/components/JsonQueryPanel').then((m) => ({
+  import('../tools/json-query').then((m) => ({
     default: m.JsonQueryPanel,
   }))
 );
 const LiveSequencePanel = lazy(() =>
-  import('../tools/workbench/components/LiveSequencePanel').then((m) => ({
+  import('../tools/live-sequence').then((m) => ({
     default: m.LiveSequencePanel,
   }))
 );
 const MarkdownPreviewPanel = lazy(() =>
-  import('../tools/workbench/components/MarkdownPreviewPanel').then((m) => ({
+  import('../tools/markdown-preview').then((m) => ({
     default: m.MarkdownPreviewPanel,
   }))
 );
 const RegexCronLab = lazy(() =>
-  import('../tools/workbench/components/RegexCronLab').then((m) => ({
+  import('../tools/regex-cron').then((m) => ({
     default: m.RegexCronLab,
   }))
 );
 const ShadowReplayPanel = lazy(() =>
-  import('../tools/workbench/components/ShadowReplayPanel').then((m) => ({
+  import('../tools/shadow-replay').then((m) => ({
     default: m.ShadowReplayPanel,
+  }))
+);
+const SvgColorStudio = lazy(() =>
+  import('../tools/svg-color-studio').then((m) => ({
+    default: m.SvgColorStudio,
+  }))
+);
+const TextTransformerLab = lazy(() =>
+  import('../tools/text-transformer').then((m) => ({
+    default: m.TextTransformerLab,
+  }))
+);
+const LogViewerPanel = lazy(() =>
+  import('../tools/log-viewer').then((m) => ({
+    default: m.LogViewerPanel,
   }))
 );
 
@@ -238,6 +257,24 @@ const CATEGORIES: ToolCategory[] = [
         label: 'CSV / JSON / MD / SQL',
         desc: 'Table converters & SQL format',
         icon: Table2,
+      },
+      {
+        id: 'svg-color-studio',
+        label: 'SVG, Base64 & Color',
+        desc: 'SVG preview/JSX, image Base64 & WCAG contrast',
+        icon: Palette,
+      },
+      {
+        id: 'text-transformer',
+        label: 'Text & Case Transformer',
+        desc: 'Dedupe, sort, case convert, SQL IN & extractors',
+        icon: Type,
+      },
+      {
+        id: 'log-viewer',
+        label: 'Log & NDJSON Viewer',
+        desc: 'Filter logs by level, parse NDJSON & stack traces',
+        icon: ScrollText,
       },
     ],
   },
@@ -455,7 +492,7 @@ export function ToolsPage({
                     type="text"
                     value={hubQuery}
                     onChange={(e) => setHubQuery(e.target.value)}
-                    placeholder="Search all 27 tools..."
+                    placeholder={`Search all ${UNIFIED_TOOLS.length} tools...`}
                     className="w-64 rounded-lg border border-zinc-800 bg-zinc-900 py-1.5 pl-8 pr-3 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none"
                   />
                 </div>
@@ -614,13 +651,7 @@ export function ToolsPage({
             </div>
           </div>
         )}
-        <Suspense
-          fallback={
-            <div className="flex flex-1 items-center justify-center bg-zinc-950 text-xs text-zinc-400">
-              Loading tool...
-            </div>
-          }
-        >
+        <Suspense fallback={<LoadingSpinner label="Loading tool..." />}>
         {selected === 'browser-recorder' && (
           <BrowserRecorderPanel project={project} />
         )}
@@ -671,6 +702,9 @@ export function ToolsPage({
           <JsonExplorer initialJson={seed?.jsonText} seedKey={seed?.key} />
         )}
         {selected === 'data-format' && <DataFormatLab />}
+        {selected === 'svg-color-studio' && <SvgColorStudio />}
+        {selected === 'text-transformer' && <TextTransformerLab />}
+        {selected === 'log-viewer' && <LogViewerPanel />}
         {selected === 'regex-cron' && <RegexCronLab />}
         {(selected === 'toolbox' ||
           selected === 'toolbox-jwt' ||
