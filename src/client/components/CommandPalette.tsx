@@ -1,6 +1,7 @@
-import { Cpu, Search, Send, X } from 'lucide-react';
+import { Cpu, Search, Send } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { CollectionFolder, FeatureToggles, HttpRequestItem, ProjectData } from '../../shared/types';
+import { Dialog, DialogContent, ScrollArea } from './shared/ui';
 import { methodColor } from './Sidebar';
 
 interface PaletteItem {
@@ -116,8 +117,8 @@ export function CommandPalette({
     : items.slice(0, 15);
 
   return (
-    <div className="fixed inset-0 z-[95] flex items-start justify-center bg-black/70 pt-20 p-4 backdrop-blur-xs">
-      <div className="w-full max-w-xl overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 shadow-2xl">
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent hideClose className="top-20 max-w-xl translate-y-0 overflow-hidden p-0">
         <div className="flex items-center gap-2 border-b border-zinc-800 px-3 py-2.5">
           <Search className="h-4 w-4 text-zinc-500" />
           <input
@@ -128,15 +129,8 @@ export function CommandPalette({
             placeholder="Search requests, pages, or tools..."
             className="flex-1 bg-transparent text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
           />
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded p-1 text-zinc-500 hover:text-zinc-200"
-          >
-            <X className="h-4 w-4" />
-          </button>
         </div>
-        <div className="max-h-80 overflow-y-auto p-1.5 text-xs">
+        <ScrollArea className="max-h-80 p-1.5 text-xs">
           {filtered.length === 0 ? (
             <div className="p-4 text-center text-zinc-500">No matches found.</div>
           ) : (
@@ -166,8 +160,8 @@ export function CommandPalette({
               </button>
             ))
           )}
-        </div>
-      </div>
-    </div>
+        </ScrollArea>
+      </DialogContent>
+    </Dialog>
   );
 }

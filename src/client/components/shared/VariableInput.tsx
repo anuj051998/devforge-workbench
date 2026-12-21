@@ -123,7 +123,7 @@ export const VariableInput = forwardRef<
       <div
         ref={overlayRef}
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 flex items-center overflow-hidden whitespace-pre rounded-md border border-transparent px-3 py-2 font-mono text-xs"
+        className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre rounded-md border border-transparent px-3 py-2 font-mono text-xs leading-[normal]"
       >
         {value ? (
           renderHighlightedSegments(value, availableVars, pathParams)
@@ -147,10 +147,10 @@ export const VariableInput = forwardRef<
           for (const sp of spans) {
             const r = sp.getBoundingClientRect();
             if (
-              e.clientX >= r.left - 2 &&
-              e.clientX <= r.right + 2 &&
-              e.clientY >= r.top - 4 &&
-              e.clientY <= r.bottom + 4
+              e.clientX >= r.left - 4 &&
+              e.clientX <= r.right + 4 &&
+              e.clientY >= r.top - 6 &&
+              e.clientY <= r.bottom + 6
             ) {
               const name = sp.dataset.varName;
               if (name) {
@@ -169,7 +169,7 @@ export const VariableInput = forwardRef<
         }}
         {...rest}
         placeholder=""
-        className={`relative z-10 w-full rounded-md border border-zinc-700 bg-transparent px-3 py-2 font-mono text-xs text-transparent caret-zinc-100 focus:border-indigo-500 focus:outline-none ${className}`}
+        className={`relative z-10 w-full rounded-md border border-zinc-700 bg-transparent px-3 py-2 font-mono text-xs leading-[normal] text-transparent caret-zinc-100 focus:border-indigo-500 focus:outline-none ${className}`}
       />
       {hoverToken && (
         <VariableHoverTooltip

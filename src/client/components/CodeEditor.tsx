@@ -298,6 +298,50 @@ export function CodeEditor({
         borderRadius: '3px',
         padding: '0 2px',
       },
+      '.cm-tooltip.cm-tooltip-hover': {
+        border: '1px solid #3f3f46',
+        backgroundColor: '#09090b',
+        borderRadius: '8px',
+        boxShadow: '0 10px 25px rgba(0,0,0,0.45)',
+      },
+      '.cm-lp-tooltip': {
+        padding: '8px 10px',
+        fontSize: '11px',
+        maxWidth: '300px',
+        color: '#f4f4f5',
+      },
+      '.cm-lp-tip-head': {
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: '8px',
+        fontWeight: '600',
+        fontFamily: 'ui-monospace, monospace',
+      },
+      '.cm-lp-tip-badge': {
+        fontSize: '9px',
+        padding: '1px 5px',
+        borderRadius: '4px',
+        fontWeight: '700',
+      },
+      '.cm-lp-tip-badge.ok': {
+        backgroundColor: 'rgba(16, 185, 129, 0.2)',
+        color: '#34d399',
+      },
+      '.cm-lp-tip-badge.err': {
+        backgroundColor: 'rgba(244, 63, 94, 0.2)',
+        color: '#fb7185',
+      },
+      '.cm-lp-tip-badge.dyn': {
+        backgroundColor: 'rgba(245, 158, 11, 0.2)',
+        color: '#fbbf24',
+      },
+      '.cm-lp-tip-body': {
+        marginTop: '4px',
+        fontFamily: 'ui-monospace, monospace',
+        wordBreak: 'break-all',
+        color: '#a1a1aa',
+      },
     });
 
     const state = EditorState.create({

@@ -2,6 +2,7 @@ import { BookmarkPlus, Braces, Check, CheckCircle2, Code2, Copy, Download, GitCo
 import { useMemo, useState } from 'react';
 import type { ExecuteResponsePayload, SavedExample } from '../../shared/types';
 import { JsonHighlight } from './JsonHighlight';
+import { LoadingSpinner } from './shared/LoadingSpinner';
 import { useToast } from './ToastProvider';
 
 const MAX_HIGHLIGHT_CHARS = 80_000;
@@ -161,9 +162,10 @@ export function ResponseViewer({
 
   if (isSending) {
     return (
-      <div className="flex flex-1 items-center justify-center bg-zinc-950 text-xs text-zinc-500">
-        Sending request via local Node.js runner...
-      </div>
+      <LoadingSpinner
+        showTimer
+        label="Sending request via local Node.js runner..."
+      />
     );
   }
 

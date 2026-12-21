@@ -241,14 +241,15 @@ export function KeyValueEditor({
             aria-label={valuePlaceholder}
             value={item.value}
             placeholder={valuePlaceholder}
-            onMouseEnter={(e) => {
+            onMouseMove={(e) => {
               if (!availableVars || !item.value) return;
               const m = item.value.match(/\{\{([^}]+)\}\}/);
               if (m) {
-                setHoverInfo({
-                  name: m[1].trim(),
-                  rect: e.currentTarget.getBoundingClientRect(),
-                });
+                const name = m[1].trim();
+                const rect = e.currentTarget.getBoundingClientRect();
+                setHoverInfo((prev) => (prev?.name === name ? prev : { name, rect }));
+              } else if (hoverInfo) {
+                setHoverInfo(null);
               }
             }}
             onMouseLeave={() => setHoverInfo(null)}

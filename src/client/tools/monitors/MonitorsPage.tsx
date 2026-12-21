@@ -1,9 +1,10 @@
-﻿import { Activity, CheckCircle2, Play, Plus, Trash2, XCircle } from 'lucide-react';
+import { Activity, CheckCircle2, Play, Plus, Trash2, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ApiFlow, MonitorConfig, MonitorRunRecord, ProjectData } from '../../../shared/types';
 import { api } from '../../api';
 import { ToggleSwitch } from '../../components/shared/ToggleSwitch';
 import { InfoHint } from '../../components/shared/InfoHint';
+import { AppSelect } from '../../components/shared/ui';
 import { useToast } from '../../components/ToastProvider';
 
 export function MonitorsPage({ project }: { project: ProjectData }) {
@@ -134,10 +135,11 @@ export function MonitorsPage({ project }: { project: ProjectData }) {
                   }
                   className="w-40 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-semibold text-zinc-100"
                 />
-                <select
+                <AppSelect
+                  ariaLabel="Monitor target type"
                   value={m.targetType}
-                  onChange={(e) => {
-                    const targetType = e.target.value as 'collection' | 'flow';
+                  onValueChange={(val) => {
+                    const targetType = val as 'collection' | 'flow';
                     const targetId =
                       targetType === 'collection'
                         ? (project.collections[0]?.id ?? '')
@@ -148,28 +150,28 @@ export function MonitorsPage({ project }: { project: ProjectData }) {
                       )
                     );
                   }}
-                  className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-zinc-200"
-                >
-                  <option value="collection">Collection</option>
-                  <option value="flow">API Flow</option>
-                </select>
-                <select
+                  options={[
+                    { value: 'collection', label: 'Collection' },
+                    { value: 'flow', label: 'API Flow' },
+                  ]}
+                  className="min-w-[120px]"
+                />
+                <AppSelect
+                  ariaLabel="Monitor target"
                   value={m.targetId}
-                  onChange={(e) =>
+                  onValueChange={(val) =>
                     persist(
                       monitors.map((x) =>
-                        x.id === m.id ? { ...x, targetId: e.target.value } : x
+                        x.id === m.id ? { ...x, targetId: val } : x
                       )
                     )
                   }
-                  className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-zinc-100"
-                >
-                  {(m.targetType === 'collection' ? project.collections : flows).map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
+                  options={(m.targetType === 'collection' ? project.collections : flows).map((t) => ({
+                    value: t.id,
+                    label: t.name,
+                  }))}
+                  className="flex-1"
+                />
                 <label className="flex items-center gap-1 text-zinc-400">
                   Every
                   <input

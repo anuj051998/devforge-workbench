@@ -54,6 +54,35 @@ export function useAppContextMenu() {
   return useContext(ContextMenuContext);
 }
 
+/**
+ * Hook for pages and components to attach declarative right-click context menu options.
+ * Returns `openMenu` and `getContextMenuProps(sections?)` to spread onto any element.
+ */
+export function useContextProvider(
+  defaultSections?: ContextMenuSection[] | (() => ContextMenuSection[])
+) {
+  const { openCustomMenu } = useContext(ContextMenuContext);
+
+  const openMenu = useCallback(
+    (e: MouseEvent | React.MouseEvent, overrideSections?: ContextMenuSection[]) => {
+      const resolved =
+        overrideSections ??
+        (typeof defaultSections === 'function' ? defaultSections() : defaultSections ?? []);
+      openCustomMenu(e, resolved);
+    },
+    [openCustomMenu, defaultSections]
+  );
+
+  const getContextMenuProps = useCallback(
+    (overrideSections?: ContextMenuSection[]) => ({
+      onContextMenu: (e: React.MouseEvent) => openMenu(e, overrideSections),
+    }),
+    [openMenu]
+  );
+
+  return { openMenu, openCustomMenu: openMenu, getContextMenuProps };
+}
+
 interface AppGlobalHandlers {
   onNewRequest: () => void;
   onOpenCommandPalette: () => void;
@@ -78,7 +107,7 @@ export function ContextMenuProvider({
   handlers,
 }: {
   children: ReactNode;
-  handlers: AppGlobalHandlers;
+  handlers?: AppGlobalHandlers;
 }) {
   const { notify } = useToast();
   const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
@@ -104,6 +133,7 @@ export function ContextMenuProvider({
   );
 
   const buildGlobalSection = useCallback((): ContextMenuSection => {
+    if (!handlers) return { items: [] };
     return {
       title: 'DevForge',
       items: [
@@ -187,20 +217,22 @@ export function ContextMenuProvider({
       const target = e.target as HTMLElement | null;
       const built: ContextMenuSection[] = [];
 
-      // 1. Editable input / textarea context
+      // 1. Editable or read-only input / textarea / CodeMirror editor context
+      const cmContent = target?.closest('.cm-content') as HTMLElement | null;
       if (
         target &&
         (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) &&
-        !target.readOnly &&
         !target.disabled
       ) {
         const el = target;
+        const isReadOnly = el.readOnly;
         const start = el.selectionStart ?? 0;
         const end = el.selectionEnd ?? 0;
         const selected = el.value.slice(start, end);
         const prettyJson = tryParseJson(selected || el.value);
 
         const replaceSelection = (text: string) => {
+          if (isReadOnly) return;
           const nativeSetter = Object.getOwnPropertyDescriptor(
             el instanceof HTMLTextAreaElement
               ? HTMLTextAreaElement.prototype
@@ -215,39 +247,47 @@ export function ContextMenuProvider({
         };
 
         const editItems: ContextMenuItem[] = [
-          {
-            id: 'ed-cut',
-            label: 'Cut',
-            shortcut: 'Ctrl+X',
-            icon: Scissors,
-            disabled: !selected,
-            onClick: () => {
-              navigator.clipboard.writeText(selected);
-              replaceSelection('');
-            },
-          },
+          ...(!isReadOnly
+            ? [
+                {
+                  id: 'ed-cut',
+                  label: 'Cut',
+                  shortcut: 'Ctrl+X',
+                  icon: Scissors,
+                  disabled: !selected,
+                  onClick: () => {
+                    navigator.clipboard.writeText(selected);
+                    replaceSelection('');
+                  },
+                },
+              ]
+            : []),
           {
             id: 'ed-copy',
             label: 'Copy',
             shortcut: 'Ctrl+C',
             icon: Copy,
-            disabled: !selected,
-            onClick: () => navigator.clipboard.writeText(selected),
+            disabled: !selected && !el.value,
+            onClick: () => navigator.clipboard.writeText(selected || el.value),
           },
-          {
-            id: 'ed-paste',
-            label: 'Paste',
-            shortcut: 'Ctrl+V',
-            icon: Clipboard,
-            onClick: async () => {
-              try {
-                const clip = await navigator.clipboard.readText();
-                replaceSelection(clip);
-              } catch {
-                notify('Clipboard permission denied', 'error');
-              }
-            },
-          },
+          ...(!isReadOnly
+            ? [
+                {
+                  id: 'ed-paste',
+                  label: 'Paste',
+                  shortcut: 'Ctrl+V',
+                  icon: Clipboard,
+                  onClick: async () => {
+                    try {
+                      const clip = await navigator.clipboard.readText();
+                      replaceSelection(clip);
+                    } catch {
+                      notify('Clipboard permission denied', 'error');
+                    }
+                  },
+                },
+              ]
+            : []),
           {
             id: 'ed-selall',
             label: 'Select All',
@@ -259,7 +299,7 @@ export function ContextMenuProvider({
           },
         ];
 
-        if (prettyJson) {
+        if (!isReadOnly && prettyJson) {
           editItems.push({
             id: 'ed-fmt',
             label: 'Format JSON',
@@ -281,23 +321,149 @@ export function ContextMenuProvider({
           });
         }
 
-        editItems.push(
+        if (!isReadOnly) {
+          editItems.push(
+            {
+              id: 'ed-guid',
+              label: 'Insert {{$guid}}',
+              icon: Sparkles,
+              onClick: () => replaceSelection('{{$guid}}'),
+            },
+            {
+              id: 'ed-ts',
+              label: 'Insert {{$timestamp}}',
+              icon: Sparkles,
+              onClick: () => replaceSelection('{{$timestamp}}'),
+            }
+          );
+        } else if (prettyJson) {
+          editItems.push(
+            {
+              id: 'ed-jq',
+              label: 'Query in JSON Query',
+              icon: Braces,
+              onClick: () => handlers?.onSendJsonToTools('json-query', prettyJson),
+            },
+            {
+              id: 'ed-cs',
+              label: 'Convert to C# / TS Class',
+              icon: Code2,
+              onClick: () => handlers?.onSendJsonToTools('json', prettyJson),
+            }
+          );
+        }
+
+        built.push({ title: isReadOnly ? 'Viewer' : 'Editor', items: editItems });
+      } else if (cmContent) {
+        const selectionText = window.getSelection()?.toString() ?? '';
+        const cmText = cmContent.innerText ?? '';
+        const parsedJson = tryParseJson(selectionText || cmText);
+        const isEditableCm = cmContent.getAttribute('contenteditable') === 'true';
+        const insertIntoCm = (text: string) => {
+          cmContent.focus();
+          document.execCommand?.('insertText', false, text);
+        };
+        const cmItems: ContextMenuItem[] = [
           {
-            id: 'ed-guid',
-            label: 'Insert {{$guid}}',
-            icon: Sparkles,
-            onClick: () => replaceSelection('{{$guid}}'),
+            id: 'cm-copy',
+            label: 'Copy Selection',
+            shortcut: 'Ctrl+C',
+            icon: Copy,
+            disabled: !selectionText,
+            onClick: () => {
+              void navigator.clipboard.writeText(selectionText);
+              notify('Copied to clipboard', 'success');
+            },
           },
           {
-            id: 'ed-ts',
-            label: 'Insert {{$timestamp}}',
-            icon: Sparkles,
-            onClick: () => replaceSelection('{{$timestamp}}'),
-          }
-        );
-
-        built.push({ title: 'Editor', items: editItems });
+            id: 'cm-copy-all',
+            label: 'Copy All Editor Text',
+            icon: Copy,
+            disabled: !cmText.trim(),
+            onClick: () => {
+              void navigator.clipboard.writeText(cmText);
+              notify('Copied editor text', 'success');
+            },
+          },
+          ...(isEditableCm
+            ? [
+                {
+                  id: 'cm-paste',
+                  label: 'Paste',
+                  shortcut: 'Ctrl+V',
+                  icon: Clipboard,
+                  onClick: async () => {
+                    try {
+                      const clip = await navigator.clipboard.readText();
+                      insertIntoCm(clip);
+                    } catch {
+                      notify('Clipboard permission denied', 'error');
+                    }
+                  },
+                },
+                {
+                  id: 'cm-guid',
+                  label: 'Insert {{$guid}}',
+                  icon: Sparkles,
+                  onClick: () => insertIntoCm('{{$guid}}'),
+                },
+                {
+                  id: 'cm-ts',
+                  label: 'Insert {{$timestamp}}',
+                  icon: Sparkles,
+                  onClick: () => insertIntoCm('{{$timestamp}}'),
+                },
+              ]
+            : []),
+        ];
+        if (parsedJson) {
+          cmItems.push(
+            {
+              id: 'cm-jq',
+              label: 'Query in JSON Query',
+              icon: Braces,
+              onClick: () => handlers?.onSendJsonToTools('json-query', parsedJson),
+            },
+            {
+              id: 'cm-cs',
+              label: 'Convert to C# / TS Class',
+              icon: Code2,
+              onClick: () => handlers?.onSendJsonToTools('json', parsedJson),
+            }
+          );
+        }
+        built.push({ title: 'Code Editor', items: cmItems });
       } else {
+        const btnOrLink = target?.closest('button, a[href]') as HTMLElement | null;
+        if (btnOrLink) {
+          const label = btnOrLink.textContent?.trim() || btnOrLink.getAttribute('title') || '';
+          const href = btnOrLink.getAttribute('href');
+          const actionItems: ContextMenuItem[] = [
+            {
+              id: 'act-trigger',
+              label: label ? `Trigger "${label.slice(0, 28)}"` : 'Activate',
+              onClick: () => btnOrLink.click(),
+            },
+          ];
+          if (label) {
+            actionItems.push({
+              id: 'act-copy-label',
+              label: 'Copy Label',
+              icon: Copy,
+              onClick: () => void navigator.clipboard.writeText(label),
+            });
+          }
+          if (href) {
+            actionItems.push({
+              id: 'act-copy-href',
+              label: 'Copy Link',
+              icon: Copy,
+              onClick: () => void navigator.clipboard.writeText(href),
+            });
+          }
+          built.push({ title: 'Action', items: actionItems });
+        }
+
         // 2. Selected text on page
         const selectionText = window.getSelection()?.toString() ?? '';
         if (selectionText.trim()) {
@@ -320,13 +486,13 @@ export function ContextMenuProvider({
                 id: 'sel-jq',
                 label: 'Query in JSON Query',
                 icon: Braces,
-                onClick: () => handlers.onSendJsonToTools('json-query', parsedJson),
+                onClick: () => handlers?.onSendJsonToTools('json-query', parsedJson),
               },
               {
                 id: 'sel-cs',
                 label: 'Convert to C# / TS Class',
                 icon: Code2,
-                onClick: () => handlers.onSendJsonToTools('json', parsedJson),
+                onClick: () => handlers?.onSendJsonToTools('json', parsedJson),
               }
             );
           }
@@ -365,8 +531,9 @@ export function ContextMenuProvider({
       {menuPos && sections.length > 0 && (
         <div
           ref={menuRef}
+          onMouseDown={(e) => e.stopPropagation()}
           style={{ left: menuPos.x, top: menuPos.y }}
-          className="fixed z-[9999] min-w-56 max-w-72 rounded-xl border border-zinc-800 bg-zinc-950/95 py-1.5 shadow-2xl backdrop-blur-md"
+          className="pointer-events-auto fixed z-[9999] max-h-[80vh] min-w-56 max-w-72 overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-950/95 py-1.5 shadow-2xl backdrop-blur-md"
         >
           {sections.map((sec, sIdx) => (
             <div key={sIdx}>

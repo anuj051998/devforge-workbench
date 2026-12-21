@@ -253,6 +253,9 @@ export interface FeatureToggles {
   loadTest: boolean;
   environments: boolean;
   workbench?: boolean;
+  gitHelper?: boolean;
+  browserRecorder?: boolean;
+  folderCompare?: boolean;
 }
 
 export interface AppSettings {
@@ -472,6 +475,7 @@ export interface McpServerProfile {
   env?: KeyValuePair[];
   url?: string;
   headers?: KeyValuePair[];
+  validateSsl?: boolean;
   savedToolArgs?: Record<string, string>;
 }
 

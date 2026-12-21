@@ -1,4 +1,4 @@
-﻿import {
+import {
   Activity,
   Chrome,
   Download,
@@ -11,10 +11,12 @@
   Search,
   Square,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ProjectData } from '../../../shared/types';
 import { ResizableSplit } from '../../components/ResizableSplit';
+import { Button, Input } from '../../components/shared/ui';
 import { useToast } from '../../components/ToastProvider';
 import { workbenchApi } from '../workbench/workbenchApi';
 
@@ -212,33 +214,7 @@ export function BrowserRecorderPanel({ project }: { project: ProjectData }) {
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-1 text-[11px] text-zinc-400">
               <span>CDP Port</span>
-              <button
-            type="button"
-            disabled={!status?.calls.length}
-            onClick={async () => {
-              try {
-                const har = await workbenchApi.exportBrowserRecordingHar();
-                const blob = new Blob([JSON.stringify(har, null, 2)], {
-                  type: 'application/json',
-                });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = `${(status?.targetTitle || 'recorded-tab').replace(/[^a-z0-9-_]+/gi, '_')}.har`;
-                a.click();
-                URL.revokeObjectURL(url);
-                notify('Exported .har archive', 'success');
-              } catch (err) {
-                notify(err instanceof Error ? err.message : 'HAR export failed', 'error');
-              }
-            }}
-            data-tooltip="Export recorded calls as HAR 1.2 archive"
-            className="flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 hover:bg-zinc-800 disabled:opacity-40"
-          >
-            <Download className="h-3.5 w-3.5" />
-            Export .har
-          </button>
-          <input
+              <input
                 type="number"
                 value={port}
                 onChange={(e) => setPort(Number(e.target.value) || 9222)}
@@ -246,33 +222,7 @@ export function BrowserRecorderPanel({ project }: { project: ProjectData }) {
               />
             </label>
             <label className="flex items-center gap-1.5 text-[11px] text-zinc-400">
-              <button
-            type="button"
-            disabled={!status?.calls.length}
-            onClick={async () => {
-              try {
-                const har = await workbenchApi.exportBrowserRecordingHar();
-                const blob = new Blob([JSON.stringify(har, null, 2)], {
-                  type: 'application/json',
-                });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = `${(status?.targetTitle || 'recorded-tab').replace(/[^a-z0-9-_]+/gi, '_')}.har`;
-                a.click();
-                URL.revokeObjectURL(url);
-                notify('Exported .har archive', 'success');
-              } catch (err) {
-                notify(err instanceof Error ? err.message : 'HAR export failed', 'error');
-              }
-            }}
-            data-tooltip="Export recorded calls as HAR 1.2 archive"
-            className="flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 hover:bg-zinc-800 disabled:opacity-40"
-          >
-            <Download className="h-3.5 w-3.5" />
-            Export .har
-          </button>
-          <input
+              <input
                 type="checkbox"
                 checked={includeAllTypes}
                 onChange={(e) => setIncludeAllTypes(e.target.checked)}
@@ -313,64 +263,53 @@ export function BrowserRecorderPanel({ project }: { project: ProjectData }) {
           </div>
         </div>
 
-        {/* Tab Picker or Launch Helper */}
-        <div className="mt-2.5 rounded-lg border border-zinc-800 bg-zinc-950 p-2.5">
-          {!tabsState.available ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="space-y-0.5 text-zinc-400">
-                <div>
-                  Browsers isolate other tabs by default. Launch a Chrome/Edge inspector window (or start yours with{' '}
-                  <code className="text-indigo-400">--remote-debugging-port={port}</code>) to select & record any open tab.
-                </div>
-                {tabsState.error && (
-                  <div className="text-[11px] text-amber-400">
-                    Port {port}: {tabsState.error}
-                  </div>
-                )}
-              </div>
-              <div className="flex items-center gap-1.5">
-                <button
-            type="button"
-            disabled={!status?.calls.length}
-            onClick={async () => {
-              try {
-                const har = await workbenchApi.exportBrowserRecordingHar();
-                const blob = new Blob([JSON.stringify(har, null, 2)], {
-                  type: 'application/json',
-                });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = `${(status?.targetTitle || 'recorded-tab').replace(/[^a-z0-9-_]+/gi, '_')}.har`;
-                a.click();
-                URL.revokeObjectURL(url);
-                notify('Exported .har archive', 'success');
-              } catch (err) {
-                notify(err instanceof Error ? err.message : 'HAR export failed', 'error');
-              }
-            }}
-            data-tooltip="Export recorded calls as HAR 1.2 archive"
-            className="flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 hover:bg-zinc-800 disabled:opacity-40"
-          >
-            <Download className="h-3.5 w-3.5" />
-            Export .har
-          </button>
-          <input
+        {/* Tab Picker & Persistent URL Bar */}
+        <div className="mt-2.5 flex flex-col gap-2 rounded-lg border border-zinc-800 bg-zinc-950 p-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-1 flex-wrap items-center gap-1.5">
+              <div className="relative min-w-[240px] flex-1 max-w-md">
+                <Input
+                  mono
                   type="text"
                   value={launchUrl}
                   onChange={(e) => setLaunchUrl(e.target.value)}
-                  placeholder="Start URL..."
-                  className="w-48 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 font-mono text-xs text-zinc-200"
+                  placeholder="Enter target URL (e.g. https://example.com)..."
+                  aria-label="Recorder target URL"
+                  className="pr-7"
                 />
-                <button
-                  type="button"
-                  onClick={() => void handleLaunchBrowser()}
-                  className="flex items-center gap-1.5 rounded-md bg-indigo-600 px-3 py-1 text-xs font-medium text-white hover:bg-indigo-500"
-                >
-                  <Chrome className="h-3.5 w-3.5" />
-                  Launch Inspector Browser
-                </button>
+                {launchUrl && (
+                  <button
+                    type="button"
+                    aria-label="Clear URL"
+                    title="Clear URL"
+                    onClick={() => setLaunchUrl('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={() => void handleLaunchBrowser()}
+              >
+                <Chrome className="h-3.5 w-3.5" />
+                {tabsState.available ? 'Open URL in Browser' : 'Launch Inspector Browser'}
+              </Button>
+            </div>
+            {!tabsState.available && tabsState.error && (
+              <div className="text-[11px] text-amber-400">
+                Port {port}: {tabsState.error}
+              </div>
+            )}
+          </div>
+
+          {!tabsState.available ? (
+            <div className="text-[11px] text-zinc-400">
+              Browsers isolate other tabs by default. Launch a Chrome/Edge inspector window (or start yours with{' '}
+              <code className="text-indigo-400">--remote-debugging-port={port}</code>) to select &amp; record any open tab.
             </div>
           ) : (
             <div className="flex flex-wrap items-center gap-2">
@@ -479,33 +418,7 @@ export function BrowserRecorderPanel({ project }: { project: ProjectData }) {
         <div className="flex flex-wrap items-center gap-1.5">
           <div className="relative">
             <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
-            <button
-            type="button"
-            disabled={!status?.calls.length}
-            onClick={async () => {
-              try {
-                const har = await workbenchApi.exportBrowserRecordingHar();
-                const blob = new Blob([JSON.stringify(har, null, 2)], {
-                  type: 'application/json',
-                });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = `${(status?.targetTitle || 'recorded-tab').replace(/[^a-z0-9-_]+/gi, '_')}.har`;
-                a.click();
-                URL.revokeObjectURL(url);
-                notify('Exported .har archive', 'success');
-              } catch (err) {
-                notify(err instanceof Error ? err.message : 'HAR export failed', 'error');
-              }
-            }}
-            data-tooltip="Export recorded calls as HAR 1.2 archive"
-            className="flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 hover:bg-zinc-800 disabled:opacity-40"
-          >
-            <Download className="h-3.5 w-3.5" />
-            Export .har
-          </button>
-          <input
+            <input
               type="text"
               value={filterText}
               onChange={(e) => setFilterText(e.target.value)}

@@ -4,6 +4,7 @@ import {
   FileCode2,
   FolderOpen,
   FolderSearch,
+  Loader2,
   Plus,
   Sparkles,
   Trash2,
@@ -22,6 +23,7 @@ import type {
 import { api } from '../api';
 import { KeyValueEditor } from './KeyValueEditor';
 import { ToggleSettingRow } from './shared/ToggleSwitch';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from './shared/ui';
 
 // ============================================================================
 // Project Folder Modal
@@ -771,11 +773,18 @@ export function ImportModal({
               type="button"
               disabled={busy || (!content.trim() && !specUrl.trim() && !filePath.trim())}
               onClick={handleImport}
-              className="rounded-lg bg-indigo-600 px-5 py-1.5 font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-5 py-1.5 font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
             >
+              {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               {busy ? 'Importing...' : 'Import'}
             </button>
           </div>
+          {busy && (
+            <div className="flex items-center gap-2 rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-[11px] text-indigo-300">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <span>Importing and parsing specification...</span>
+            </div>
+          )}
         </div>
       </div>
     </ModalShell>
@@ -794,22 +803,13 @@ function ModalShell({
   children: React.ReactNode;
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
-      <div
-        className={`flex w-full ${wide ? 'max-w-4xl' : 'max-w-2xl'} flex-col overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 shadow-2xl`}
-      >
-        <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
-          <h2 className="text-sm font-semibold text-zinc-100">{title}</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        <div className="p-4">{children}</div>
-      </div>
-    </div>
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className={`${wide ? 'max-w-4xl' : 'max-w-2xl'} max-h-[90vh] overflow-y-auto`}>
+        <DialogHeader className="border-b border-zinc-800 pb-3">
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
+        <div>{children}</div>
+      </DialogContent>
+    </Dialog>
   );
 }

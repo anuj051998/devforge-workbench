@@ -33,7 +33,9 @@ html.light .bg-zinc-950\/80,
 html.light .bg-zinc-950\/70,
 html.light .bg-zinc-950\/60,
 html.light .bg-zinc-950\/50,
-html.light .bg-zinc-950\/40 {
+html.light .bg-zinc-950\/40,
+html.light .bg-zinc-950\/30,
+html.light .bg-zinc-950\/20 {
   background-color: #ffffff !important;
 }
 
@@ -56,6 +58,14 @@ html.light .bg-zinc-800\/60,
 html.light .bg-zinc-800\/50,
 html.light .bg-zinc-800\/40 {
   background-color: #e2e8f0 !important;
+}
+
+html.light .focus\:bg-zinc-950:focus,
+html.light .focus\:bg-zinc-900:focus,
+html.light .focus\:bg-zinc-800:focus,
+html.light .focus\:bg-zinc-800\/80:focus {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
 }
 
 /* Hover backgrounds in light mode */
@@ -191,6 +201,12 @@ html.light textarea::placeholder {
 
 html.light .caret-zinc-100 {
   caret-color: #0f172a !important;
+}
+
+html.light .devforge-console-detail {
+  color: #be123c !important;
+  background-color: rgba(244, 63, 94, 0.08) !important;
+  border-color: rgba(244, 63, 94, 0.25) !important;
 }
 
 /* Accent color theme overrides */

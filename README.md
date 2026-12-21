@@ -86,7 +86,7 @@ DevForge stores its configuration and default workspace in `./devforge-data/` in
 
 ### 4. MCP Studio & Built-in LocalPost Agent MCP
 - **Connect LocalPost MCP**: 1-click button in the MCP sidebar automatically enables the MCP feature if turned off and connects to the built-in server at `/mcp` (**23 tools** for AI agents).
-- **External MCP Testing**: Connect to external `stdio` or `Streamable HTTP` MCP servers, auto-generate forms from tool JSON Schemas, inspect results with **`RichJsonViewer`** (Pretty, Tree, Search, and inline JSON Query), browse Resources/Prompts, view live logs, and load-test MCP tools.
+- **External MCP Testing**: Connect to external `stdio`, `Streamable HTTP`, or legacy `SSE` MCP servers (including VM IPs with SSL verification disabled by default and an opt-in **Verify SSL certificates** toggle), auto-generate forms from tool JSON Schemas, inspect results with **`RichJsonViewer`** (Pretty, Tree, Search, and inline JSON Query), browse Resources/Prompts, view live logs, and load-test MCP tools.
 
 ### 5. Local Mock Server & Stateful CRUD Engine
 - **Static & Scripted Routes**: Define custom HTTP routes with required path/query param validation, simulated latency, and JS validation scripts (`assert(cond, msg)`, `reject(status, msg)`).
@@ -164,6 +164,9 @@ Exposed MCP tools (23 total):
 ## Verification & Tests
 
 ```bash
+npm run verify        # Run typecheck, compact test summary, and production bundle
+npm run test:summary  # Run tests with compact pass/fail/error-only output (supports feature filter, e.g. ui, mcp)
+npm run stats         # Show tool, shared component, test group, and bundle inventory
 npx tsc --noEmit
 npm test
 npm run build

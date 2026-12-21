@@ -341,7 +341,7 @@ export async function executeHttpRequest(
     }
   } catch (err) {
     const durationMs = Math.round(performance.now() - start);
-    const message = err instanceof Error ? err.message : String(err);
+    const message = formatErrorWithCause(err);
     emitRealtime({
       channel: 'http',
       timestamp: new Date().toISOString(),
@@ -449,6 +449,23 @@ function signAwsV4(opts: {
 
   opts.headers['Authorization'] =
     `AWS4-HMAC-SHA256 Credential=${opts.accessKey}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
+}
+
+function formatErrorWithCause(err: unknown): string {
+  if (!(err instanceof Error)) return String(err);
+  const cause = (err as Error & { cause?: unknown }).cause;
+  if (!cause) return err.message;
+  if (cause instanceof Error) {
+    const code = (cause as Error & { code?: string }).code;
+    const causeText = code && !cause.message.includes(code) ? `${code}: ${cause.message}` : cause.message;
+    return causeText && causeText !== err.message ? `${err.message} (${causeText})` : err.message;
+  }
+  if (typeof cause === 'object') {
+    const c = cause as { code?: string; message?: string };
+    const parts = [c.code, c.message].filter(Boolean).join(': ');
+    return parts ? `${err.message} (${parts})` : err.message;
+  }
+  return `${err.message} (${String(cause)})`;
 }
 
 function getStatusText(code: number): string {

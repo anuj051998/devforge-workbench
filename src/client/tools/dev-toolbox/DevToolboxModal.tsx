@@ -1,4 +1,4 @@
-﻿import {
+import {
   Check,
   Clock,
   Copy,
@@ -12,7 +12,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { HttpRequestItem } from '../../../shared/types';
 import { JsonHighlight } from '../../components/JsonHighlight';
-import { useToast } from '../../components/ToastProvider';
+import { AppSelect, Button, Card, CardContent, CardHeader, CardTitle, Checkbox, Dialog, DialogContent, TextArea } from '../../components/shared/ui';
+import { useClipboard } from '../../hooks';
 
 function base64UrlToBytes(input: string): Uint8Array {
   const pad = '='.repeat((4 - (input.length % 4)) % 4);
@@ -71,7 +72,7 @@ export function DevToolboxModal({
   useEffect(() => {
     setTab(initialTab);
   }, [initialTab]);
-  const { notify } = useToast();
+  const { copiedKey, copy } = useClipboard(1200);
 
   // JWT state
   const initialJwt = extractJwtFromRequest(activeRequest);
@@ -86,7 +87,6 @@ export function DevToolboxModal({
   const [convOutput, setConvOutput] = useState('');
   const [urlSafeB64, setUrlSafeB64] = useState(false);
   const [hashAlg, setHashAlg] = useState<'SHA-256' | 'SHA-512' | 'SHA-1'>('SHA-256');
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   useEffect(() => {
     const id = setInterval(() => setNowMs(Date.now()), 1000);
@@ -168,10 +168,7 @@ export function DevToolboxModal({
   }, [decodedJwt, jwtSecret]);
 
   const copyText = (key: string, text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedKey(key);
-    setTimeout(() => setCopiedKey(null), 1200);
-    notify('Copied to clipboard', 'success');
+    void copy(text, { key, toastMessage: 'Copied to clipboard' });
   };
 
   const runEncode = async () => {
@@ -451,96 +448,108 @@ export function DevToolboxModal({
                 ))}
               </div>
 
-              {convKind !== 'uuid' && (
-                <textarea
-                  rows={4}
-                  value={convInput}
-                  onChange={(e) => setConvInput(e.target.value)}
-                  placeholder={
-                    convKind === 'timestamp'
-                      ? 'Enter Unix timestamp (e.g. 1766167151) or ISO date (2026-12-19T12:00:00Z)...'
-                      : 'Enter input text...'
-                  }
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-900 p-2.5 font-mono text-[11px] text-zinc-100 focus:border-indigo-500 focus:outline-none"
-                />
-              )}
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {/* Left Panel: Input & Controls */}
+                <Card className="flex flex-col">
+                  <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 py-2">
+                    <CardTitle>Input</CardTitle>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {convKind === 'base64' && (
+                        <Checkbox
+                          label="URL-Safe"
+                          checked={urlSafeB64}
+                          onCheckedChange={(v) => setUrlSafeB64(v === true)}
+                        />
+                      )}
+                      {convKind === 'hash' && (
+                        <AppSelect
+                          ariaLabel="Hash algorithm"
+                          value={hashAlg}
+                          onValueChange={(v) => setHashAlg(v as 'SHA-256' | 'SHA-512' | 'SHA-1')}
+                          options={[
+                            { value: 'SHA-256', label: 'SHA-256' },
+                            { value: 'SHA-512', label: 'SHA-512' },
+                            { value: 'SHA-1', label: 'SHA-1' },
+                          ]}
+                          className="min-w-[100px]"
+                        />
+                      )}
+                      {convKind === 'timestamp' && (
+                        <Button
+                          variant="outline"
+                          size="xs"
+                          onClick={() => setConvInput(String(Math.floor(Date.now() / 1000)))}
+                        >
+                          <RefreshCw className="h-3 w-3" /> Now (Epoch)
+                        </Button>
+                      )}
+                      <Button variant="primary" size="xs" onClick={() => void runEncode()}>
+                        {convKind === 'uuid'
+                          ? 'Generate 5 UUIDs'
+                          : convKind === 'json'
+                            ? 'Pretty Print'
+                            : convKind === 'hash'
+                              ? 'Compute Hash'
+                              : convKind === 'timestamp'
+                                ? 'Convert'
+                                : 'Encode'}
+                      </Button>
+                      {(convKind === 'base64' || convKind === 'url' || convKind === 'json') && (
+                        <Button variant="outline" size="xs" onClick={runDecode}>
+                          {convKind === 'json' ? 'Minify' : 'Decode'}
+                        </Button>
+                      )}
+                    </div>
+                  </CardHeader>
+                  <CardContent className="flex flex-1 flex-col p-3">
+                    {convKind === 'uuid' ? (
+                      <div className="flex min-h-[200px] flex-1 items-center justify-center rounded border border-dashed border-zinc-800 text-[11px] text-zinc-500">
+                        Click &ldquo;Generate 5 UUIDs&rdquo; to generate random v4 UUIDs.
+                      </div>
+                    ) : (
+                      <TextArea
+                        mono
+                        value={convInput}
+                        onChange={(e) => setConvInput(e.target.value)}
+                        placeholder={
+                          convKind === 'timestamp'
+                            ? 'Enter Unix timestamp (e.g. 1766167151) or ISO date (2026-12-19T12:00:00Z)...'
+                            : 'Enter input text...'
+                        }
+                        className="min-h-[200px] flex-1 resize-none text-[11px]"
+                      />
+                    )}
+                  </CardContent>
+                </Card>
 
-              <div className="flex flex-wrap items-center gap-2">
-                {convKind === 'base64' && (
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-zinc-400">
-                    <input
-                      type="checkbox"
-                      checked={urlSafeB64}
-                      onChange={(e) => setUrlSafeB64(e.target.checked)}
-                      className="accent-indigo-500"
-                    />
-                    URL-Safe
-                  </label>
-                )}
-                {convKind === 'hash' && (
-                  <select
-                    value={hashAlg}
-                    onChange={(e) => setHashAlg(e.target.value as 'SHA-256' | 'SHA-512' | 'SHA-1')}
-                    className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-200"
-                  >
-                    <option value="SHA-256">SHA-256</option>
-                    <option value="SHA-512">SHA-512</option>
-                    <option value="SHA-1">SHA-1</option>
-                  </select>
-                )}
-                {convKind === 'timestamp' && (
-                  <button
-                    type="button"
-                    onClick={() => setConvInput(String(Math.floor(Date.now() / 1000)))}
-                    className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-300 hover:bg-zinc-800"
-                  >
-                    <RefreshCw className="h-3 w-3" /> Now (Epoch)
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => void runEncode()}
-                  className="rounded bg-indigo-600 px-3 py-1.5 font-medium text-white hover:bg-indigo-500"
-                >
-                  {convKind === 'uuid'
-                    ? 'Generate 5 UUIDs'
-                    : convKind === 'json'
-                      ? 'Pretty Print'
-                      : convKind === 'hash'
-                        ? 'Compute Hash'
-                        : convKind === 'timestamp'
-                          ? 'Convert'
-                          : 'Encode'}
-                </button>
-
-                {(convKind === 'base64' || convKind === 'url' || convKind === 'json') && (
-                  <button
-                    type="button"
-                    onClick={runDecode}
-                    className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 font-medium text-zinc-200 hover:bg-zinc-800"
-                  >
-                    {convKind === 'json' ? 'Minify' : 'Decode'}
-                  </button>
-                )}
-
-                {convOutput && (
-                  <button
-                    type="button"
-                    onClick={() => copyText('conv', convOutput)}
-                    className="ml-auto inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] text-zinc-300 hover:bg-zinc-800"
-                  >
-                    {copiedKey === 'conv' ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
-                    Copy Output
-                  </button>
-                )}
+                {/* Right Panel: Output */}
+                <Card className="flex flex-col">
+                  <CardHeader className="flex-row items-center justify-between gap-2 py-2">
+                    <CardTitle>Output</CardTitle>
+                    {convOutput && (
+                      <Button variant="outline" size="xs" onClick={() => copyText('conv', convOutput)}>
+                        {copiedKey === 'conv' ? (
+                          <Check className="h-3 w-3 text-emerald-400" />
+                        ) : (
+                          <Copy className="h-3 w-3" />
+                        )}
+                        Copy Output
+                      </Button>
+                    )}
+                  </CardHeader>
+                  <CardContent className="flex flex-1 flex-col p-3">
+                    {convOutput ? (
+                      <pre className="min-h-[200px] flex-1 overflow-auto whitespace-pre-wrap break-all rounded-md border border-zinc-800 bg-zinc-950/60 p-2.5 font-mono text-[11px] text-emerald-300">
+                        {convOutput}
+                      </pre>
+                    ) : (
+                      <div className="flex min-h-[200px] flex-1 items-center justify-center rounded border border-dashed border-zinc-800 text-[11px] text-zinc-500">
+                        Converted output will appear here.
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
               </div>
-
-              {convOutput && (
-                <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-zinc-800 bg-zinc-900/60 p-3 font-mono text-[11px] text-emerald-300">
-                  {convOutput}
-                </pre>
-              )}
             </div>
           )}
         </div>
@@ -550,8 +559,10 @@ export function DevToolboxModal({
   if (inline) return content;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-      {content}
-    </div>
+    <Dialog open onOpenChange={(open) => { if (!open && onClose) onClose(); }}>
+      <DialogContent hideClose className="max-w-4xl border-0 bg-transparent p-0 shadow-none">
+        {content}
+      </DialogContent>
+    </Dialog>
   );
 }

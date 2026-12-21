@@ -23,6 +23,9 @@ import type {
 } from '../../shared/types';
 import { collectionToHttpFile } from '../../shared/httpFileExporter';
 import { api } from '../api';
+import { AppSelect } from './shared/ui';
+
+const NO_COLLECTION_ENV = '__none__';
 import { CodeEditor } from './CodeEditor';
 import { KeyValueEditor } from './KeyValueEditor';
 import { HttpMethodBadge, HttpMethodSelect } from './shared/HttpMethod';
@@ -204,28 +207,23 @@ export function CollectionEditor({
             {syncing ? 'Fetching...' : 'Fetch'}
           </button>
           {/* Collection-Bounded Environment Selector */}
-          <div className="flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-xs">
+          <div className="flex items-center gap-1 text-xs">
             <Globe className="h-3.5 w-3.5 text-emerald-400" />
-            <select
-              aria-label={`Active Environment for ${collection.name}`}
-              value={collection.activeEnvironmentId ?? ''}
-              onChange={(e) =>
+            <AppSelect
+              ariaLabel={`Active Environment for ${collection.name}`}
+              value={collection.activeEnvironmentId || NO_COLLECTION_ENV}
+              onValueChange={(val) =>
                 onChange({
                   ...collection,
-                  activeEnvironmentId: e.target.value || null,
+                  activeEnvironmentId: val === NO_COLLECTION_ENV ? null : val,
                 })
               }
-              className="bg-transparent text-zinc-200 focus:outline-none"
-            >
-              <option value="" className="bg-zinc-900">
-                No Env
-              </option>
-              {(collection.environments ?? []).map((ce) => (
-                <option key={ce.id} value={ce.id} className="bg-zinc-900">
-                  {ce.name}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: NO_COLLECTION_ENV, label: 'No Env' },
+                ...(collection.environments ?? []).map((ce) => ({ value: ce.id, label: ce.name })),
+              ]}
+              className="min-w-[110px]"
+            />
             <button
               type="button"
               onClick={() => setTab('variables')}
@@ -420,24 +418,25 @@ export function CollectionEditor({
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <select
-                  aria-label="Import source type"
+                <AppSelect
+                  ariaLabel="Import source type"
                   value={collection.importSource?.kind ?? 'url'}
-                  onChange={(e) =>
+                  onValueChange={(val) =>
                     onChange({
                       ...collection,
                       importSource: {
-                        kind: e.target.value as 'url' | 'file',
+                        kind: val as 'url' | 'file',
                         location: collection.importSource?.location ?? '',
                         format: collection.importSource?.format ?? 'openapi',
                       },
                     })
                   }
-                  className="rounded border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-200"
-                >
-                  <option value="url">Endpoint / Spec URL</option>
-                  <option value="file">Local File Path</option>
-                </select>
+                  options={[
+                    { value: 'url', label: 'Endpoint / Spec URL' },
+                    { value: 'file', label: 'Local File Path' },
+                  ]}
+                  className="min-w-[160px]"
+                />
                 <input
                   type="text"
                   value={collection.importSource?.location ?? ''}
@@ -593,21 +592,23 @@ export function CollectionEditor({
             </p>
             <div className="flex items-center gap-3">
               <label className="w-28 text-zinc-400">Auth Type</label>
-              <select
+              <AppSelect
+                ariaLabel="Collection Auth Type"
                 value={auth.type}
-                onChange={(e) =>
+                onValueChange={(val) =>
                   onChange({
                     ...collection,
-                    auth: { ...auth, type: e.target.value as AuthConfig['type'] },
+                    auth: { ...auth, type: val as AuthConfig['type'] },
                   })
                 }
-                className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-zinc-100 outline-none focus:border-indigo-500"
-              >
-                <option value="none">No Auth (Inherit Project)</option>
-                <option value="bearer">Bearer Token</option>
-                <option value="basic">Basic Auth</option>
-                <option value="apikey">API Key</option>
-              </select>
+                options={[
+                  { value: 'none', label: 'No Auth (Inherit Project)' },
+                  { value: 'bearer', label: 'Bearer Token' },
+                  { value: 'basic', label: 'Basic Auth' },
+                  { value: 'apikey', label: 'API Key' },
+                ]}
+                className="min-w-[200px]"
+              />
             </div>
             {auth.type === 'bearer' && (
               <div className="flex items-center gap-3">
@@ -698,23 +699,21 @@ export function CollectionEditor({
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <select
-                    value={collection.activeEnvironmentId ?? ''}
-                    onChange={(e) =>
+                  <AppSelect
+                    ariaLabel="Active Collection Environment"
+                    value={collection.activeEnvironmentId || NO_COLLECTION_ENV}
+                    onValueChange={(val) =>
                       onChange({
                         ...collection,
-                        activeEnvironmentId: e.target.value || null,
+                        activeEnvironmentId: val === NO_COLLECTION_ENV ? null : val,
                       })
                     }
-                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-zinc-200"
-                  >
-                    <option value="">No Active Collection Env</option>
-                    {(collection.environments ?? []).map((env) => (
-                      <option key={env.id} value={env.id}>
-                        {env.name}
-                      </option>
-                    ))}
-                  </select>
+                    options={[
+                      { value: NO_COLLECTION_ENV, label: 'No Active Collection Env' },
+                      ...(collection.environments ?? []).map((env) => ({ value: env.id, label: env.name })),
+                    ]}
+                    className="min-w-[180px]"
+                  />
                   <button
                     type="button"
                     onClick={() => {

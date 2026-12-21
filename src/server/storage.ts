@@ -59,6 +59,12 @@ const GLOBAL_DIR =
 const GLOBAL_CONFIG_PATH = path.join(GLOBAL_DIR, 'config.json');
 const DEFAULT_PROJECT_DIR = path.join(GLOBAL_DIR, 'default-workspace');
 
+let cachedGlobalConfig: GlobalConfig | null = null;
+
+export function invalidateGlobalConfigCache(): void {
+  cachedGlobalConfig = null;
+}
+
 const DEFAULT_GITIGNORE = `# Local API Client runtime files
 history.json
 cookies.json
@@ -84,6 +90,14 @@ async function writeJsonFile(filePath: string, data: unknown): Promise<void> {
 }
 
 export async function getGlobalConfig(): Promise<GlobalConfig> {
+  if (cachedGlobalConfig) {
+    return {
+      ...cachedGlobalConfig,
+      recentFolders: cachedGlobalConfig.recentFolders.map((rf) => ({ ...rf })),
+      globalVariables: [...cachedGlobalConfig.globalVariables],
+      settings: cachedGlobalConfig.settings ? { ...cachedGlobalConfig.settings } : { ...DEFAULT_APP_SETTINGS },
+    };
+  }
   await ensureDir(GLOBAL_DIR);
   const existing = await readJsonFile<GlobalConfig>(GLOBAL_CONFIG_PATH);
   if (existing) {
@@ -91,12 +105,19 @@ export async function getGlobalConfig(): Promise<GlobalConfig> {
       ...rf,
       exists: existsSync(rf.path),
     }));
-    return {
+    const resolved: GlobalConfig = {
       recentFolders: enrichedRecent,
       activeFolderPath: existing.activeFolderPath ?? null,
       globalVariables: existing.globalVariables ?? [],
       theme: existing.settings?.theme ?? existing.theme ?? 'dark',
       settings: { ...DEFAULT_APP_SETTINGS, ...(existing.settings ?? {}) },
+    };
+    cachedGlobalConfig = resolved;
+    return {
+      ...resolved,
+      recentFolders: resolved.recentFolders.map((rf) => ({ ...rf })),
+      globalVariables: [...resolved.globalVariables],
+      settings: { ...resolved.settings! },
     };
   }
 
@@ -108,7 +129,13 @@ export async function getGlobalConfig(): Promise<GlobalConfig> {
     settings: { ...DEFAULT_APP_SETTINGS },
   };
   await writeJsonFile(GLOBAL_CONFIG_PATH, initial);
-  return initial;
+  cachedGlobalConfig = initial;
+  return {
+    ...initial,
+    recentFolders: [],
+    globalVariables: [],
+    settings: { ...DEFAULT_APP_SETTINGS },
+  };
 }
 
 export async function saveGlobalConfig(config: GlobalConfig): Promise<GlobalConfig> {
@@ -121,6 +148,7 @@ export async function saveGlobalConfig(config: GlobalConfig): Promise<GlobalConf
     })),
   };
   await writeJsonFile(GLOBAL_CONFIG_PATH, clean);
+  cachedGlobalConfig = null;
   return getGlobalConfig();
 }
 

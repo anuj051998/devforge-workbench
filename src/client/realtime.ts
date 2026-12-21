@@ -41,7 +41,13 @@ class RealtimeClient {
     if (this.visibilityBound || typeof document === 'undefined') return;
     this.visibilityBound = true;
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && !this.liveEnabled) {
+      if (this.liveEnabled) return;
+      if (document.visibilityState === 'hidden') {
+        this.stopPolling();
+      } else if (document.visibilityState === 'visible') {
+        if (this.listeners.size > 0) {
+          this.startPolling();
+        }
         void this.pollOnce();
       }
     });
@@ -50,6 +56,7 @@ class RealtimeClient {
   private startPolling(): void {
     if (typeof window === 'undefined' || this.liveEnabled) return;
     this.ensureVisibilityListener();
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     if (this.pollTimer !== null) return;
     this.setStatus('polling');
     this.pollTimer = window.setInterval(() => {

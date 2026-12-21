@@ -1,7 +1,8 @@
-import { Gauge, Play, X } from 'lucide-react';
+import { Gauge, Play } from 'lucide-react';
 import { useState } from 'react';
 import type { HttpRequestItem, LoadTestResult } from '../../shared/types';
 import { api } from '../api';
+import { AppSelect, Dialog, DialogContent, DialogHeader, DialogTitle, Input } from './shared/ui';
 
 export function LoadTestModal({
   request,
@@ -43,25 +44,18 @@ export function LoadTestModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
-      <div className="flex w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
-          <div className="flex items-center gap-2">
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogHeader className="border-b border-zinc-800 pb-3">
+          <DialogTitle className="flex items-center gap-2">
             <Gauge className="h-4 w-4 text-amber-400" />
-            <h2 className="text-sm font-semibold text-zinc-100">
+            <span>
               Load Tester — {request.method} {request.name}
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+            </span>
+          </DialogTitle>
+        </DialogHeader>
 
-        <div className="flex flex-col gap-4 p-4 text-xs">
+        <div className="flex flex-col gap-4 text-xs">
           <div className="rounded border border-zinc-800 bg-zinc-900/50 px-3 py-2 font-mono text-[11px] text-zinc-300">
             {request.method} {request.url}
           </div>
@@ -69,26 +63,27 @@ export function LoadTestModal({
           <div className="grid grid-cols-3 gap-3">
             <label className="flex flex-col gap-1">
               <span className="text-zinc-400">Concurrency (VUs)</span>
-              <input
+              <Input
+                mono
                 type="number"
                 min={1}
                 max={100}
                 value={concurrency}
                 onChange={(e) => setConcurrency(Number(e.target.value) || 1)}
-                className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
               />
             </label>
 
             <label className="flex flex-col gap-1">
               <span className="text-zinc-400">Mode</span>
-              <select
+              <AppSelect
+                ariaLabel="Load test mode"
                 value={mode}
-                onChange={(e) => setMode(e.target.value as 'count' | 'duration')}
-                className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-zinc-100 focus:border-indigo-500 focus:outline-none"
-              >
-                <option value="count">Fixed Requests</option>
-                <option value="duration">Fixed Duration (s)</option>
-              </select>
+                onValueChange={(val) => setMode(val as 'count' | 'duration')}
+                options={[
+                  { value: 'count', label: 'Fixed Requests' },
+                  { value: 'duration', label: 'Fixed Duration (s)' },
+                ]}
+              />
             </label>
 
             {mode === 'count' ? (
@@ -187,8 +182,8 @@ export function LoadTestModal({
             </div>
           )}
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 

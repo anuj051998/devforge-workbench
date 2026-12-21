@@ -1,7 +1,8 @@
 import { ArrowLeftRight, Copy, Eraser, Type, Upload } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { ResizableSplit } from '../../components/ResizableSplit';
-import { useToast } from '../../components/ToastProvider';
+import { AppSelect, Badge } from '../../components/shared/ui';
+import { useClipboard } from '../../hooks';
 
 type TextOp =
   | 'dedupe'
@@ -177,7 +178,7 @@ const OP_GROUPS: Array<{ title: string; ops: Array<{ id: TextOp; label: string }
 ];
 
 export function TextTransformerLab() {
-  const { notify } = useToast();
+  const { copy } = useClipboard();
   const [input, setInput] = useState(SAMPLE_INPUT);
   const [op, setOp] = useState<TextOp>('camel');
 
@@ -226,10 +227,7 @@ export function TextTransformerLab() {
           </button>
           <button
             type="button"
-            onClick={() => {
-              void navigator.clipboard.writeText(output);
-              notify('Copied transformed text', 'success');
-            }}
+            onClick={() => void copy(output, { toastMessage: 'Copied transformed text' })}
             className="flex items-center gap-1 rounded bg-indigo-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-indigo-500"
           >
             <Copy className="h-3 w-3" /> Copy Output
@@ -244,29 +242,33 @@ export function TextTransformerLab() {
         </div>
       </div>
 
-      {/* Operation Buttons */}
-      <div className="flex flex-col gap-1.5 border-b border-zinc-800 bg-zinc-900/40 px-4 py-2">
-        {OP_GROUPS.map((grp) => (
-          <div key={grp.title} className="flex flex-wrap items-center gap-1.5">
-            <span className="w-24 shrink-0 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-              {grp.title}
-            </span>
-            {grp.ops.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setOp(item.id)}
-                className={`rounded px-2 py-0.5 text-[11px] font-medium transition ${
-                  op === item.id
-                    ? 'bg-indigo-600 text-white'
-                    : 'border border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700 hover:text-white'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-        ))}
+      {/* Operation Dropdowns */}
+      <div className="flex flex-wrap items-center gap-3 border-b border-zinc-800 bg-zinc-900/40 px-4 py-2">
+        {OP_GROUPS.map((grp) => {
+          const groupSelected = grp.ops.some((item) => item.id === op) ? op : '';
+          return (
+            <div key={grp.title} className="flex items-center gap-1.5">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                {grp.title}
+              </span>
+              <AppSelect
+                ariaLabel={grp.title}
+                value={groupSelected || '__pick__'}
+                onValueChange={(val) => {
+                  if (val !== '__pick__') setOp(val as TextOp);
+                }}
+                options={[
+                  { value: '__pick__', label: `Select ${grp.title}...`, disabled: true },
+                  ...grp.ops.map((item) => ({ value: item.id, label: item.label })),
+                ]}
+                className="min-w-[145px]"
+              />
+            </div>
+          );
+        })}
+        <Badge variant="primary" className="ml-auto">
+          Active: {OP_GROUPS.flatMap((g) => g.ops).find((o) => o.id === op)?.label ?? op}
+        </Badge>
       </div>
 
       <ResizableSplit

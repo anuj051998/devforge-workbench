@@ -1,4 +1,4 @@
-﻿import assert from 'node:assert/strict';
+import assert from 'node:assert/strict';
 import http from 'node:http';
 import test from 'node:test';
 import { evaluateCondition, extractByPath, runApiFlow } from '../../src/server/flowRunner.js';
@@ -219,4 +219,25 @@ test('fetchOpenApiSpecFromUrl auto-discovers spec from Swagger UI HTML', async (
   } finally {
     await new Promise<void>((resolve) => srv.close(() => resolve()));
   }
+});
+
+test('executeHttpRequest includes underlying network cause in error detail', async () => {
+  const { executeHttpRequest } = await import('../../src/server/httpRunner.js');
+  const res = await executeHttpRequest(
+    {
+      id: 'req-err-1',
+      name: 'Unreachable',
+      method: 'GET',
+      url: 'http://127.0.0.1:49998/unreachable',
+      headers: [],
+      params: [],
+      auth: { type: 'none' },
+      body: { mode: 'none' },
+    },
+    {},
+    { timeoutMs: 3000, verifySsl: true, followRedirects: true }
+  );
+  assert.equal(res.ok, false);
+  assert.equal(res.status, 0);
+  assert.ok(res.error && res.error.includes('ECONNREFUSED'), `Expected ECONNREFUSED in: ${res.error}`);
 });
