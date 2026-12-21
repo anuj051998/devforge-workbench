@@ -44,7 +44,10 @@ jobs:
             echo "Version ${PKG_VER} already exists on npm. Auto-bumping patch version..."
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            npm version patch -m "chore: release v%s [skip ci]"
+            NEW_VER=$(npm version patch --no-git-tag-version | tr -d 'v')
+            git add package.json package-lock.json
+            git commit -m "chore: release v${NEW_VER} [skip ci]"
+            git tag "v${NEW_VER}"
             git push origin HEAD:main --follow-tags
           else
             echo "Version ${PKG_VER} is new; ready to publish."
