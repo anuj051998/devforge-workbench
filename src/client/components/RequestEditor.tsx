@@ -399,57 +399,58 @@ export function RequestEditor({
 
   return (
     <div className="flex flex-col border-b border-zinc-800 bg-zinc-950">
-      {/* Top Title + Save/cURL Row */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800/80 px-3 py-1.5">
+      {/* Compact Title + Quick Actions Row */}
+      <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-zinc-800/70 px-3 py-1">
         <input
           type="text"
           value={request.name}
           onChange={(e) => onChange({ ...request, name: e.target.value })}
-          className="min-w-[150px] flex-1 bg-transparent text-xs font-semibold text-zinc-200 focus:outline-none"
+          className="min-w-[140px] flex-1 bg-transparent text-xs font-semibold text-zinc-200 focus:outline-none"
           placeholder="Request Name"
         />
-        <div className="relative flex flex-wrap items-center gap-1.5">
+        <div className="relative flex flex-wrap items-center gap-1">
           <button
             type="button"
             onClick={() => setShowMocks((v) => !v)}
-            className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-300 hover:bg-zinc-800"
+            className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300 hover:bg-zinc-800"
             title="View dynamic per-request mock variables"
           >
             <Braces className="h-3 w-3 text-emerald-400" />
-            Mock Vars
+            <span className="hidden sm:inline">Mocks</span>
           </button>
           <button
             type="button"
             onClick={onOpenLoadTest}
             disabled={!request.url.trim()}
-            className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-amber-300 hover:bg-zinc-800 disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] text-amber-300 hover:bg-zinc-800 disabled:opacity-50"
             title="Run concurrent load test on this request"
           >
             <Gauge className="h-3 w-3" />
-            Load Test
+            <span className="hidden sm:inline">Load</span>
           </button>
           <button
             type="button"
             onClick={() => setShowCodeGen((v) => !v)}
-            className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-300 hover:bg-zinc-800"
+            className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300 hover:bg-zinc-800"
             title="Generate code snippet"
           >
             <Code2 className="h-3 w-3 text-sky-400" />
-            Code
+            <span className="hidden sm:inline">Code</span>
           </button>
           <button
             type="button"
             onClick={copyAsCurl}
-            className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-300 hover:bg-zinc-800"
+            className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300 hover:bg-zinc-800"
+            title="Copy as cURL"
           >
             <Copy className="h-3 w-3" />
-            {copiedCurl ? 'Copied!' : 'Copy cURL'}
+            <span className="hidden sm:inline">{copiedCurl ? 'Copied!' : 'cURL'}</span>
           </button>
           {canSave && (
             <button
               type="button"
               onClick={onSave}
-              className={`inline-flex items-center gap-1 rounded border px-2.5 py-1 text-[11px] font-medium transition ${
+              className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-medium transition ${
                 isDirty
                   ? 'border-indigo-500/60 bg-indigo-500/15 text-indigo-300 hover:bg-indigo-500/25'
                   : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:bg-zinc-800'

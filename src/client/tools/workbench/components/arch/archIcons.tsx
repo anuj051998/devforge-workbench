@@ -654,13 +654,27 @@ export function SvgNodeShape({
   node,
   stroke,
   strokeWidth,
+  isLight = false,
 }: {
   node: ArchNode;
   stroke: string;
   strokeWidth: number;
+  isLight?: boolean;
 }) {
   const { w, h, shape, color } = node;
-  const fill = node.fill || (shape === 'group' ? 'rgba(39,39,42,0.22)' : shape === 'note' ? 'rgba(234,179,8,0.14)' : '#18181b');
+  const fill =
+    node.fill ||
+    (shape === 'group'
+      ? isLight
+        ? 'rgba(226,232,240,0.38)'
+        : 'rgba(39,39,42,0.22)'
+      : shape === 'note'
+        ? isLight
+          ? '#fef9c3'
+          : 'rgba(234,179,8,0.14)'
+        : isLight
+          ? '#ffffff'
+          : '#18181b');
   const dash =
     shape === 'group'
       ? dashArrayFor(node.borderStyle, true)

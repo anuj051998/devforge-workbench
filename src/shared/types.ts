@@ -281,6 +281,8 @@ export interface AppSettings {
   defaultFlowDelayMs?: number;
   flowStopOnError?: boolean;
   mcpTimeoutMs?: number;
+  pinnedTools?: string[];
+  recentTools?: string[];
   features?: FeatureToggles;
 }
 
