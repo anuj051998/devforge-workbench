@@ -239,22 +239,20 @@ export function Sidebar({
         <button
           type="button"
           onClick={() => setTab('collections')}
-          className={`flex-1 py-2 text-center transition ${
-            tab === 'collections'
+          className={`flex-1 py-2 text-center transition ${tab === 'collections'
               ? 'border-b-2 border-indigo-500 text-zinc-100'
               : 'text-zinc-500 hover:text-zinc-300'
-          }`}
+            }`}
         >
           Collections ({project.collections.length})
         </button>
         <button
           type="button"
           onClick={() => setTab('history')}
-          className={`flex-1 py-2 text-center transition ${
-            tab === 'history'
+          className={`flex-1 py-2 text-center transition ${tab === 'history'
               ? 'border-b-2 border-indigo-500 text-zinc-100'
               : 'text-zinc-500 hover:text-zinc-300'
-          }`}
+            }`}
         >
           History ({history.length})
         </button>
@@ -300,11 +298,10 @@ export function Sidebar({
                   else setSelectionMode(true);
                 }}
                 title="Toggle Multi-Select (or Ctrl+Click items)"
-                className={`rounded border p-1.5 transition ${
-                  showCheckboxes
+                className={`rounded border p-1.5 transition ${showCheckboxes
                     ? 'border-indigo-500/60 bg-indigo-500/20 text-indigo-300'
                     : 'border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
-                }`}
+                  }`}
               >
                 <CheckSquare className="h-3.5 w-3.5" />
               </button>
@@ -536,66 +533,65 @@ export function Sidebar({
                   );
                 })
                 .map((entry) => (
-                <button
-                  key={entry.id}
-                  type="button"
-                  onClick={() => onSelectHistory(entry)}
-                  onContextMenu={(e) =>
-                    openCustomMenu(e, [
-                      {
-                        title: 'History Entry',
-                        items: [
-                          {
-                            id: 'h-open',
-                            label: 'Open in New Tab',
-                            icon: Clock,
-                            onClick: () => onSelectHistory(entry),
-                          },
-                          {
-                            id: 'h-copy',
-                            label: 'Copy URL',
-                            icon: Copy,
-                            onClick: () =>
-                              navigator.clipboard.writeText(
-                                entry.resolvedUrl || entry.url
-                              ),
-                          },
-                          {
-                            id: 'h-clear',
-                            label: 'Clear All History',
-                            icon: Trash2,
-                            danger: true,
-                            onClick: onClearHistory,
-                          },
-                        ],
-                      },
-                    ])
-                  }
-                  className="mb-0.5 flex w-full flex-col rounded px-2 py-1.5 text-left hover:bg-zinc-900"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`font-mono text-[10px] font-bold ${methodColor(entry.method)}`}
-                    >
-                      {entry.method}
-                    </span>
-                    <span
-                      className={`font-mono text-[10px] ${
-                        entry.status >= 200 && entry.status < 300
-                          ? 'text-emerald-400'
-                          : entry.status >= 400 || entry.status === 0
-                            ? 'text-rose-400'
-                            : 'text-amber-400'
-                      }`}
-                    >
-                      {entry.status || 'ERR'} · {entry.durationMs}ms
-                    </span>
-                  </div>
-                  <div className="mt-0.5 truncate font-mono text-[11px] text-zinc-300">
-                    {entry.resolvedUrl || entry.url}
-                  </div>
-                </button>
-              ))
+                  <button
+                    key={entry.id}
+                    type="button"
+                    onClick={() => onSelectHistory(entry)}
+                    onContextMenu={(e) =>
+                      openCustomMenu(e, [
+                        {
+                          title: 'History Entry',
+                          items: [
+                            {
+                              id: 'h-open',
+                              label: 'Open in New Tab',
+                              icon: Clock,
+                              onClick: () => onSelectHistory(entry),
+                            },
+                            {
+                              id: 'h-copy',
+                              label: 'Copy URL',
+                              icon: Copy,
+                              onClick: () =>
+                                navigator.clipboard.writeText(
+                                  entry.resolvedUrl || entry.url
+                                ),
+                            },
+                            {
+                              id: 'h-clear',
+                              label: 'Clear All History',
+                              icon: Trash2,
+                              danger: true,
+                              onClick: onClearHistory,
+                            },
+                          ],
+                        },
+                      ])
+                    }
+                    className="mb-0.5 flex w-full flex-col rounded px-2 py-1.5 text-left hover:bg-zinc-900"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`font-mono text-[10px] font-bold ${methodColor(entry.method)}`}
+                      >
+                        {entry.method}
+                      </span>
+                      <span
+                        className={`font-mono text-[10px] ${entry.status >= 200 && entry.status < 300
+                            ? 'text-emerald-400'
+                            : entry.status >= 400 || entry.status === 0
+                              ? 'text-rose-400'
+                              : 'text-amber-400'
+                          }`}
+                      >
+                        {entry.status || 'ERR'} · {entry.durationMs}ms
+                      </span>
+                    </div>
+                    <div className="mt-0.5 truncate font-mono text-[11px] text-zinc-300">
+                      {entry.resolvedUrl || entry.url}
+                    </div>
+                  </button>
+                ))
             )}
           </div>
         </div>
@@ -730,7 +726,7 @@ function CollectionNode({
           e.preventDefault();
           setDragOver(false);
           try {
-            const raw = e.dataTransfer.getData('application/localpost-req');
+            const raw = e.dataTransfer.getData('application/DevForgeWorkbench-req');
             if (!raw) return;
             const { requestId, fromCollectionId } = JSON.parse(raw) as {
               requestId: string;
@@ -741,13 +737,12 @@ function CollectionNode({
             // ignore
           }
         }}
-        className={`group flex items-center justify-between rounded px-1.5 py-1 ${
-          dragOver
+        className={`group flex items-center justify-between rounded px-1.5 py-1 ${dragOver
             ? 'bg-emerald-500/15 ring-1 ring-emerald-500/50'
             : isCollectionActive
               ? 'bg-indigo-500/15 text-indigo-200 ring-1 ring-inset ring-indigo-500/40'
               : 'hover:bg-zinc-900'
-        }`}
+          }`}
       >
         <div className="flex min-w-0 flex-1 items-center gap-1">
           {showCheckboxes && (
@@ -779,9 +774,8 @@ function CollectionNode({
                 onEditCollection(collection.id);
               }
             }}
-            className={`min-w-0 flex-1 truncate text-left text-xs font-semibold ${
-              isCollectionActive ? 'text-indigo-200' : 'text-zinc-200 hover:text-white'
-            }`}
+            className={`min-w-0 flex-1 truncate text-left text-xs font-semibold ${isCollectionActive ? 'text-indigo-200' : 'text-zinc-200 hover:text-white'
+              }`}
             title="Edit collection (Ctrl+Click to multi-select)"
           >
             {collection.name}
@@ -1009,7 +1003,7 @@ function FolderNode({
           e.preventDefault();
           setDragOver(false);
           try {
-            const raw = e.dataTransfer.getData('application/localpost-req');
+            const raw = e.dataTransfer.getData('application/DevForgeWorkbench-req');
             if (!raw) return;
             const { requestId, fromCollectionId } = JSON.parse(raw) as {
               requestId: string;
@@ -1020,13 +1014,12 @@ function FolderNode({
             // ignore
           }
         }}
-        className={`group flex items-center justify-between rounded px-1.5 py-1 ${
-          dragOver
+        className={`group flex items-center justify-between rounded px-1.5 py-1 ${dragOver
             ? 'bg-emerald-500/15 ring-1 ring-emerald-500/50'
             : isFolderActive
               ? 'bg-sky-500/15 text-sky-200 ring-1 ring-inset ring-sky-500/40'
               : 'hover:bg-zinc-900'
-        }`}
+          }`}
       >
         <div className="flex min-w-0 flex-1 items-center gap-1">
           {showCheckboxes && (
@@ -1212,13 +1205,13 @@ function RequestRow({
       }
       onDragStart={(e) => {
         e.dataTransfer.setData(
-          'application/localpost-req',
+          'application/DevForgeWorkbench-req',
           JSON.stringify({ requestId: req.id, fromCollectionId: collectionId })
         );
         e.dataTransfer.effectAllowed = 'move';
       }}
       onDragOver={(e) => {
-        if (e.dataTransfer.types.includes('application/localpost-req')) {
+        if (e.dataTransfer.types.includes('application/DevForgeWorkbench-req')) {
           e.preventDefault();
           setDragOver(true);
         }
@@ -1229,7 +1222,7 @@ function RequestRow({
         e.stopPropagation();
         setDragOver(false);
         try {
-          const raw = e.dataTransfer.getData('application/localpost-req');
+          const raw = e.dataTransfer.getData('application/DevForgeWorkbench-req');
           if (!raw) return;
           const { requestId, fromCollectionId } = JSON.parse(raw) as {
             requestId: string;
@@ -1242,15 +1235,13 @@ function RequestRow({
           // ignore
         }
       }}
-      className={`group flex items-center justify-between rounded px-1.5 py-1 text-xs ${
-        dragOver ? 'border-t-2 border-indigo-400 ' : ''
-      }${
-        checked
+      className={`group flex items-center justify-between rounded px-1.5 py-1 text-xs ${dragOver ? 'border-t-2 border-indigo-400 ' : ''
+        }${checked
           ? 'bg-indigo-500/20 text-zinc-100 ring-1 ring-indigo-500/50'
           : active
             ? 'bg-indigo-500/15 text-zinc-100 ring-1 ring-indigo-500/40'
             : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
-      }`}
+        }`}
     >
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
         {showCheckbox && (

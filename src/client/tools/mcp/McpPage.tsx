@@ -445,7 +445,7 @@ export function McpPage({
         <div className="border-b border-zinc-800 p-2">
           <div className="flex flex-col gap-1.5 rounded-md border border-indigo-500/30 bg-indigo-500/5 p-2">
             <div className="flex items-center justify-between text-[11px]">
-              <span className="font-medium text-indigo-300">LocalPost Built-in MCP</span>
+              <span className="font-medium text-indigo-300">DevForgeWorkbench Built-in MCP</span>
               <span
                 className={`font-mono text-[10px] ${builtinMcpRunning ? 'text-emerald-400' : 'text-zinc-400'
                   }`}
@@ -466,7 +466,7 @@ export function McpPage({
                       setBuiltinMcpRunning(res.running);
                       if (
                         session &&
-                        (session.serverName === 'LocalPost Built-in MCP' ||
+                        (session.serverName === 'DevForgeWorkbench Built-in MCP' ||
                           activeProfile?.url?.endsWith('/mcp'))
                       ) {
                         await api.disconnectMcp(session.sessionId).catch(() => { });
@@ -536,13 +536,13 @@ export function McpPage({
                     let builtInProfile = profiles.find(
                       (p) =>
                         p.url === mcpUrl ||
-                        p.name === 'LocalPost Built-in MCP' ||
+                        p.name === 'DevForgeWorkbench Built-in MCP' ||
                         p.url?.endsWith('/mcp')
                     );
                     if (!builtInProfile) {
                       builtInProfile = {
                         id: crypto.randomUUID(),
-                        name: 'LocalPost Built-in MCP',
+                        name: 'DevForgeWorkbench Built-in MCP',
                         transport: 'http',
                         url: mcpUrl,
                         headers: [],
@@ -571,9 +571,9 @@ export function McpPage({
                     }
                     const logRes = await api.getMcpLogs(res.session.sessionId);
                     setLogs(logRes.logs);
-                    notify(`Connected to LocalPost MCP (${res.session.tools.length} tools)!`, 'success');
+                    notify(`Connected to DevForgeWorkbench MCP (${res.session.tools.length} tools)!`, 'success');
                   } catch (err) {
-                    const msg = err instanceof Error ? err.message : 'LocalPost MCP connection failed';
+                    const msg = err instanceof Error ? err.message : 'DevForgeWorkbench MCP connection failed';
                     setError(msg);
                     notify(msg, 'error');
                   } finally {
@@ -582,7 +582,7 @@ export function McpPage({
                 }}
                 className="flex-1 rounded bg-indigo-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-indigo-500"
               >
-                Connect LocalPost MCP
+                Connect DevForgeWorkbench MCP
               </button>
               <button
                 type="button"
@@ -597,7 +597,7 @@ export function McpPage({
                     if (!demoProfile) {
                       demoProfile = {
                         id: crypto.randomUUID(),
-                        name: 'LocalPost Dummy MCP',
+                        name: 'DevForgeWorkbench Dummy MCP',
                         transport: 'http',
                         url: st.url,
                         headers: [],

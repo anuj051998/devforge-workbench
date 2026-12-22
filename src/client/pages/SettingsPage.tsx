@@ -62,7 +62,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   defaultVerifySsl: true,
   defaultFollowRedirects: true,
   maxRedirects: 10,
-  defaultUserAgent: 'LocalPost/0.1.0',
+  defaultUserAgent: 'DevForgeWorkbench/0.1.0',
   noCacheHeader: false,
   historyLimit: 100,
   proxyUrl: '',
@@ -80,15 +80,15 @@ const CATEGORIES: Array<{
   desc: string;
   Icon: typeof Monitor;
 }> = [
-  { id: 'appearance', label: 'Appearance', desc: 'Theme, accent & layout', Icon: Monitor },
-  { id: 'editor', label: 'Code Editor', desc: 'Fonts, tabs & formatting', Icon: Sliders },
-  { id: 'network', label: 'Network & Proxy', desc: 'SSL, redirects & headers', Icon: Network },
-  { id: 'agent-mcp', label: 'AI Agent MCP', desc: 'Expose LocalPost tools to agents', Icon: Bot },
-  { id: 'runner', label: 'Runner, Flows & MCP', desc: 'Concurrency & timeouts', Icon: Cpu },
-  { id: 'features', label: 'Feature Toggle', desc: 'Enable or hide studio modules', Icon: ToggleRight },
-  { id: 'storage', label: 'Storage & Health', desc: 'Workspace & diagnostics', Icon: Database },
-  { id: 'shortcuts', label: 'Shortcuts', desc: 'Keyboard bindings', Icon: Keyboard },
-];
+    { id: 'appearance', label: 'Appearance', desc: 'Theme, accent & layout', Icon: Monitor },
+    { id: 'editor', label: 'Code Editor', desc: 'Fonts, tabs & formatting', Icon: Sliders },
+    { id: 'network', label: 'Network & Proxy', desc: 'SSL, redirects & headers', Icon: Network },
+    { id: 'agent-mcp', label: 'AI Agent MCP', desc: 'Expose DevForgeWorkbench tools to agents', Icon: Bot },
+    { id: 'runner', label: 'Runner, Flows & MCP', desc: 'Concurrency & timeouts', Icon: Cpu },
+    { id: 'features', label: 'Feature Toggle', desc: 'Enable or hide studio modules', Icon: ToggleRight },
+    { id: 'storage', label: 'Storage & Health', desc: 'Workspace & diagnostics', Icon: Database },
+    { id: 'shortcuts', label: 'Shortcuts', desc: 'Keyboard bindings', Icon: Keyboard },
+  ];
 
 export function SettingsPage({
   config,
@@ -151,7 +151,7 @@ export function SettingsPage({
       <CollapsibleSidePanel title="Settings" widthClass="w-64" className="p-3">
         <div className="mb-3 px-2">
           <h1 className="text-sm font-bold text-zinc-100">Settings</h1>
-          <p className="mt-0.5 text-[11px] text-zinc-500">LocalPost preferences</p>
+          <p className="mt-0.5 text-[11px] text-zinc-500">DevForgeWorkbench preferences</p>
         </div>
 
         <div className="flex flex-1 flex-col gap-1">
@@ -162,11 +162,10 @@ export function SettingsPage({
                 key={id}
                 type="button"
                 onClick={() => setCategory(id)}
-                className={`flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition ${
-                  active
+                className={`flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition ${active
                     ? 'bg-indigo-500/15 text-indigo-300 ring-1 ring-indigo-500/40'
                     : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
-                }`}
+                  }`}
               >
                 <Icon className="mt-0.5 h-4 w-4 shrink-0" />
                 <div className="min-w-0">
@@ -420,7 +419,7 @@ export function SettingsPage({
                       onChange={(e) =>
                         setSettings({ ...settings, defaultUserAgent: e.target.value })
                       }
-                      placeholder="LocalPost/0.1.0"
+                      placeholder="DevForgeWorkbench/0.1.0"
                       className="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100"
                     />
                   </label>
@@ -685,7 +684,7 @@ export function SettingsPage({
                       Feature Toggles
                     </div>
                     <div className="text-[11px] text-zinc-400">
-                      Choose which LocalPost studio modules appear in the left navigation rail.
+                      Choose which DevForgeWorkbench studio modules appear in the left navigation rail.
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
@@ -763,11 +762,10 @@ export function SettingsPage({
                             },
                           })
                         }
-                        className={`flex cursor-pointer items-center justify-between gap-3 rounded-lg border p-3 transition ${
-                          enabled
+                        className={`flex cursor-pointer items-center justify-between gap-3 rounded-lg border p-3 transition ${enabled
                             ? 'border-indigo-500/40 bg-indigo-500/10'
                             : 'border-zinc-800 bg-zinc-950/60 hover:border-zinc-700'
-                        }`}
+                          }`}
                       >
                         <div>
                           <div className="font-medium text-zinc-200">{title}</div>
@@ -799,7 +797,7 @@ export function SettingsPage({
               <div className="flex flex-col gap-4 rounded-lg border border-zinc-800 bg-zinc-900/30 p-4">
                 <div>
                   <div className="font-semibold text-zinc-200">
-                    LocalPost MCP Server (For AI Agents)
+                    DevForgeWorkbench MCP Server (For AI Agents)
                   </div>
                   <div className="mt-0.5 text-[11px] text-zinc-400">
                     Connect Claude, Cursor, Antigravity, or any MCP client to create collections,
@@ -810,7 +808,7 @@ export function SettingsPage({
                 <div className="rounded-lg border border-zinc-800 bg-zinc-950 p-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-zinc-200">
-                      1. Streamable HTTP (While LocalPost is running)
+                      1. Streamable HTTP (While DevForgeWorkbench is running)
                     </span>
                     <button
                       type="button"
@@ -819,7 +817,7 @@ export function SettingsPage({
                           JSON.stringify(
                             {
                               mcpServers: {
-                                localpost: {
+                                DevForgeWorkbench: {
                                   url: 'http://127.0.0.1:4310/mcp',
                                 },
                               },
@@ -837,7 +835,7 @@ export function SettingsPage({
                   </div>
                   <pre className="mt-2 overflow-x-auto rounded bg-zinc-900/80 p-2.5 font-mono text-[11px] text-emerald-300">
                     {JSON.stringify(
-                      { mcpServers: { localpost: { url: 'http://127.0.0.1:4310/mcp' } } },
+                      { mcpServers: { DevForgeWorkbench: { url: 'http://127.0.0.1:4310/mcp' } } },
                       null,
                       2
                     )}
@@ -856,9 +854,9 @@ export function SettingsPage({
                           JSON.stringify(
                             {
                               mcpServers: {
-                                localpost: {
+                                DevForgeWorkbench: {
                                   command: 'node',
-                                  args: ['dist/localpost.cjs', 'mcp'],
+                                  args: ['dist/DevForgeWorkbench.cjs', 'mcp'],
                                 },
                               },
                             },
@@ -877,9 +875,9 @@ export function SettingsPage({
                     {JSON.stringify(
                       {
                         mcpServers: {
-                          localpost: {
+                          DevForgeWorkbench: {
                             command: 'node',
-                            args: ['dist/localpost.cjs', 'mcp'],
+                            args: ['dist/DevForgeWorkbench.cjs', 'mcp'],
                           },
                         },
                       },

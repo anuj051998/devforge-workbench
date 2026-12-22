@@ -107,7 +107,7 @@ export async function startProxyCapture(port = 8888) {
       if (matchedChaos?.faultType === 'status') {
         const injectStatus = matchedChaos.statusCode ?? 503;
         const injectBody = JSON.stringify({
-          error: 'Chaos fault injected by LocalPost Proxy',
+          error: 'Chaos fault injected by DevForgeWorkbench Proxy',
           faultType: 'status',
           statusCode: injectStatus,
           ruleId: matchedChaos.id,
@@ -139,7 +139,7 @@ export async function startProxyCapture(port = 8888) {
             durationMs: entry.durationMs,
           },
         });
-        res.writeHead(injectStatus, { 'Content-Type': 'application/json', 'X-LocalPost-Chaos': 'status' });
+        res.writeHead(injectStatus, { 'Content-Type': 'application/json', 'X-DevForgeWorkbench-Chaos': 'status' });
         res.end(injectBody);
         return;
       }

@@ -92,7 +92,7 @@ async function handleStatefulCrud(
   const cors = {
     'Content-Type': 'application/json',
     'Access-Control-Allow-Origin': '*',
-    'X-LocalPost-Stateful-Mock': store.resource.name,
+    'X-DevForgeWorkbench-Stateful-Mock': store.resource.name,
   };
 
   if (reqMethod === 'GET' && !itemId) {

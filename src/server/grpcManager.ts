@@ -10,7 +10,7 @@ async function loadPackageDef(protoContent?: string, protoPath?: string) {
   let tempFile = '';
 
   if (protoContent?.trim()) {
-    tempFile = path.join(os.tmpdir(), `localpost-${Date.now()}.proto`);
+    tempFile = path.join(os.tmpdir(), `DevForgeWorkbench-${Date.now()}.proto`);
     await fs.writeFile(tempFile, protoContent, 'utf8');
     targetFile = tempFile;
   }
@@ -30,7 +30,7 @@ async function loadPackageDef(protoContent?: string, protoPath?: string) {
     return { pkgDef, rootObj: grpc.loadPackageDefinition(pkgDef) };
   } finally {
     if (tempFile) {
-      await fs.rm(tempFile, { force: true }).catch(() => {});
+      await fs.rm(tempFile, { force: true }).catch(() => { });
     }
   }
 }

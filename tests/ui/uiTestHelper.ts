@@ -36,7 +36,7 @@ export function setupDomEnvironment() {
   (globalThis as unknown as { DocumentFragment: unknown }).DocumentFragment = win.DocumentFragment;
   if (!win.DOMRect) {
     (win as unknown as { DOMRect: unknown }).DOMRect = class DOMRect {
-      constructor(public x = 0, public y = 0, public width = 0, public height = 0) {}
+      constructor(public x = 0, public y = 0, public width = 0, public height = 0) { }
       get top() { return this.y; }
       get left() { return this.x; }
       get right() { return this.x + this.width; }
@@ -60,11 +60,11 @@ export function setupDomEnvironment() {
     (win as unknown as { PointerEvent: unknown }).PointerEvent ?? win.MouseEvent;
   if (!win.HTMLElement.prototype.hasPointerCapture) {
     win.HTMLElement.prototype.hasPointerCapture = () => false;
-    win.HTMLElement.prototype.setPointerCapture = () => {};
-    win.HTMLElement.prototype.releasePointerCapture = () => {};
+    win.HTMLElement.prototype.setPointerCapture = () => { };
+    win.HTMLElement.prototype.releasePointerCapture = () => { };
   }
   if (!win.HTMLElement.prototype.scrollIntoView) {
-    win.HTMLElement.prototype.scrollIntoView = () => {};
+    win.HTMLElement.prototype.scrollIntoView = () => { };
   }
   (globalThis as unknown as { localStorage: unknown }).localStorage = win.localStorage;
   (globalThis as unknown as { sessionStorage: unknown }).sessionStorage = win.sessionStorage;
@@ -73,37 +73,37 @@ export function setupDomEnvironment() {
   win.HTMLCanvasElement.prototype.getContext = function () {
     return {
       canvas: this,
-      fillRect() {},
-      clearRect() {},
+      fillRect() { },
+      clearRect() { },
       getImageData: () => ({ data: [] }),
-      putImageData() {},
+      putImageData() { },
       createImageData: () => [],
-      setTransform() {},
-      resetTransform() {},
-      fillText() {},
-      strokeText() {},
-      quadraticCurveTo() {},
-      bezierCurveTo() {},
-      setLineDash() {},
+      setTransform() { },
+      resetTransform() { },
+      fillText() { },
+      strokeText() { },
+      quadraticCurveTo() { },
+      bezierCurveTo() { },
+      setLineDash() { },
       getLineDash: () => [],
-      drawImage() {},
-      save() {},
-      restore() {},
-      beginPath() {},
-      moveTo() {},
-      lineTo() {},
-      closePath() {},
-      stroke() {},
-      translate() {},
-      scale() {},
-      rotate() {},
-      arc() {},
-      fill() {},
+      drawImage() { },
+      save() { },
+      restore() { },
+      beginPath() { },
+      moveTo() { },
+      lineTo() { },
+      closePath() { },
+      stroke() { },
+      translate() { },
+      scale() { },
+      rotate() { },
+      arc() { },
+      fill() { },
       measureText: () => ({ width: 0 }),
-      transform() {},
-      rect() {},
-      clip() {},
-      createLinearGradient: () => ({ addColorStop() {} }),
+      transform() { },
+      rect() { },
+      clip() { },
+      createLinearGradient: () => ({ addColorStop() { } }),
     };
   } as unknown as typeof win.HTMLCanvasElement.prototype.getContext;
 
@@ -112,18 +112,18 @@ export function setupDomEnvironment() {
       matches: false,
       media: '',
       onchange: null,
-      addListener: () => {},
-      removeListener: () => {},
-      addEventListener: () => {},
-      removeEventListener: () => {},
+      addListener: () => { },
+      removeListener: () => { },
+      addEventListener: () => { },
+      removeEventListener: () => { },
       dispatchEvent: () => false,
     })) as unknown as typeof win.matchMedia;
   }
 
   class NoopObserver {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
+    observe() { }
+    unobserve() { }
+    disconnect() { }
   }
   (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = NoopObserver;
   (globalThis as unknown as { IntersectionObserver: unknown }).IntersectionObserver = NoopObserver;
@@ -156,7 +156,7 @@ export function setupDomEnvironment() {
         this.onopen?.({});
       });
     }
-    send() {}
+    send() { }
     close() {
       this.readyState = MockWebSocket.CLOSED;
       this.onclose?.({});
@@ -341,7 +341,7 @@ export function createTestHarness(env: ReturnType<typeof setupDomEnvironment>) {
         return json({
           session: {
             sessionId: 'mcp-sess-1',
-            serverName: 'LocalPost Built-in MCP',
+            serverName: 'DevForgeWorkbench Built-in MCP',
             serverVersion: '1.0.0',
             tools: [{ name: 'echo', description: 'Echoes input', inputSchema: { type: 'object', properties: { message: { type: 'string' } } } }],
             resources: [],

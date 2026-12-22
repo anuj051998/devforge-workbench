@@ -124,7 +124,7 @@ test('UI: GitHelperTool drafts commit message, PR description, and release notes
 });
 
 test('UI: JsonHighlight renders line numbers and collapses/expands nested JSON blocks', async () => {
-  const sample = JSON.stringify({ args: { hello: 'localpost' }, method: 'GET' }, null, 2);
+  const sample = JSON.stringify({ args: { hello: 'DevForgeWorkbench' }, method: 'GET' }, null, 2);
   await mount(<JsonHighlight code={sample} />);
   assert.ok(h.getContainer().textContent?.includes('hello'));
   assert.ok(h.getContainer().textContent?.includes('Expand All'));

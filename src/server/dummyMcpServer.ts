@@ -10,7 +10,7 @@ const transports = new Map<string, StreamableHTTPServerTransport>();
 
 function createDemoMcpServer(): McpServer {
   const server = new McpServer({
-    name: 'LocalPost Dummy MCP',
+    name: 'DevForgeWorkbench Dummy MCP',
     version: '1.0.0',
   });
 
@@ -76,17 +76,17 @@ function createDemoMcpServer(): McpServer {
 
   server.registerResource(
     'demo-readme',
-    'localpost://demo/readme',
+    'DevForgeWorkbench://demo/readme',
     {
       title: 'Dummy MCP Readme',
-      description: 'Documentation for the built-in LocalPost Dummy MCP server',
+      description: 'Documentation for the built-in DevForgeWorkbench Dummy MCP server',
       mimeType: 'text/plain',
     },
     async (uri) => ({
       contents: [
         {
           uri: uri.href,
-          text: 'LocalPost Built-in Dummy MCP Server\nTools: echo, add, generate_mock_user\nPrompts: summarize_api',
+          text: 'DevForgeWorkbench Built-in Dummy MCP Server\nTools: echo, add, generate_mock_user\nPrompts: summarize_api',
         },
       ],
     })
@@ -94,7 +94,7 @@ function createDemoMcpServer(): McpServer {
 
   server.registerResource(
     'demo-config',
-    'localpost://demo/config',
+    'DevForgeWorkbench://demo/config',
     {
       title: 'Dummy MCP Config',
       description: 'Sample JSON configuration resource',

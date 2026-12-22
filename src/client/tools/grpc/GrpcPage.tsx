@@ -34,7 +34,7 @@ export function GrpcPage() {
   const [services, setServices] = useState<GrpcServiceInfo[]>([]);
   const [selectedService, setSelectedService] = useState('');
   const [selectedMethod, setSelectedMethod] = useState('');
-  const [payloadJson, setPayloadJson] = useState('{\n  "name": "LocalPost"\n}');
+  const [payloadJson, setPayloadJson] = useState('{\n  "name": "DevForgeWorkbench"\n}');
   const [metadata, setMetadata] = useState<KeyValuePair[]>([]);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<{ durationMs: number; response: unknown } | null>(null);
@@ -168,104 +168,104 @@ export function GrpcPage() {
         rightClassName="pl-3"
         left={
           <div className="flex h-full flex-col gap-3 overflow-y-auto pr-1">
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              value={protoPath}
-              onChange={(e) => setProtoPath(e.target.value)}
-              placeholder="Optional local .proto file path"
-              className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
-            />
-            <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-zinc-700 bg-zinc-800 px-2.5 py-1.5 text-zinc-200 hover:bg-zinc-700">
-              <Upload className="h-3.5 w-3.5" />
-              .proto
+            <div className="flex items-center gap-2">
               <input
-                type="file"
-                accept=".proto"
-                className="hidden"
-                onChange={async (e) => {
-                  const f = e.target.files?.[0];
-                  if (!f) return;
-                  setProtoPath('');
-                  setProtoContent(await f.text());
-                }}
+                type="text"
+                value={protoPath}
+                onChange={(e) => setProtoPath(e.target.value)}
+                placeholder="Optional local .proto file path"
+                className="flex-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
               />
-            </label>
-            <button
-              type="button"
-              onClick={handleInspect}
-              className="rounded bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-500"
-            >
-              Load .proto
-            </button>
-          </div>
-
-          <CodeEditor
-            rows={7}
-            ariaLabel="Proto definition"
-            value={protoContent}
-            onChange={setProtoContent}
-          />
-
-          <div>
-            <div className="mb-1 flex items-center justify-between">
-              <span className="font-semibold text-zinc-400">Request Message JSON</span>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    try {
-                      setPayloadJson(JSON.stringify(JSON.parse(payloadJson), null, 2));
-                    } catch {
-                      notify('Invalid JSON payload', 'error');
-                    }
+              <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-zinc-700 bg-zinc-800 px-2.5 py-1.5 text-zinc-200 hover:bg-zinc-700">
+                <Upload className="h-3.5 w-3.5" />
+                .proto
+                <input
+                  type="file"
+                  accept=".proto"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    if (!f) return;
+                    setProtoPath('');
+                    setProtoContent(await f.text());
                   }}
-                  className="rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300 hover:bg-zinc-800"
-                >
-                  Format
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setPayloadJson('{\n  "id": "{{$guid}}",\n  "name": "{{$randomFullName}}"\n}')
-                  }
-                  className="rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] text-indigo-300 hover:bg-zinc-800"
-                >
-                  Sample JSON
-                </button>
-              </div>
+                />
+              </label>
+              <button
+                type="button"
+                onClick={handleInspect}
+                className="rounded bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-500"
+              >
+                Load .proto
+              </button>
             </div>
-            <CodeEditor
-              rows={6}
-              ariaLabel="gRPC request JSON"
-              value={payloadJson}
-              onChange={setPayloadJson}
-            />
-          </div>
 
-          <AppCollapsible title={`gRPC Metadata (${metadata.length})`}>
-            <KeyValueEditor items={metadata} onChange={setMetadata} />
-          </AppCollapsible>
-        </div>
+            <CodeEditor
+              rows={7}
+              ariaLabel="Proto definition"
+              value={protoContent}
+              onChange={setProtoContent}
+            />
+
+            <div>
+              <div className="mb-1 flex items-center justify-between">
+                <span className="font-semibold text-zinc-400">Request Message JSON</span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      try {
+                        setPayloadJson(JSON.stringify(JSON.parse(payloadJson), null, 2));
+                      } catch {
+                        notify('Invalid JSON payload', 'error');
+                      }
+                    }}
+                    className="rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300 hover:bg-zinc-800"
+                  >
+                    Format
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPayloadJson('{\n  "id": "{{$guid}}",\n  "name": "{{$randomFullName}}"\n}')
+                    }
+                    className="rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] text-indigo-300 hover:bg-zinc-800"
+                  >
+                    Sample JSON
+                  </button>
+                </div>
+              </div>
+              <CodeEditor
+                rows={6}
+                ariaLabel="gRPC request JSON"
+                value={payloadJson}
+                onChange={setPayloadJson}
+              />
+            </div>
+
+            <AppCollapsible title={`gRPC Metadata (${metadata.length})`}>
+              <KeyValueEditor items={metadata} onChange={setMetadata} />
+            </AppCollapsible>
+          </div>
         }
         right={
           <div className="flex h-full flex-col overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/30">
-          <div className="flex items-center justify-between border-b border-zinc-800 px-3 py-2">
-            <span className="font-semibold text-zinc-300">gRPC Response</span>
-            {result && (
-              <span className="font-mono text-emerald-400">{result.durationMs} ms</span>
-            )}
+            <div className="flex items-center justify-between border-b border-zinc-800 px-3 py-2">
+              <span className="font-semibold text-zinc-300">gRPC Response</span>
+              {result && (
+                <span className="font-mono text-emerald-400">{result.durationMs} ms</span>
+              )}
+            </div>
+            <div className="flex-1 overflow-auto p-3">
+              {result ? (
+                <JsonHighlight code={JSON.stringify(result.response, null, 2)} />
+              ) : (
+                <div className="py-12 text-center text-zinc-500">
+                  Load a .proto file, pick a service/method, and click Invoke.
+                </div>
+              )}
+            </div>
           </div>
-          <div className="flex-1 overflow-auto p-3">
-            {result ? (
-              <JsonHighlight code={JSON.stringify(result.response, null, 2)} />
-            ) : (
-              <div className="py-12 text-center text-zinc-500">
-                Load a .proto file, pick a service/method, and click Invoke.
-              </div>
-            )}
-          </div>
-        </div>
         }
       />
     </div>

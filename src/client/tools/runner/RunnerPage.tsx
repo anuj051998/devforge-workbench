@@ -196,7 +196,7 @@ export function RunnerPage({ project }: { project: ProjectData }) {
   const reportRef = useRef<HTMLDivElement>(null);
   const { notify } = useToast();
 
-  const historyKey = `localpost:runner-history:${project.folderPath}`;
+  const historyKey = `DevForgeWorkbench:runner-history:${project.folderPath}`;
 
   useEffect(() => {
     try {
@@ -550,9 +550,8 @@ export function RunnerPage({ project }: { project: ProjectData }) {
       {(running || (progress.total > 0 && progress.completed > 0)) && (
         <div className="h-1 w-full bg-zinc-900">
           <div
-            className={`h-full transition-all duration-150 ${
-              running ? 'bg-emerald-500' : 'bg-indigo-500'
-            }`}
+            className={`h-full transition-all duration-150 ${running ? 'bg-emerald-500' : 'bg-indigo-500'
+              }`}
             style={{ width: `${running ? Math.max(4, pctDone) : 100}%` }}
           />
         </div>
@@ -689,7 +688,7 @@ export function RunnerPage({ project }: { project: ProjectData }) {
           <div className="mt-3 border-t border-zinc-800/80 pt-3">
             <div className="mb-1 flex items-center justify-between text-[11px] text-zinc-400">
               <span>Data-Driven Rows (optional JSON array — overrides iterations &amp; runs sequentially)</span>
-              <code className="text-zinc-500">CLI: node localpost.cjs run &lt;collection.json&gt;</code>
+              <code className="text-zinc-500">CLI: node DevForgeWorkbench.cjs run &lt;collection.json&gt;</code>
             </div>
             <textarea
               rows={2}
@@ -780,13 +779,12 @@ export function RunnerPage({ project }: { project: ProjectData }) {
                   Success Rate
                 </div>
                 <div
-                  className={`mt-1 font-mono text-lg font-bold ${
-                    stats.successRate >= 95
+                  className={`mt-1 font-mono text-lg font-bold ${stats.successRate >= 95
                       ? 'text-emerald-400'
                       : stats.successRate >= 80
                         ? 'text-amber-400'
                         : 'text-rose-400'
-                  }`}
+                    }`}
                 >
                   {stats.successRate}%
                 </div>
@@ -850,13 +848,12 @@ export function RunnerPage({ project }: { project: ProjectData }) {
                   Tests Passed
                 </div>
                 <div
-                  className={`mt-1 font-mono text-lg font-bold ${
-                    stats.totalTests === 0
+                  className={`mt-1 font-mono text-lg font-bold ${stats.totalTests === 0
                       ? 'text-zinc-500'
                       : stats.failedTests === 0
                         ? 'text-emerald-400'
                         : 'text-rose-400'
-                  }`}
+                    }`}
                 >
                   {stats.totalTests > 0
                     ? `${stats.passedTests}/${stats.totalTests}`
@@ -1105,11 +1102,10 @@ export function RunnerPage({ project }: { project: ProjectData }) {
                           key={k}
                           type="button"
                           onClick={() => setLogFilter(k)}
-                          className={`rounded px-2 py-1 text-[10px] font-medium ${
-                            logFilter === k
+                          className={`rounded px-2 py-1 text-[10px] font-medium ${logFilter === k
                               ? 'bg-indigo-600 text-white'
                               : 'bg-zinc-900 text-zinc-400 hover:text-zinc-200'
-                          }`}
+                            }`}
                         >
                           {label}
                         </button>
@@ -1158,11 +1154,10 @@ export function RunnerPage({ project }: { project: ProjectData }) {
                               </div>
                               <div className="flex shrink-0 items-center gap-2 font-mono text-[10px]">
                                 <span
-                                  className={`rounded px-1.5 py-0.5 font-semibold ${
-                                    ok
+                                  className={`rounded px-1.5 py-0.5 font-semibold ${ok
                                       ? 'bg-emerald-500/15 text-emerald-400'
                                       : 'bg-rose-500/15 text-rose-400'
-                                  }`}
+                                    }`}
                                 >
                                   {item.status || 'ERR'}
                                 </span>
@@ -1187,11 +1182,10 @@ export function RunnerPage({ project }: { project: ProjectData }) {
                                 {item.tests.map((t, ti) => (
                                   <span
                                     key={ti}
-                                    className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] ${
-                                      t.passed
+                                    className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] ${t.passed
                                         ? 'bg-emerald-500/10 text-emerald-300'
                                         : 'bg-rose-500/10 text-rose-300'
-                                    }`}
+                                      }`}
                                   >
                                     {t.passed ? (
                                       <CheckCircle2 className="h-3 w-3" />
@@ -1255,11 +1249,10 @@ export function RunnerPage({ project }: { project: ProjectData }) {
                 <div>
                   <div className="text-[10px] text-zinc-500">Status</div>
                   <div
-                    className={`mt-0.5 font-semibold ${
-                      inspectedItem.status >= 200 && inspectedItem.status < 400
+                    className={`mt-0.5 font-semibold ${inspectedItem.status >= 200 && inspectedItem.status < 400
                         ? 'text-emerald-400'
                         : 'text-rose-400'
-                    }`}
+                      }`}
                   >
                     {inspectedItem.status || 'ERR'}
                   </div>

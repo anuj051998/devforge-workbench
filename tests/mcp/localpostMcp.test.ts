@@ -5,9 +5,9 @@ import path from 'node:path';
 import { after, describe, it } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { createLocalPostMcpServer } from '../../src/server/localpostMcpServer.js';
+import { createDevForgeMcpServer } from '../../src/server/devForgeMcpServer.js';
 
-describe('LocalPost Agent MCP Server', () => {
+describe('DevForgeWorkbench Agent MCP Server', () => {
   let tmpDir = '';
 
   after(async () => {
@@ -17,11 +17,11 @@ describe('LocalPost Agent MCP Server', () => {
   });
 
   it('lists all 16 tools and executes collection, request, flow, and OpenAPI export tools', async () => {
-    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'localpost-mcp-test-'));
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'DevForgeWorkbench-mcp-test-'));
 
-    const server = createLocalPostMcpServer();
+    const server = createDevForgeMcpServer();
     const client = new Client(
-      { name: 'localpost-mcp-test-client', version: '1.0.0' },
+      { name: 'DevForgeWorkbench-mcp-test-client', version: '1.0.0' },
       { capabilities: {} }
     );
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();

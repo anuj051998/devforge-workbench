@@ -36,7 +36,7 @@ afterEach(async () => {
   await apiJson(`${ctx.srv.baseUrl}/api/mcp/dummy/stop`, {
     method: 'POST',
     body: '{}',
-  }).catch(() => {});
+  }).catch(() => { });
 });
 
 after(async () => {
@@ -98,7 +98,7 @@ test('Scenarios 20-24: Execute echo & add (Form & Raw JSON), unwrapMcpPayload, s
   installLiveFetch(ctx.srv.baseUrl);
   await mountMcpPage(ctx.srv.workspaceDir);
   await h.clickButton('Connect');
-  await waitForText('Connected: LocalPost Dummy MCP', 5000);
+  await waitForText('Connected: DevForgeWorkbench Dummy MCP', 5000);
   await h.clickButton('Raw JSON');
   const reloadedTextarea = h.getContainer().querySelector('textarea') as HTMLTextAreaElement;
   assert.ok(reloadedTextarea.value.includes('hello-form'));
@@ -215,8 +215,8 @@ test('Scenarios 25-29: Resources, Prompts, Load Test, and Logs & Stderr filter/r
 
   await h.setFieldValue(resFilter, '');
   await h.clickButton('demo-readme');
-  const readmeText = await waitForText('LocalPost Built-in Dummy MCP Server', 5000);
-  assert.ok(readmeText.includes('LocalPost Built-in Dummy MCP Server'));
+  const readmeText = await waitForText('DevForgeWorkbench Built-in Dummy MCP Server', 5000);
+  assert.ok(readmeText.includes('DevForgeWorkbench Built-in Dummy MCP Server'));
 
   // Scenario 26: Prompts filter & render
   await h.clickButton('Prompts (1)');

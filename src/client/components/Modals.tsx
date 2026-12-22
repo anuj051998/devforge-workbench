@@ -339,11 +339,10 @@ export function EnvironmentModal({
           <button
             type="button"
             onClick={() => setSelectedId('global')}
-            className={`mb-2 rounded px-2.5 py-1.5 text-left font-medium ${
-              selectedId === 'global'
+            className={`mb-2 rounded px-2.5 py-1.5 text-left font-medium ${selectedId === 'global'
                 ? 'bg-indigo-500/20 text-indigo-300'
                 : 'text-zinc-300 hover:bg-zinc-900'
-            }`}
+              }`}
           >
             Global Variables
           </button>
@@ -364,11 +363,10 @@ export function EnvironmentModal({
             {envs.map((env) => (
               <div
                 key={env.id}
-                className={`group flex items-center justify-between rounded px-2 py-1.5 ${
-                  selectedId === env.id
+                className={`group flex items-center justify-between rounded px-2 py-1.5 ${selectedId === env.id
                     ? 'bg-indigo-500/20 text-indigo-300'
                     : 'text-zinc-300 hover:bg-zinc-900'
-                }`}
+                  }`}
               >
                 <button
                   type="button"
@@ -614,7 +612,7 @@ export function ImportModal({
               ['postman-col', 'Postman Col', 'v2.0 / v2.1'],
               ['postman-env', 'Postman Env', 'Variables JSON'],
               ['har', 'Browser HAR', '.har capture'],
-              ['workspace', 'Workspace', 'LocalPost bundle'],
+              ['workspace', 'Workspace', 'DevForgeWorkbench bundle'],
               ['curl', 'cURL', 'Shell command'],
             ] as const
           ).map(([k, label, sub]) => (
@@ -625,11 +623,10 @@ export function ImportModal({
                 setKind(k);
                 setError('');
               }}
-              className={`flex flex-col items-start rounded-lg border px-2.5 py-2 text-left transition ${
-                kind === k
+              className={`flex flex-col items-start rounded-lg border px-2.5 py-2 text-left transition ${kind === k
                   ? 'border-indigo-500 bg-indigo-500/15 text-indigo-200 ring-1 ring-indigo-500/30'
                   : 'border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
-              }`}
+                }`}
             >
               <span className="font-semibold">{label}</span>
               <span className="text-[10px] text-zinc-500">{sub}</span>
@@ -679,11 +676,10 @@ export function ImportModal({
               setDragOver(false);
               void handleFile(e.dataTransfer.files?.[0]);
             }}
-            className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 border-dashed px-4 py-3 transition ${
-              dragOver
+            className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 border-dashed px-4 py-3 transition ${dragOver
                 ? 'border-indigo-400 bg-indigo-500/10'
                 : 'border-zinc-800 bg-zinc-900/40 hover:border-zinc-700'
-            }`}
+              }`}
           >
             <div className="flex items-center gap-2.5 text-zinc-300">
               <Upload className="h-4 w-4 text-indigo-400" />

@@ -10,7 +10,7 @@ import type {
 } from '../../shared/workbenchTypes.js';
 
 function diagramsDir(folderPath: string): string {
-  return path.join(folderPath, '.localpost-workbench', 'diagrams');
+  return path.join(folderPath, '.DevForgeWorkbench-workbench', 'diagrams');
 }
 
 export async function listDiagrams(folderPath: string): Promise<SavedDiagram[]> {
@@ -171,10 +171,10 @@ export function queryJsonData(
     try {
       const records: Array<Record<string, unknown>> = Array.isArray(parsed)
         ? parsed.map((r) =>
-            r && typeof r === 'object' && !Array.isArray(r)
-              ? (r as Record<string, unknown>)
-              : { value: r }
-          )
+          r && typeof r === 'object' && !Array.isArray(r)
+            ? (r as Record<string, unknown>)
+            : { value: r }
+        )
         : parsed && typeof parsed === 'object'
           ? [parsed as Record<string, unknown>]
           : [{ value: parsed }];

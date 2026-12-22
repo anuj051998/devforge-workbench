@@ -184,28 +184,28 @@ function getPageFromHash(): AppPage {
 
 type WorkspaceTab =
   | {
-      tabId: string;
-      tabType: 'request';
-      request: HttpRequestItem;
-      collectionId?: string;
-      isDirty: boolean;
-      response: ExecuteResponsePayload | null;
-      previousResponse?: ExecuteResponsePayload | null;
-    }
+    tabId: string;
+    tabType: 'request';
+    request: HttpRequestItem;
+    collectionId?: string;
+    isDirty: boolean;
+    response: ExecuteResponsePayload | null;
+    previousResponse?: ExecuteResponsePayload | null;
+  }
   | {
-      tabId: string;
-      tabType: 'collection';
-      collection: Collection;
-      isDirty: boolean;
-    }
+    tabId: string;
+    tabType: 'collection';
+    collection: Collection;
+    isDirty: boolean;
+  }
   | {
-      tabId: string;
-      tabType: 'folder';
-      collectionId: string;
-      collectionName: string;
-      folder: CollectionFolder;
-      isDirty: boolean;
-    };
+    tabId: string;
+    tabType: 'folder';
+    collectionId: string;
+    collectionName: string;
+    folder: CollectionFolder;
+    isDirty: boolean;
+  };
 
 function makeBlankRequest(name = 'New Request'): HttpRequestItem {
   return {
@@ -249,12 +249,12 @@ function WorkspaceTabPill({
             items: [
               ...(onDuplicateRequest
                 ? [
-                    {
-                      id: 'tab-dup',
-                      label: 'Duplicate Tab',
-                      onClick: onDuplicateRequest,
-                    },
-                  ]
+                  {
+                    id: 'tab-dup',
+                    label: 'Duplicate Tab',
+                    onClick: onDuplicateRequest,
+                  },
+                ]
                 : []),
               {
                 id: 'tab-close',
@@ -277,11 +277,10 @@ function WorkspaceTabPill({
           },
         ])
       }
-      className={`group flex max-w-52 items-center gap-2 rounded-t-md border-x border-t px-3 py-1.5 text-xs ${
-        active
+      className={`group flex max-w-52 items-center gap-2 rounded-t-md border-x border-t px-3 py-1.5 text-xs ${active
           ? 'border-zinc-800 bg-zinc-950 text-zinc-100'
           : 'border-transparent text-zinc-500 hover:bg-zinc-900/60 hover:text-zinc-300'
-      }`}
+        }`}
     >
       <button
         type="button"
@@ -865,11 +864,11 @@ export function App() {
       setProject((prev) =>
         prev
           ? {
-              ...prev,
-              collections: prev.collections.map((c) =>
-                c.id === updatedCol.id ? updatedCol : c
-              ),
-            }
+            ...prev,
+            collections: prev.collections.map((c) =>
+              c.id === updatedCol.id ? updatedCol : c
+            ),
+          }
           : prev
       );
       setTabs((prev) =>
@@ -884,11 +883,11 @@ export function App() {
       setProject((prev) =>
         prev
           ? {
-              ...prev,
-              collections: prev.collections.map((c) =>
-                c.id === updatedCol.id ? updatedCol : c
-              ),
-            }
+            ...prev,
+            collections: prev.collections.map((c) =>
+              c.id === updatedCol.id ? updatedCol : c
+            ),
+          }
           : prev
       );
       setTabs((prev) =>
@@ -907,11 +906,11 @@ export function App() {
     setProject((prev) =>
       prev
         ? {
-            ...prev,
-            collections: prev.collections.map((c) =>
-              c.id === updatedCol.id ? updatedCol : c
-            ),
-          }
+          ...prev,
+          collections: prev.collections.map((c) =>
+            c.id === updatedCol.id ? updatedCol : c
+          ),
+        }
         : prev
     );
     setTabs((prev) =>
@@ -1045,7 +1044,7 @@ export function App() {
   if (!config || !project) {
     return (
       <div className="flex h-screen w-screen items-center justify-center bg-zinc-950 text-xs text-zinc-400">
-        Loading LocalPost workspace...
+        Loading DevForgeWorkbench workspace...
       </div>
     );
   }
@@ -1079,406 +1078,605 @@ export function App() {
       }}
     >
       <div className="flex h-screen w-screen flex-col overflow-hidden bg-zinc-950 text-zinc-100">
-      {/* Unified Single-Menu Top App Bar (No Left Rail) */}
-      {!isFullscreen && (() => {
-        const activeTool =
-          UNIFIED_TOOLS.find((t) => t.route === hashPath) ??
-          (page !== 'home' && page !== 'about' && page !== 'tools' && page !== 'settings' && page !== 'projects'
-            ? UNIFIED_TOOLS.find((t) => t.id === page)
-            : undefined);
-        const isPinned = activeTool ? pinnedToolIds.includes(activeTool.id) : false;
-        const pinnedList = pinnedToolIds
-          .map((id) => UNIFIED_TOOLS.find((t) => t.id === id))
-          .filter((t): t is NonNullable<typeof t> => Boolean(t));
+        {/* Unified Single-Menu Top App Bar (No Left Rail) */}
+        {!isFullscreen && (() => {
+          const activeTool =
+            UNIFIED_TOOLS.find((t) => t.route === hashPath) ??
+            (page !== 'home' && page !== 'about' && page !== 'tools' && page !== 'settings' && page !== 'projects'
+              ? UNIFIED_TOOLS.find((t) => t.id === page)
+              : undefined);
+          const isPinned = activeTool ? pinnedToolIds.includes(activeTool.id) : false;
+          const pinnedList = pinnedToolIds
+            .map((id) => UNIFIED_TOOLS.find((t) => t.id === id))
+            .filter((t): t is NonNullable<typeof t> => Boolean(t));
 
-        return (
-          <header className="relative z-40 flex h-11 shrink-0 items-center justify-between gap-2 border-b border-zinc-800 bg-zinc-950 px-3">
-            <div className="flex min-w-0 items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => navigate('home')}
-                title="DevForge Home & About"
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-indigo-600 font-mono text-[11px] font-bold text-white shadow-sm hover:bg-indigo-500"
-              >
-                DF
-              </button>
-
-              {/* Single Unified Tools Dropdown Menu */}
-              <div
-                ref={toolsMenuRef}
-                className="relative"
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape' && showToolsMenu) {
-                    e.stopPropagation();
-                    setShowToolsMenu(false);
-                  }
-                }}
-              >
+          return (
+            <header className="relative z-40 flex h-11 shrink-0 items-center justify-between gap-2 border-b border-zinc-800 bg-zinc-950 px-3">
+              <div className="flex min-w-0 items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setShowToolsMenu((v) => !v)}
-                  className={`flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition ${
-                    showToolsMenu || hashPath === 'tools'
-                      ? 'border-indigo-500/60 bg-indigo-500/20 text-indigo-300'
-                      : 'border-zinc-800 bg-zinc-900 text-zinc-200 hover:bg-zinc-800'
-                  }`}
+                  onClick={() => navigate('home')}
+                  title="DevForge Home & About"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-indigo-600 font-mono text-[11px] font-bold text-white shadow-sm hover:bg-indigo-500"
                 >
-                  <LayoutGrid className="h-3.5 w-3.5 text-indigo-400" />
-                  <span>Tools</span>
-                  <ChevronDown className="h-3 w-3 text-zinc-400" />
+                  DF
                 </button>
 
-                {showToolsMenu && (
-                  <>
-                    <div
-                      className="fixed inset-0 z-40"
-                      onClick={() => setShowToolsMenu(false)}
-                    />
-                    <div className="absolute left-0 top-9 z-50 w-[720px] max-w-[92vw] rounded-xl border border-zinc-800 bg-zinc-950 p-3 shadow-2xl">
-                      <div className="mb-2.5 flex items-center justify-between border-b border-zinc-800 pb-2">
-                        <span className="text-xs font-semibold text-zinc-200">
-                          All DevForge Tools ({UNIFIED_TOOLS.length})
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => navigate('tools')}
-                          className="rounded-md bg-indigo-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-indigo-500"
-                        >
-                          Open Tools Hub
-                        </button>
-                      </div>
-                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                        {UNIFIED_CATEGORIES.map((cat) => (
-                          <div key={cat} className="space-y-1">
-                            <div className="px-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                              {cat}
-                            </div>
-                            {UNIFIED_TOOLS.filter((t) => t.category === cat).map((tool) => {
-                              const Icon = tool.icon;
-                              const active =
-                                hashPath === tool.route ||
-                                (tool.id === 'http' && (hashPath === '' || hashPath === 'http'));
-                              return (
-                                <button
-                                  key={tool.id}
-                                  type="button"
-                                  onClick={() => navigate(tool.route)}
-                                  className={`flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs transition ${
-                                    active
-                                      ? 'bg-indigo-500/20 font-medium text-indigo-300'
-                                      : 'text-zinc-300 hover:bg-zinc-900 hover:text-white'
-                                  }`}
-                                >
-                                  <Icon className="h-3.5 w-3.5 shrink-0 text-indigo-400" />
-                                  <span className="truncate">{tool.label}</span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </>
-                )}
-              </div>
-
-              <div className="mx-0.5 h-4 w-px bg-zinc-800" />
-
-              {/* Pinned Tool Pills + Active Tool Pill */}
-              <div className="hidden items-center gap-1 overflow-x-auto lg:flex">
-                {pinnedList.map((tool) => {
-                  const Icon = tool.icon;
-                  const active = hashPath === tool.route;
-                  return (
-                    <button
-                      key={tool.id}
-                      type="button"
-                      onClick={() => navigate(tool.route)}
-                      title={`${tool.label} — ${tool.desc}`}
-                      className={`flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs transition ${
-                        active
-                          ? 'bg-indigo-500/20 font-semibold text-indigo-300 ring-1 ring-indigo-500/40'
-                          : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100'
+                {/* Single Unified Tools Dropdown Menu */}
+                <div
+                  ref={toolsMenuRef}
+                  className="relative"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape' && showToolsMenu) {
+                      e.stopPropagation();
+                      setShowToolsMenu(false);
+                    }
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setShowToolsMenu((v) => !v)}
+                    className={`flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition ${showToolsMenu || hashPath === 'tools'
+                        ? 'border-indigo-500/60 bg-indigo-500/20 text-indigo-300'
+                        : 'border-zinc-800 bg-zinc-900 text-zinc-200 hover:bg-zinc-800'
                       }`}
+                  >
+                    <LayoutGrid className="h-3.5 w-3.5 text-indigo-400" />
+                    <span>Tools</span>
+                    <ChevronDown className="h-3 w-3 text-zinc-400" />
+                  </button>
+
+                  {showToolsMenu && (
+                    <>
+                      <div
+                        className="fixed inset-0 z-40"
+                        onClick={() => setShowToolsMenu(false)}
+                      />
+                      <div className="absolute left-0 top-9 z-50 w-[720px] max-w-[92vw] rounded-xl border border-zinc-800 bg-zinc-950 p-3 shadow-2xl">
+                        <div className="mb-2.5 flex items-center justify-between border-b border-zinc-800 pb-2">
+                          <span className="text-xs font-semibold text-zinc-200">
+                            All DevForge Tools ({UNIFIED_TOOLS.length})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => navigate('tools')}
+                            className="rounded-md bg-indigo-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-indigo-500"
+                          >
+                            Open Tools Hub
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                          {UNIFIED_CATEGORIES.map((cat) => (
+                            <div key={cat} className="space-y-1">
+                              <div className="px-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                                {cat}
+                              </div>
+                              {UNIFIED_TOOLS.filter((t) => t.category === cat).map((tool) => {
+                                const Icon = tool.icon;
+                                const active =
+                                  hashPath === tool.route ||
+                                  (tool.id === 'http' && (hashPath === '' || hashPath === 'http'));
+                                return (
+                                  <button
+                                    key={tool.id}
+                                    type="button"
+                                    onClick={() => navigate(tool.route)}
+                                    className={`flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs transition ${active
+                                        ? 'bg-indigo-500/20 font-medium text-indigo-300'
+                                        : 'text-zinc-300 hover:bg-zinc-900 hover:text-white'
+                                      }`}
+                                  >
+                                    <Icon className="h-3.5 w-3.5 shrink-0 text-indigo-400" />
+                                    <span className="truncate">{tool.label}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                <div className="mx-0.5 h-4 w-px bg-zinc-800" />
+
+                {/* Pinned Tool Pills + Active Tool Pill */}
+                <div className="hidden items-center gap-1 overflow-x-auto lg:flex">
+                  {pinnedList.map((tool) => {
+                    const Icon = tool.icon;
+                    const active = hashPath === tool.route;
+                    return (
+                      <button
+                        key={tool.id}
+                        type="button"
+                        onClick={() => navigate(tool.route)}
+                        title={`${tool.label} — ${tool.desc}`}
+                        className={`flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs transition ${active
+                            ? 'bg-indigo-500/20 font-semibold text-indigo-300 ring-1 ring-indigo-500/40'
+                            : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100'
+                          }`}
+                      >
+                        <Icon className="h-3.5 w-3.5 shrink-0" />
+                        <span>{tool.railLabel}</span>
+                      </button>
+                    );
+                  })}
+                  {activeTool && !isPinned && (
+                    <button
+                      type="button"
+                      onClick={() => navigate(activeTool.route)}
+                      className="flex h-7 items-center gap-1.5 rounded-md bg-indigo-500/20 px-2.5 text-xs font-semibold text-indigo-300 ring-1 ring-indigo-500/40"
                     >
-                      <Icon className="h-3.5 w-3.5 shrink-0" />
-                      <span>{tool.railLabel}</span>
+                      <activeTool.icon className="h-3.5 w-3.5 shrink-0" />
+                      <span>{activeTool.railLabel}</span>
                     </button>
-                  );
-                })}
-                {activeTool && !isPinned && (
-                  <button
-                    type="button"
-                    onClick={() => navigate(activeTool.route)}
-                    className="flex h-7 items-center gap-1.5 rounded-md bg-indigo-500/20 px-2.5 text-xs font-semibold text-indigo-300 ring-1 ring-indigo-500/40"
-                  >
-                    <activeTool.icon className="h-3.5 w-3.5 shrink-0" />
-                    <span>{activeTool.railLabel}</span>
-                  </button>
-                )}
-                {activeTool && (
-                  <button
-                    type="button"
-                    onClick={() => togglePinTool(activeTool.id)}
-                    title={isPinned ? 'Unpin from Top Bar' : 'Pin to Top Bar'}
-                    className={`ml-0.5 flex h-7 w-7 items-center justify-center rounded-md border transition ${
-                      isPinned
-                        ? 'border-amber-500/40 bg-amber-500/15 text-amber-400'
-                        : 'border-zinc-800 bg-zinc-900 text-zinc-500 hover:text-amber-300'
-                    }`}
-                  >
-                    {isPinned ? <PinOff className="h-3 w-3" /> : <Pin className="h-3 w-3" />}
-                  </button>
-                )}
+                  )}
+                  {activeTool && (
+                    <button
+                      type="button"
+                      onClick={() => togglePinTool(activeTool.id)}
+                      title={isPinned ? 'Unpin from Top Bar' : 'Pin to Top Bar'}
+                      className={`ml-0.5 flex h-7 w-7 items-center justify-center rounded-md border transition ${isPinned
+                          ? 'border-amber-500/40 bg-amber-500/15 text-amber-400'
+                          : 'border-zinc-800 bg-zinc-900 text-zinc-500 hover:text-amber-300'
+                        }`}
+                    >
+                      {isPinned ? <PinOff className="h-3 w-3" /> : <Pin className="h-3 w-3" />}
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
 
-            <button
-              type="button"
-              onClick={() => setShowCommandPalette(true)}
-              title="Quick Switcher (Ctrl+K)"
-              className="hidden max-w-[220px] flex-1 items-center gap-2 rounded-md border border-zinc-800 bg-zinc-900/70 px-2.5 py-1 text-left text-xs text-zinc-400 transition hover:border-zinc-700 hover:text-zinc-200 md:flex"
-            >
-              <Search className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
-              <span className="truncate">Search...</span>
-              <kbd className="ml-auto rounded border border-zinc-700 bg-zinc-950 px-1.5 py-0.5 font-mono text-[10px] text-zinc-500">
-                Ctrl+K
-              </kbd>
-            </button>
+              <button
+                type="button"
+                onClick={() => setShowCommandPalette(true)}
+                title="Quick Switcher (Ctrl+K)"
+                className="hidden max-w-[220px] flex-1 items-center gap-2 rounded-md border border-zinc-800 bg-zinc-900/70 px-2.5 py-1 text-left text-xs text-zinc-400 transition hover:border-zinc-700 hover:text-zinc-200 md:flex"
+              >
+                <Search className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                <span className="truncate">Search...</span>
+                <kbd className="ml-auto rounded border border-zinc-700 bg-zinc-950 px-1.5 py-0.5 font-mono text-[10px] text-zinc-500">
+                  Ctrl+K
+                </kbd>
+              </button>
 
-            <div className="flex shrink-0 items-center gap-1">
-              <button
-                type="button"
-                onClick={() => {
-                  if (realtimeClient.isLiveEnabled()) {
-                    void realtimeClient.disableLiveSocket();
-                  } else {
-                    void realtimeClient.enableLiveSocket();
-                  }
-                }}
-                title={
-                  realtimeStatus === 'connected'
-                    ? `Live WebSocket connected (${realtimeEventCount} events) — click to switch to low-resource Polling`
-                    : `Polling mode (${realtimeStatus}, ${realtimeEventCount} events) — click to enable Live WebSocket`
-                }
-                className="flex h-7 items-center gap-1 rounded-md border border-zinc-800/80 bg-zinc-900/60 px-2 text-[10px] font-medium text-zinc-400 transition hover:border-zinc-700 hover:text-zinc-200"
-              >
-                <span
-                  className={`h-1.5 w-1.5 rounded-full ${
-                    realtimeStatus === 'connected'
-                      ? 'bg-emerald-400'
-                      : realtimeStatus === 'polling'
-                        ? 'bg-sky-400'
-                        : realtimeStatus === 'connecting'
-                          ? 'bg-amber-400 animate-pulse'
-                          : 'bg-rose-400 animate-pulse'
-                  }`}
-                />
-                <span className="hidden sm:inline">
-                  {realtimeStatus === 'connected'
-                    ? 'Live'
-                    : realtimeStatus === 'polling'
-                      ? 'Poll'
-                      : 'Sync'}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  const next = !showConsole;
-                  setShowConsole(next);
-                  if (next) {
-                    const res = await api.getConsoleLogs();
-                    setConsoleLogs(res.logs);
-                  }
-                }}
-                title="Global Network & Service Console"
-                className={`flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] transition ${
-                  showConsole
-                    ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-300'
-                    : 'border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
-                }`}
-              >
-                <Terminal className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowFindReplace(true)}
-                title="Global Find & Replace (Ctrl+Shift+F)"
-                className="flex h-7 items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2 text-[11px] text-zinc-300 hover:bg-zinc-800"
-              >
-                <Replace className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowProxyCapture(true)}
-                title="HTTP Proxy Traffic Capture"
-                className="inline-flex h-7 items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2 text-[11px] text-zinc-300 hover:bg-zinc-800"
-              >
-                <Radio className="h-3 w-3 text-emerald-400" />
-                <span className="hidden xl:inline">Proxy</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowCookieJar(true)}
-                title="Inspect Persistent Cookie Jar"
-                className="inline-flex h-7 items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2 text-[11px] text-zinc-300 hover:bg-zinc-800"
-              >
-                <Cookie className="h-3 w-3 text-amber-400" />
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  const current = config.settings?.theme ?? config.theme ?? 'dark';
-                  const nextTheme: 'dark' | 'light' = current === 'dark' ? 'light' : 'dark';
-                  const nextCfg: GlobalConfig = {
-                    ...config,
-                    theme: nextTheme,
-                    settings: { ...appSettings, theme: nextTheme },
-                  };
-                  setConfig(nextCfg);
-                  await api.saveConfig(nextCfg);
-                }}
-                title={`Switch to ${(config.settings?.theme ?? config.theme ?? 'dark') === 'dark' ? 'Light' : 'Dark'} Mode`}
-                className="flex h-7 items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2 text-[11px] text-zinc-300 hover:bg-zinc-800"
-              >
-                {(config.settings?.theme ?? config.theme ?? 'dark') === 'dark' ? (
-                  <Sun className="h-3.5 w-3.5 text-amber-400" />
-                ) : (
-                  <Moon className="h-3.5 w-3.5 text-indigo-400" />
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => void toggleFullscreen()}
-                title="Full Screen (Alt+F)"
-                className="flex h-7 items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2 text-[11px] text-zinc-300 hover:bg-zinc-800"
-              >
-                <Maximize2 className="h-3 w-3 text-indigo-400" />
-              </button>
-              <div className="relative">
+              <div className="flex shrink-0 items-center gap-1">
                 <button
                   type="button"
-                  onClick={() => setShowShotMenu((v) => !v)}
-                  title="Screenshot & Share"
+                  onClick={() => {
+                    if (realtimeClient.isLiveEnabled()) {
+                      void realtimeClient.disableLiveSocket();
+                    } else {
+                      void realtimeClient.enableLiveSocket();
+                    }
+                  }}
+                  title={
+                    realtimeStatus === 'connected'
+                      ? `Live WebSocket connected (${realtimeEventCount} events) — click to switch to low-resource Polling`
+                      : `Polling mode (${realtimeStatus}, ${realtimeEventCount} events) — click to enable Live WebSocket`
+                  }
+                  className="flex h-7 items-center gap-1 rounded-md border border-zinc-800/80 bg-zinc-900/60 px-2 text-[10px] font-medium text-zinc-400 transition hover:border-zinc-700 hover:text-zinc-200"
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${realtimeStatus === 'connected'
+                        ? 'bg-emerald-400'
+                        : realtimeStatus === 'polling'
+                          ? 'bg-sky-400'
+                          : realtimeStatus === 'connecting'
+                            ? 'bg-amber-400 animate-pulse'
+                            : 'bg-rose-400 animate-pulse'
+                      }`}
+                  />
+                  <span className="hidden sm:inline">
+                    {realtimeStatus === 'connected'
+                      ? 'Live'
+                      : realtimeStatus === 'polling'
+                        ? 'Poll'
+                        : 'Sync'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const next = !showConsole;
+                    setShowConsole(next);
+                    if (next) {
+                      const res = await api.getConsoleLogs();
+                      setConsoleLogs(res.logs);
+                    }
+                  }}
+                  title="Global Network & Service Console"
+                  className={`flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] transition ${showConsole
+                      ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-300'
+                      : 'border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
+                    }`}
+                >
+                  <Terminal className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowFindReplace(true)}
+                  title="Global Find & Replace (Ctrl+Shift+F)"
                   className="flex h-7 items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2 text-[11px] text-zinc-300 hover:bg-zinc-800"
                 >
-                  <Camera className="h-3.5 w-3.5 text-sky-400" />
-                  <ChevronDown className="h-3 w-3 text-zinc-500" />
+                  <Replace className="h-3.5 w-3.5" />
                 </button>
-                {showShotMenu && (
-                  <>
-                    <div className="fixed inset-0 z-40" onClick={() => setShowShotMenu(false)} />
-                    <div className="absolute right-0 top-8 z-50 w-56 rounded-lg border border-zinc-800 bg-zinc-950 p-1 shadow-2xl">
-                      <button
-                        type="button"
-                        onClick={() => void captureScreenshot('clipboard')}
-                        className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-zinc-200 hover:bg-zinc-900"
-                      >
-                        <Camera className="h-3.5 w-3.5 text-sky-400" />
-                        Copy Screenshot to Clipboard
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void captureScreenshot('download')}
-                        className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-zinc-200 hover:bg-zinc-900"
-                      >
-                        <Camera className="h-3.5 w-3.5 text-emerald-400" />
-                        Download Screenshot (.png)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowShotMenu(false);
-                          void navigator.clipboard.writeText(window.location.href);
-                          notify('Copied page URL to clipboard', 'success');
-                        }}
-                        className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-zinc-200 hover:bg-zinc-900"
-                      >
-                        <Globe className="h-3.5 w-3.5 text-indigo-400" />
-                        Copy Current Link
-                      </button>
-                    </div>
-                  </>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setShowProxyCapture(true)}
+                  title="HTTP Proxy Traffic Capture"
+                  className="inline-flex h-7 items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2 text-[11px] text-zinc-300 hover:bg-zinc-800"
+                >
+                  <Radio className="h-3 w-3 text-emerald-400" />
+                  <span className="hidden xl:inline">Proxy</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowCookieJar(true)}
+                  title="Inspect Persistent Cookie Jar"
+                  className="inline-flex h-7 items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2 text-[11px] text-zinc-300 hover:bg-zinc-800"
+                >
+                  <Cookie className="h-3 w-3 text-amber-400" />
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const current = config.settings?.theme ?? config.theme ?? 'dark';
+                    const nextTheme: 'dark' | 'light' = current === 'dark' ? 'light' : 'dark';
+                    const nextCfg: GlobalConfig = {
+                      ...config,
+                      theme: nextTheme,
+                      settings: { ...appSettings, theme: nextTheme },
+                    };
+                    setConfig(nextCfg);
+                    await api.saveConfig(nextCfg);
+                  }}
+                  title={`Switch to ${(config.settings?.theme ?? config.theme ?? 'dark') === 'dark' ? 'Light' : 'Dark'} Mode`}
+                  className="flex h-7 items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2 text-[11px] text-zinc-300 hover:bg-zinc-800"
+                >
+                  {(config.settings?.theme ?? config.theme ?? 'dark') === 'dark' ? (
+                    <Sun className="h-3.5 w-3.5 text-amber-400" />
+                  ) : (
+                    <Moon className="h-3.5 w-3.5 text-indigo-400" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void toggleFullscreen()}
+                  title="Full Screen (Alt+F)"
+                  className="flex h-7 items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2 text-[11px] text-zinc-300 hover:bg-zinc-800"
+                >
+                  <Maximize2 className="h-3 w-3 text-indigo-400" />
+                </button>
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setShowShotMenu((v) => !v)}
+                    title="Screenshot & Share"
+                    className="flex h-7 items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2 text-[11px] text-zinc-300 hover:bg-zinc-800"
+                  >
+                    <Camera className="h-3.5 w-3.5 text-sky-400" />
+                    <ChevronDown className="h-3 w-3 text-zinc-500" />
+                  </button>
+                  {showShotMenu && (
+                    <>
+                      <div className="fixed inset-0 z-40" onClick={() => setShowShotMenu(false)} />
+                      <div className="absolute right-0 top-8 z-50 w-56 rounded-lg border border-zinc-800 bg-zinc-950 p-1 shadow-2xl">
+                        <button
+                          type="button"
+                          onClick={() => void captureScreenshot('clipboard')}
+                          className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-zinc-200 hover:bg-zinc-900"
+                        >
+                          <Camera className="h-3.5 w-3.5 text-sky-400" />
+                          Copy Screenshot to Clipboard
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void captureScreenshot('download')}
+                          className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-zinc-200 hover:bg-zinc-900"
+                        >
+                          <Camera className="h-3.5 w-3.5 text-emerald-400" />
+                          Download Screenshot (.png)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowShotMenu(false);
+                            void navigator.clipboard.writeText(window.location.href);
+                            notify('Copied page URL to clipboard', 'success');
+                          }}
+                          className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs text-zinc-200 hover:bg-zinc-900"
+                        >
+                          <Globe className="h-3.5 w-3.5 text-indigo-400" />
+                          Copy Current Link
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate('about')}
+                  title="About DevForge, Features & Libraries"
+                  className={`flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] transition ${page === 'about'
+                      ? 'border-indigo-500/50 bg-indigo-500/20 text-indigo-300'
+                      : 'border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
+                    }`}
+                >
+                  <span>About</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('settings')}
+                  title="App Settings & Theme"
+                  className={`flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] transition ${page === 'settings'
+                      ? 'border-indigo-500/50 bg-indigo-500/20 text-indigo-300'
+                      : 'border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
+                    }`}
+                >
+                  <Settings className="h-3.5 w-3.5" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => navigate('about')}
-                title="About DevForge, Features & Libraries"
-                className={`flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] transition ${
-                  page === 'about'
-                    ? 'border-indigo-500/50 bg-indigo-500/20 text-indigo-300'
-                    : 'border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
-                }`}
-              >
-                <span>About</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => navigate('settings')}
-                title="App Settings & Theme"
-                className={`flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] transition ${
-                  page === 'settings'
-                    ? 'border-indigo-500/50 bg-indigo-500/20 text-indigo-300'
-                    : 'border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
-                }`}
-              >
-                <Settings className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </header>
-        );
-      })()}
+            </header>
+          );
+        })()}
 
-      <div className="flex flex-1 overflow-hidden">
-      {isFullscreen && (
-        <button
-          type="button"
-          onClick={() => void toggleFullscreen()}
-          title="Exit Full Screen (Alt+F or Esc)"
-          className="fixed bottom-3 right-3 z-50 flex items-center gap-1.5 rounded-full border border-zinc-700 bg-zinc-900/90 px-3 py-1.5 text-xs font-medium text-zinc-200 shadow-lg backdrop-blur hover:border-indigo-500/60 hover:text-white"
-        >
-          <Minimize2 className="h-3.5 w-3.5 text-indigo-400" />
-          Exit Full Screen (Alt+F)
-        </button>
-      )}
-
-      {/* Route Views (keep-alive for visited stateful pages/tools so navigation preserves state & connections) */}
-      <div className={page !== 'http' ? 'flex flex-1 min-h-0 overflow-hidden' : 'hidden'}>
-        <Suspense fallback={<LoadingSpinner label="Loading module..." />}>
-          {page === 'home' && <HomePage onNavigate={navigate} />}
-          {page === 'about' && <AboutPage onNavigate={navigate} />}
-
-          {visitedPages.has('tools') && (
-            <div className={page === 'tools' ? 'flex flex-1 min-h-0 overflow-hidden' : 'hidden'}>
-              <ToolsPage
-                project={project}
-                seed={toolsSeed}
-                activeRequest={activeTab?.tabType === 'request' ? activeTab.request : null}
-                isFullscreen={isFullscreen}
-                onToggleFullscreen={() => void toggleFullscreen()}
-              />
-            </div>
+        <div className="flex flex-1 overflow-hidden">
+          {isFullscreen && (
+            <button
+              type="button"
+              onClick={() => void toggleFullscreen()}
+              title="Exit Full Screen (Alt+F or Esc)"
+              className="fixed bottom-3 right-3 z-50 flex items-center gap-1.5 rounded-full border border-zinc-700 bg-zinc-900/90 px-3 py-1.5 text-xs font-medium text-zinc-200 shadow-lg backdrop-blur hover:border-indigo-500/60 hover:text-white"
+            >
+              <Minimize2 className="h-3.5 w-3.5 text-indigo-400" />
+              Exit Full Screen (Alt+F)
+            </button>
           )}
 
-          {visitedPages.has('flows') && (
-            <div className={page === 'flows' ? 'flex flex-1 min-h-0 overflow-hidden' : 'hidden'}>
-              <FlowsPage
-                project={project}
-                onVisualizeFlow={(flowId) => {
-                  setToolsSeed({ tab: 'diagrams', flowId, key: Date.now() });
-                  navigate('tools');
-                }}
-              />
-            </div>
-          )}
+          {/* Route Views (keep-alive for visited stateful pages/tools so navigation preserves state & connections) */}
+          <div className={page !== 'http' ? 'flex flex-1 min-h-0 overflow-hidden' : 'hidden'}>
+            <Suspense fallback={<LoadingSpinner label="Loading module..." />}>
+              {page === 'home' && <HomePage onNavigate={navigate} />}
+              {page === 'about' && <AboutPage onNavigate={navigate} />}
 
-          {visitedPages.has('mcp') && (
-            <div className={page === 'mcp' ? 'flex flex-1 min-h-0 overflow-hidden' : 'hidden'}>
-              <McpPage
-                folderPath={project.folderPath}
+              {visitedPages.has('tools') && (
+                <div className={page === 'tools' ? 'flex flex-1 min-h-0 overflow-hidden' : 'hidden'}>
+                  <ToolsPage
+                    project={project}
+                    seed={toolsSeed}
+                    activeRequest={activeTab?.tabType === 'request' ? activeTab.request : null}
+                    isFullscreen={isFullscreen}
+                    onToggleFullscreen={() => void toggleFullscreen()}
+                  />
+                </div>
+              )}
+
+              {visitedPages.has('flows') && (
+                <div className={page === 'flows' ? 'flex flex-1 min-h-0 overflow-hidden' : 'hidden'}>
+                  <FlowsPage
+                    project={project}
+                    onVisualizeFlow={(flowId) => {
+                      setToolsSeed({ tab: 'diagrams', flowId, key: Date.now() });
+                      navigate('tools');
+                    }}
+                  />
+                </div>
+              )}
+
+              {visitedPages.has('mcp') && (
+                <div className={page === 'mcp' ? 'flex flex-1 min-h-0 overflow-hidden' : 'hidden'}>
+                  <McpPage
+                    folderPath={project.folderPath}
+                    project={project}
+                    onSelectEnvironment={async (envId) => {
+                      const meta: ProjectMeta = {
+                        id: project.id,
+                        name: project.name,
+                        settings: project.settings,
+                        activeEnvironmentId: envId,
+                      };
+                      await api.saveProjectMeta(project.folderPath, meta);
+                      setProject({ ...project, activeEnvironmentId: envId });
+                    }}
+                  />
+                </div>
+              )}
+
+              {visitedPages.has('ws') && (
+                <div className={page === 'ws' ? 'flex flex-1 min-h-0 overflow-hidden' : 'hidden'}>
+                  <WsPage folderPath={project.folderPath} />
+                </div>
+              )}
+
+              {visitedPages.has('grpc') && (
+                <div className={page === 'grpc' ? 'flex flex-1 min-h-0 overflow-hidden' : 'hidden'}>
+                  <GrpcPage />
+                </div>
+              )}
+
+              {(visitedPages.has('runner') || visitedPages.has('dashboard')) && (
+                <div
+                  className={
+                    page === 'runner' || page === 'dashboard'
+                      ? 'flex flex-1 min-h-0 overflow-hidden'
+                      : 'hidden'
+                  }
+                >
+                  <RunnerPage project={project} />
+                </div>
+              )}
+
+              {visitedPages.has('monitors') && (
+                <div className={page === 'monitors' ? 'flex flex-1 min-h-0 overflow-hidden' : 'hidden'}>
+                  <MonitorsPage project={project} />
+                </div>
+              )}
+
+              {visitedPages.has('mock') && (
+                <div className={page === 'mock' ? 'flex flex-1 min-h-0 overflow-hidden' : 'hidden'}>
+                  <MockPage
+                    project={project}
+                    onSaveCollection={async (updatedCol) => {
+                      await api.saveCollection(project.folderPath, updatedCol);
+                      setProject((prev) =>
+                        prev
+                          ? {
+                            ...prev,
+                            collections: prev.collections.map((c) =>
+                              c.id === updatedCol.id ? updatedCol : c
+                            ),
+                          }
+                          : prev
+                      );
+                    }}
+                  />
+                </div>
+              )}
+
+              {visitedPages.has('load-test') && (
+                <div className={page === 'load-test' ? 'flex flex-1 min-h-0 overflow-hidden' : 'hidden'}>
+                  <LoadTestPage project={project} seed={loadTestSeed} />
+                </div>
+              )}
+
+              {page === 'environments' && (
+                <EnvironmentsPage
+                  config={config}
+                  project={project}
+                  onSaveGlobalConfig={async (updated) => {
+                    const saved = await api.saveConfig(updated);
+                    setConfig(saved);
+                  }}
+                  onSaveProjectVariables={async (variables) => {
+                    const meta: ProjectMeta = {
+                      id: project.id,
+                      name: project.name,
+                      settings: project.settings,
+                      activeEnvironmentId: project.activeEnvironmentId,
+                      auth: project.auth,
+                      headers: project.headers,
+                      variables,
+                      preRequestScript: project.preRequestScript,
+                      postResponseScript: project.postResponseScript,
+                    };
+                    await api.saveProjectMeta(project.folderPath, meta);
+                    setProject((prev) => (prev ? { ...prev, variables } : prev));
+                  }}
+                  onSaveCollection={async (updatedCol) => {
+                    await api.saveCollection(project.folderPath, updatedCol);
+                    setProject((prev) =>
+                      prev
+                        ? {
+                          ...prev,
+                          collections: prev.collections.map((c) =>
+                            c.id === updatedCol.id ? updatedCol : c
+                          ),
+                        }
+                        : prev
+                    );
+                  }}
+                  onSaveEnvironment={async (env) => {
+                    const saved = await api.saveEnvironment(project.folderPath, env);
+                    setProject((prev) => {
+                      if (!prev) return prev;
+                      const exists = prev.environments.some((e) => e.id === saved.id);
+                      return {
+                        ...prev,
+                        environments: exists
+                          ? prev.environments.map((e) => (e.id === saved.id ? saved : e))
+                          : [...prev.environments, saved],
+                      };
+                    });
+                  }}
+                  onDeleteEnvironment={async (envId) => {
+                    await api.deleteEnvironment(project.folderPath, envId);
+                    setProject((prev) =>
+                      prev
+                        ? {
+                          ...prev,
+                          environments: prev.environments.filter((e) => e.id !== envId),
+                          activeEnvironmentId:
+                            prev.activeEnvironmentId === envId
+                              ? null
+                              : prev.activeEnvironmentId,
+                        }
+                        : prev
+                    );
+                  }}
+                />
+              )}
+
+              {page === 'projects' && (
+                <ProjectsPage
+                  config={config}
+                  project={project}
+                  onOpenFolder={async (folderPath, name) => {
+                    const data = await api.openProject(folderPath, name);
+                    setConfig(data.config);
+                    setProject(data.project);
+                    setHistory(data.history);
+                    setTabs([]);
+                    setActiveTabId(null);
+                    const firstReq = data.project.collections[0]?.requests[0];
+                    if (firstReq) {
+                      openRequestInTab(firstReq, data.project.collections[0].id);
+                    }
+                  }}
+                  onForgetFolder={async (folderPath) => {
+                    const res = await api.forgetProject(folderPath);
+                    setConfig(res.config);
+                  }}
+                  onSaveMeta={async (meta) => {
+                    const res = await api.saveProjectMeta(project.folderPath, meta);
+                    setConfig(res.config);
+                    setProject({
+                      ...project,
+                      settings: meta.settings,
+                      auth: meta.auth,
+                      headers: meta.headers,
+                      preRequestScript: meta.preRequestScript,
+                      postResponseScript: meta.postResponseScript,
+                    });
+                  }}
+                />
+              )}
+
+              {page === 'settings' && (
+                <SettingsPage
+                  config={config}
+                  onSaveConfig={async (updated) => {
+                    const saved = await api.saveConfig(updated);
+                    setConfig(saved);
+                  }}
+                  onOpenProjects={() => navigate('projects')}
+                />
+              )}
+            </Suspense>
+          </div>
+
+          {visitedPages.has('http') && (
+            <div className={page === 'http' ? 'flex flex-1 min-h-0 overflow-hidden' : 'hidden'}>
+              <Sidebar
                 project={project}
+                history={history}
+                activeRequestId={
+                  activeTab?.tabType === 'request' ? activeTab.request.id : undefined
+                }
+                activeCollectionId={
+                  activeTab?.tabType === 'collection'
+                    ? activeTab.collection.id
+                    : activeTab?.tabType === 'request' || activeTab?.tabType === 'folder'
+                      ? activeTab.collectionId
+                      : project.collections[0]?.id
+                }
+                activeFolderId={
+                  activeTab?.tabType === 'folder' ? activeTab.folder.id : undefined
+                }
+                onOpenProjectModal={() => navigate('projects')}
+                onOpenEnvModal={() => navigate('environments')}
+                onOpenImportModal={() => setShowImportModal(true)}
                 onSelectEnvironment={async (envId) => {
                   const meta: ProjectMeta = {
                     id: project.id,
@@ -1488,514 +1686,290 @@ export function App() {
                   };
                   await api.saveProjectMeta(project.folderPath, meta);
                   setProject({ ...project, activeEnvironmentId: envId });
+                  notify('Active environment updated', 'info');
                 }}
-              />
-            </div>
-          )}
-
-          {visitedPages.has('ws') && (
-            <div className={page === 'ws' ? 'flex flex-1 min-h-0 overflow-hidden' : 'hidden'}>
-              <WsPage folderPath={project.folderPath} />
-            </div>
-          )}
-
-          {visitedPages.has('grpc') && (
-            <div className={page === 'grpc' ? 'flex flex-1 min-h-0 overflow-hidden' : 'hidden'}>
-              <GrpcPage />
-            </div>
-          )}
-
-          {(visitedPages.has('runner') || visitedPages.has('dashboard')) && (
-            <div
-              className={
-                page === 'runner' || page === 'dashboard'
-                  ? 'flex flex-1 min-h-0 overflow-hidden'
-                  : 'hidden'
-              }
-            >
-              <RunnerPage project={project} />
-            </div>
-          )}
-
-          {visitedPages.has('monitors') && (
-            <div className={page === 'monitors' ? 'flex flex-1 min-h-0 overflow-hidden' : 'hidden'}>
-              <MonitorsPage project={project} />
-            </div>
-          )}
-
-          {visitedPages.has('mock') && (
-            <div className={page === 'mock' ? 'flex flex-1 min-h-0 overflow-hidden' : 'hidden'}>
-              <MockPage
-                project={project}
-                onSaveCollection={async (updatedCol) => {
-                  await api.saveCollection(project.folderPath, updatedCol);
-                  setProject((prev) =>
-                    prev
-                      ? {
-                          ...prev,
-                          collections: prev.collections.map((c) =>
-                            c.id === updatedCol.id ? updatedCol : c
-                          ),
-                        }
-                      : prev
-                  );
+                onSelectCollectionEnvironment={async (collectionId, envId) => {
+                  const col = project.collections.find((c) => c.id === collectionId);
+                  if (!col) return;
+                  const updated = { ...col, activeEnvironmentId: envId };
+                  await api.saveCollection(project.folderPath, updated);
+                  setProject({
+                    ...project,
+                    collections: project.collections.map((c) =>
+                      c.id === collectionId ? updated : c
+                    ),
+                  });
+                  notify('Collection environment updated', 'info');
                 }}
-              />
-            </div>
-          )}
-
-          {visitedPages.has('load-test') && (
-            <div className={page === 'load-test' ? 'flex flex-1 min-h-0 overflow-hidden' : 'hidden'}>
-              <LoadTestPage project={project} seed={loadTestSeed} />
-            </div>
-          )}
-
-          {page === 'environments' && (
-            <EnvironmentsPage
-              config={config}
-              project={project}
-              onSaveGlobalConfig={async (updated) => {
-                const saved = await api.saveConfig(updated);
-                setConfig(saved);
-              }}
-              onSaveProjectVariables={async (variables) => {
-                const meta: ProjectMeta = {
-                  id: project.id,
-                  name: project.name,
-                  settings: project.settings,
-                  activeEnvironmentId: project.activeEnvironmentId,
-                  auth: project.auth,
-                  headers: project.headers,
-                  variables,
-                  preRequestScript: project.preRequestScript,
-                  postResponseScript: project.postResponseScript,
-                };
-                await api.saveProjectMeta(project.folderPath, meta);
-                setProject((prev) => (prev ? { ...prev, variables } : prev));
-              }}
-              onSaveCollection={async (updatedCol) => {
-                await api.saveCollection(project.folderPath, updatedCol);
-                setProject((prev) =>
-                  prev
-                    ? {
-                        ...prev,
-                        collections: prev.collections.map((c) =>
-                          c.id === updatedCol.id ? updatedCol : c
-                        ),
-                      }
-                    : prev
-                );
-              }}
-              onSaveEnvironment={async (env) => {
-                const saved = await api.saveEnvironment(project.folderPath, env);
-                setProject((prev) => {
-                  if (!prev) return prev;
-                  const exists = prev.environments.some((e) => e.id === saved.id);
-                  return {
-                    ...prev,
-                    environments: exists
-                      ? prev.environments.map((e) => (e.id === saved.id ? saved : e))
-                      : [...prev.environments, saved],
-                  };
-                });
-              }}
-              onDeleteEnvironment={async (envId) => {
-                await api.deleteEnvironment(project.folderPath, envId);
-                setProject((prev) =>
-                  prev
-                    ? {
-                        ...prev,
-                        environments: prev.environments.filter((e) => e.id !== envId),
-                        activeEnvironmentId:
-                          prev.activeEnvironmentId === envId
-                            ? null
-                            : prev.activeEnvironmentId,
-                      }
-                    : prev
-                );
-              }}
-            />
-          )}
-
-          {page === 'projects' && (
-            <ProjectsPage
-              config={config}
-              project={project}
-              onOpenFolder={async (folderPath, name) => {
-                const data = await api.openProject(folderPath, name);
-                setConfig(data.config);
-                setProject(data.project);
-                setHistory(data.history);
-                setTabs([]);
-                setActiveTabId(null);
-                const firstReq = data.project.collections[0]?.requests[0];
-                if (firstReq) {
-                  openRequestInTab(firstReq, data.project.collections[0].id);
+                onCreateCollection={() =>
+                  setPromptState({
+                    title: 'New Collection',
+                    label: 'Collection Name',
+                    initialValue: 'New Collection',
+                    confirmLabel: 'Create',
+                    onConfirm: async (name) => {
+                      const col: Collection = {
+                        id: crypto.randomUUID(),
+                        name,
+                        variables: [],
+                        folders: [],
+                        requests: [makeBlankRequest('New Request')],
+                      };
+                      await api.saveCollection(project.folderPath, col);
+                      setProject({ ...project, collections: [...project.collections, col] });
+                      openRequestInTab(col.requests[0], col.id);
+                      notify(`Created collection "${name}"`, 'success');
+                    },
+                  })
                 }
-              }}
-              onForgetFolder={async (folderPath) => {
-                const res = await api.forgetProject(folderPath);
-                setConfig(res.config);
-              }}
-              onSaveMeta={async (meta) => {
-                const res = await api.saveProjectMeta(project.folderPath, meta);
-                setConfig(res.config);
-                setProject({
-                  ...project,
-                  settings: meta.settings,
-                  auth: meta.auth,
-                  headers: meta.headers,
-                  preRequestScript: meta.preRequestScript,
-                  postResponseScript: meta.postResponseScript,
-                });
-              }}
-            />
-          )}
-
-          {page === 'settings' && (
-            <SettingsPage
-              config={config}
-              onSaveConfig={async (updated) => {
-                const saved = await api.saveConfig(updated);
-                setConfig(saved);
-              }}
-              onOpenProjects={() => navigate('projects')}
-            />
-          )}
-        </Suspense>
-      </div>
-
-      {visitedPages.has('http') && (
-        <div className={page === 'http' ? 'flex flex-1 min-h-0 overflow-hidden' : 'hidden'}>
-          <Sidebar
-            project={project}
-            history={history}
-            activeRequestId={
-              activeTab?.tabType === 'request' ? activeTab.request.id : undefined
-            }
-            activeCollectionId={
-              activeTab?.tabType === 'collection'
-                ? activeTab.collection.id
-                : activeTab?.tabType === 'request' || activeTab?.tabType === 'folder'
-                  ? activeTab.collectionId
-                  : project.collections[0]?.id
-            }
-            activeFolderId={
-              activeTab?.tabType === 'folder' ? activeTab.folder.id : undefined
-            }
-            onOpenProjectModal={() => navigate('projects')}
-            onOpenEnvModal={() => navigate('environments')}
-            onOpenImportModal={() => setShowImportModal(true)}
-            onSelectEnvironment={async (envId) => {
-              const meta: ProjectMeta = {
-                id: project.id,
-                name: project.name,
-                settings: project.settings,
-                activeEnvironmentId: envId,
-              };
-              await api.saveProjectMeta(project.folderPath, meta);
-              setProject({ ...project, activeEnvironmentId: envId });
-              notify('Active environment updated', 'info');
-            }}
-            onSelectCollectionEnvironment={async (collectionId, envId) => {
-              const col = project.collections.find((c) => c.id === collectionId);
-              if (!col) return;
-              const updated = { ...col, activeEnvironmentId: envId };
-              await api.saveCollection(project.folderPath, updated);
-              setProject({
-                ...project,
-                collections: project.collections.map((c) =>
-                  c.id === collectionId ? updated : c
-                ),
-              });
-              notify('Collection environment updated', 'info');
-            }}
-            onCreateCollection={() =>
-              setPromptState({
-                title: 'New Collection',
-                label: 'Collection Name',
-                initialValue: 'New Collection',
-                confirmLabel: 'Create',
-                onConfirm: async (name) => {
-                  const col: Collection = {
-                    id: crypto.randomUUID(),
-                    name,
-                    variables: [],
-                    folders: [],
-                    requests: [makeBlankRequest('New Request')],
-                  };
-                  await api.saveCollection(project.folderPath, col);
-                  setProject({ ...project, collections: [...project.collections, col] });
-                  openRequestInTab(col.requests[0], col.id);
-                  notify(`Created collection "${name}"`, 'success');
-                },
-              })
-            }
-            onEditCollection={(collectionId) => openCollectionInTab(collectionId)}
-            onEditFolder={(collectionId, folderId) => openFolderInTab(collectionId, folderId)}
-            onMoveRequest={async (requestId, fromCollectionId, toCollectionId, toFolderId, beforeRequestId) => {
-              const fromCol = project.collections.find((c) => c.id === fromCollectionId);
-              const toCol = project.collections.find((c) => c.id === toCollectionId);
-              if (!fromCol || !toCol) return;
-              const req = findRequestInCollection(fromCol, requestId);
-              if (!req) return;
-              if (fromCollectionId === toCollectionId) {
-                const stripped = removeRequestFromCollection(fromCol, requestId);
-                const moved = addRequestToCollection(stripped, req, toFolderId, beforeRequestId);
-                await api.saveCollection(project.folderPath, moved);
-                setProject({
-                  ...project,
-                  collections: project.collections.map((c) =>
-                    c.id === fromCollectionId ? moved : c
-                  ),
-                });
-              } else {
-                const updatedFrom = removeRequestFromCollection(fromCol, requestId);
-                const updatedTo = addRequestToCollection(toCol, req, toFolderId, beforeRequestId);
-                await api.saveCollection(project.folderPath, updatedFrom);
-                await api.saveCollection(project.folderPath, updatedTo);
-                setProject({
-                  ...project,
-                  collections: project.collections.map((c) =>
-                    c.id === fromCollectionId
-                      ? updatedFrom
-                      : c.id === toCollectionId
-                        ? updatedTo
-                        : c
-                  ),
-                });
-                setTabs((prev) =>
-                  prev.map((t) =>
-                    t.tabType === 'request' && t.request.id === requestId
-                      ? { ...t, collectionId: toCollectionId }
-                      : t
-                  )
-                );
-              }
-              notify(`Moved "${req.name}"`, 'success');
-            }}
-            onRenameCollection={(collectionId) => {
-              const col = project.collections.find((c) => c.id === collectionId);
-              if (!col) return;
-              setPromptState({
-                title: 'Rename Collection',
-                label: 'Collection Name',
-                initialValue: col.name,
-                confirmLabel: 'Rename',
-                onConfirm: async (name) => {
-                  const updated = { ...col, name };
-                  await api.saveCollection(project.folderPath, updated);
-                  setProject({
-                    ...project,
-                    collections: project.collections.map((c) =>
-                      c.id === collectionId ? updated : c
-                    ),
-                  });
-                  setTabs((prev) =>
-                    prev.map((t) =>
-                      t.tabType === 'collection' && t.collection.id === collectionId
-                        ? { ...t, collection: { ...t.collection, name } }
-                        : t
-                    )
-                  );
-                  notify(`Renamed to "${name}"`, 'success');
-                },
-              });
-            }}
-            onCreateFolder={(collectionId) => {
-              const col = project.collections.find((c) => c.id === collectionId);
-              if (!col) return;
-              setPromptState({
-                title: 'New Folder',
-                label: 'Folder Name',
-                initialValue: 'New Folder',
-                confirmLabel: 'Create',
-                onConfirm: async (name) => {
-                  const folder: CollectionFolder = {
-                    id: crypto.randomUUID(),
-                    name,
-                    folders: [],
-                    requests: [],
-                  };
-                  const updated = { ...col, folders: [...col.folders, folder] };
-                  await api.saveCollection(project.folderPath, updated);
-                  setProject({
-                    ...project,
-                    collections: project.collections.map((c) =>
-                      c.id === collectionId ? updated : c
-                    ),
-                  });
-                  setTabs((prev) =>
-                    prev.map((t) =>
-                      t.tabType === 'collection' && t.collection.id === collectionId
-                        ? { ...t, collection: { ...t.collection, folders: updated.folders } }
-                        : t
-                    )
-                  );
-                  notify(`Created folder "${name}"`, 'success');
-                },
-              });
-            }}
-            onRenameFolder={(collectionId, folderId) => {
-              const col = project.collections.find((c) => c.id === collectionId);
-              if (!col) return;
-              const current = findFolderById(col.folders, folderId);
-              setPromptState({
-                title: 'Rename Folder',
-                label: 'Folder Name',
-                initialValue: current?.name ?? 'Folder',
-                confirmLabel: 'Rename',
-                onConfirm: async (name) => {
-                  const updated = {
-                    ...col,
-                    folders: renameFolderInTree(col.folders, folderId, name),
-                  };
-                  await api.saveCollection(project.folderPath, updated);
-                  setProject({
-                    ...project,
-                    collections: project.collections.map((c) =>
-                      c.id === collectionId ? updated : c
-                    ),
-                  });
-                  notify(`Renamed folder to "${name}"`, 'success');
-                },
-              });
-            }}
-            onDeleteFolder={(collectionId, folderId) => {
-              setConfirmState({
-                title: 'Delete Folder',
-                message: 'Delete this folder and all requests inside it?',
-                onConfirm: async () => {
+                onEditCollection={(collectionId) => openCollectionInTab(collectionId)}
+                onEditFolder={(collectionId, folderId) => openFolderInTab(collectionId, folderId)}
+                onMoveRequest={async (requestId, fromCollectionId, toCollectionId, toFolderId, beforeRequestId) => {
+                  const fromCol = project.collections.find((c) => c.id === fromCollectionId);
+                  const toCol = project.collections.find((c) => c.id === toCollectionId);
+                  if (!fromCol || !toCol) return;
+                  const req = findRequestInCollection(fromCol, requestId);
+                  if (!req) return;
+                  if (fromCollectionId === toCollectionId) {
+                    const stripped = removeRequestFromCollection(fromCol, requestId);
+                    const moved = addRequestToCollection(stripped, req, toFolderId, beforeRequestId);
+                    await api.saveCollection(project.folderPath, moved);
+                    setProject({
+                      ...project,
+                      collections: project.collections.map((c) =>
+                        c.id === fromCollectionId ? moved : c
+                      ),
+                    });
+                  } else {
+                    const updatedFrom = removeRequestFromCollection(fromCol, requestId);
+                    const updatedTo = addRequestToCollection(toCol, req, toFolderId, beforeRequestId);
+                    await api.saveCollection(project.folderPath, updatedFrom);
+                    await api.saveCollection(project.folderPath, updatedTo);
+                    setProject({
+                      ...project,
+                      collections: project.collections.map((c) =>
+                        c.id === fromCollectionId
+                          ? updatedFrom
+                          : c.id === toCollectionId
+                            ? updatedTo
+                            : c
+                      ),
+                    });
+                    setTabs((prev) =>
+                      prev.map((t) =>
+                        t.tabType === 'request' && t.request.id === requestId
+                          ? { ...t, collectionId: toCollectionId }
+                          : t
+                      )
+                    );
+                  }
+                  notify(`Moved "${req.name}"`, 'success');
+                }}
+                onRenameCollection={(collectionId) => {
                   const col = project.collections.find((c) => c.id === collectionId);
                   if (!col) return;
-                  const updated = {
-                    ...col,
-                    folders: removeFolderFromTree(col.folders, folderId),
-                  };
-                  await api.saveCollection(project.folderPath, updated);
-                  setProject({
-                    ...project,
-                    collections: project.collections.map((c) =>
-                      c.id === collectionId ? updated : c
-                    ),
+                  setPromptState({
+                    title: 'Rename Collection',
+                    label: 'Collection Name',
+                    initialValue: col.name,
+                    confirmLabel: 'Rename',
+                    onConfirm: async (name) => {
+                      const updated = { ...col, name };
+                      await api.saveCollection(project.folderPath, updated);
+                      setProject({
+                        ...project,
+                        collections: project.collections.map((c) =>
+                          c.id === collectionId ? updated : c
+                        ),
+                      });
+                      setTabs((prev) =>
+                        prev.map((t) =>
+                          t.tabType === 'collection' && t.collection.id === collectionId
+                            ? { ...t, collection: { ...t.collection, name } }
+                            : t
+                        )
+                      );
+                      notify(`Renamed to "${name}"`, 'success');
+                    },
                   });
-                  setTabs((prev) =>
-                    prev.map((t) =>
-                      t.tabType === 'collection' && t.collection.id === collectionId
-                        ? { ...t, collection: { ...t.collection, folders: updated.folders } }
-                        : t
-                    )
-                  );
-                  notify('Folder deleted', 'info');
-                },
-              });
-            }}
-            onRenameRequest={(collectionId, req) => {
-              const col = project.collections.find((c) => c.id === collectionId);
-              if (!col) return;
-              setPromptState({
-                title: 'Rename Request',
-                label: 'Request Name',
-                initialValue: req.name,
-                confirmLabel: 'Rename',
-                onConfirm: async (name) => {
-                  const renamed = { ...req, name };
-                  const updated = replaceRequestInCollection(col, renamed);
-                  await api.saveCollection(project.folderPath, updated);
-                  setProject({
-                    ...project,
-                    collections: project.collections.map((c) =>
-                      c.id === collectionId ? updated : c
-                    ),
-                  });
-                  setTabs((prev) =>
-                    prev.map((t) =>
-                      t.tabType === 'request' && t.request.id === req.id
-                        ? { ...t, request: { ...t.request, name } }
-                        : t
-                    )
-                  );
-                  notify(`Renamed to "${name}"`, 'success');
-                },
-              });
-            }}
-            onDuplicateRequest={async (collectionId, req) => {
-              const col = project.collections.find((c) => c.id === collectionId);
-              if (!col) return;
-              const copy: HttpRequestItem = {
-                ...structuredClone(req),
-                id: crypto.randomUUID(),
-                name: `${req.name} (Copy)`,
-              };
-              const updated = { ...col, requests: [...col.requests, copy] };
-              await api.saveCollection(project.folderPath, updated);
-              setProject({
-                ...project,
-                collections: project.collections.map((c) =>
-                  c.id === collectionId ? updated : c
-                ),
-              });
-              openRequestInTab(copy, collectionId);
-              notify(`Duplicated "${req.name}"`, 'success');
-            }}
-            onExportCollection={async (collectionId) => {
-              const col = await api.exportCollection(project.folderPath, collectionId);
-              const blob = new Blob([JSON.stringify(col, null, 2)], {
-                type: 'application/json',
-              });
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement('a');
-              a.href = url;
-              a.download = `${col.name.toLowerCase().replace(/[^a-z0-9-_]+/g, '-')}.collection.json`;
-              a.click();
-              URL.revokeObjectURL(url);
-              notify(`Exported "${col.name}"`, 'success');
-            }}
-            onDeleteCollection={(collectionId) => {
-              const col = project.collections.find((c) => c.id === collectionId);
-              setConfirmState({
-                title: 'Delete Collection',
-                message: `Delete "${col?.name ?? 'Collection'}" and its saved JSON file?`,
-                onConfirm: async () => {
-                  await api.deleteCollection(project.folderPath, collectionId);
-                  setProject({
-                    ...project,
-                    collections: project.collections.filter(
-                      (c) => c.id !== collectionId
-                    ),
-                  });
-                  setTabs((prev) =>
-                    prev.filter(
-                      (t) =>
-                        !(t.tabType === 'collection' && t.collection.id === collectionId)
-                    )
-                  );
-                  notify('Collection deleted', 'info');
-                },
-              });
-            }}
-            onCreateRequest={async (collectionId, folderId) => {
-              const col = project.collections.find((c) => c.id === collectionId);
-              if (!col) return;
-              const req = makeBlankRequest('New Request');
-              const updatedCol = addRequestToCollection(col, req, folderId);
-              await api.saveCollection(project.folderPath, updatedCol);
-              setProject({
-                ...project,
-                collections: project.collections.map((c) =>
-                  c.id === collectionId ? updatedCol : c
-                ),
-              });
-              openRequestInTab(req, collectionId);
-            }}
-            onDeleteRequest={(collectionId, requestId) => {
-              setConfirmState({
-                title: 'Delete Request',
-                message: 'Remove this request from the collection?',
-                onConfirm: async () => {
+                }}
+                onCreateFolder={(collectionId) => {
                   const col = project.collections.find((c) => c.id === collectionId);
                   if (!col) return;
-                  const updatedCol = removeRequestFromCollection(col, requestId);
+                  setPromptState({
+                    title: 'New Folder',
+                    label: 'Folder Name',
+                    initialValue: 'New Folder',
+                    confirmLabel: 'Create',
+                    onConfirm: async (name) => {
+                      const folder: CollectionFolder = {
+                        id: crypto.randomUUID(),
+                        name,
+                        folders: [],
+                        requests: [],
+                      };
+                      const updated = { ...col, folders: [...col.folders, folder] };
+                      await api.saveCollection(project.folderPath, updated);
+                      setProject({
+                        ...project,
+                        collections: project.collections.map((c) =>
+                          c.id === collectionId ? updated : c
+                        ),
+                      });
+                      setTabs((prev) =>
+                        prev.map((t) =>
+                          t.tabType === 'collection' && t.collection.id === collectionId
+                            ? { ...t, collection: { ...t.collection, folders: updated.folders } }
+                            : t
+                        )
+                      );
+                      notify(`Created folder "${name}"`, 'success');
+                    },
+                  });
+                }}
+                onRenameFolder={(collectionId, folderId) => {
+                  const col = project.collections.find((c) => c.id === collectionId);
+                  if (!col) return;
+                  const current = findFolderById(col.folders, folderId);
+                  setPromptState({
+                    title: 'Rename Folder',
+                    label: 'Folder Name',
+                    initialValue: current?.name ?? 'Folder',
+                    confirmLabel: 'Rename',
+                    onConfirm: async (name) => {
+                      const updated = {
+                        ...col,
+                        folders: renameFolderInTree(col.folders, folderId, name),
+                      };
+                      await api.saveCollection(project.folderPath, updated);
+                      setProject({
+                        ...project,
+                        collections: project.collections.map((c) =>
+                          c.id === collectionId ? updated : c
+                        ),
+                      });
+                      notify(`Renamed folder to "${name}"`, 'success');
+                    },
+                  });
+                }}
+                onDeleteFolder={(collectionId, folderId) => {
+                  setConfirmState({
+                    title: 'Delete Folder',
+                    message: 'Delete this folder and all requests inside it?',
+                    onConfirm: async () => {
+                      const col = project.collections.find((c) => c.id === collectionId);
+                      if (!col) return;
+                      const updated = {
+                        ...col,
+                        folders: removeFolderFromTree(col.folders, folderId),
+                      };
+                      await api.saveCollection(project.folderPath, updated);
+                      setProject({
+                        ...project,
+                        collections: project.collections.map((c) =>
+                          c.id === collectionId ? updated : c
+                        ),
+                      });
+                      setTabs((prev) =>
+                        prev.map((t) =>
+                          t.tabType === 'collection' && t.collection.id === collectionId
+                            ? { ...t, collection: { ...t.collection, folders: updated.folders } }
+                            : t
+                        )
+                      );
+                      notify('Folder deleted', 'info');
+                    },
+                  });
+                }}
+                onRenameRequest={(collectionId, req) => {
+                  const col = project.collections.find((c) => c.id === collectionId);
+                  if (!col) return;
+                  setPromptState({
+                    title: 'Rename Request',
+                    label: 'Request Name',
+                    initialValue: req.name,
+                    confirmLabel: 'Rename',
+                    onConfirm: async (name) => {
+                      const renamed = { ...req, name };
+                      const updated = replaceRequestInCollection(col, renamed);
+                      await api.saveCollection(project.folderPath, updated);
+                      setProject({
+                        ...project,
+                        collections: project.collections.map((c) =>
+                          c.id === collectionId ? updated : c
+                        ),
+                      });
+                      setTabs((prev) =>
+                        prev.map((t) =>
+                          t.tabType === 'request' && t.request.id === req.id
+                            ? { ...t, request: { ...t.request, name } }
+                            : t
+                        )
+                      );
+                      notify(`Renamed to "${name}"`, 'success');
+                    },
+                  });
+                }}
+                onDuplicateRequest={async (collectionId, req) => {
+                  const col = project.collections.find((c) => c.id === collectionId);
+                  if (!col) return;
+                  const copy: HttpRequestItem = {
+                    ...structuredClone(req),
+                    id: crypto.randomUUID(),
+                    name: `${req.name} (Copy)`,
+                  };
+                  const updated = { ...col, requests: [...col.requests, copy] };
+                  await api.saveCollection(project.folderPath, updated);
+                  setProject({
+                    ...project,
+                    collections: project.collections.map((c) =>
+                      c.id === collectionId ? updated : c
+                    ),
+                  });
+                  openRequestInTab(copy, collectionId);
+                  notify(`Duplicated "${req.name}"`, 'success');
+                }}
+                onExportCollection={async (collectionId) => {
+                  const col = await api.exportCollection(project.folderPath, collectionId);
+                  const blob = new Blob([JSON.stringify(col, null, 2)], {
+                    type: 'application/json',
+                  });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `${col.name.toLowerCase().replace(/[^a-z0-9-_]+/g, '-')}.collection.json`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                  notify(`Exported "${col.name}"`, 'success');
+                }}
+                onDeleteCollection={(collectionId) => {
+                  const col = project.collections.find((c) => c.id === collectionId);
+                  setConfirmState({
+                    title: 'Delete Collection',
+                    message: `Delete "${col?.name ?? 'Collection'}" and its saved JSON file?`,
+                    onConfirm: async () => {
+                      await api.deleteCollection(project.folderPath, collectionId);
+                      setProject({
+                        ...project,
+                        collections: project.collections.filter(
+                          (c) => c.id !== collectionId
+                        ),
+                      });
+                      setTabs((prev) =>
+                        prev.filter(
+                          (t) =>
+                            !(t.tabType === 'collection' && t.collection.id === collectionId)
+                        )
+                      );
+                      notify('Collection deleted', 'info');
+                    },
+                  });
+                }}
+                onCreateRequest={async (collectionId, folderId) => {
+                  const col = project.collections.find((c) => c.id === collectionId);
+                  if (!col) return;
+                  const req = makeBlankRequest('New Request');
+                  const updatedCol = addRequestToCollection(col, req, folderId);
                   await api.saveCollection(project.folderPath, updatedCol);
                   setProject({
                     ...project,
@@ -2003,39 +1977,115 @@ export function App() {
                       c.id === collectionId ? updatedCol : c
                     ),
                   });
-                  notify('Request deleted', 'info');
-                },
-              });
-            }}
-            onSelectRequest={(req, collectionId) =>
-              openRequestInTab(req, collectionId)
-            }
-            onSelectHistory={(entry) => openRequestInTab(entry.requestSnapshot)}
-            onClearHistory={() => {
-              setConfirmState({
-                title: 'Clear History',
-                message: 'Clear all recorded request history for this project?',
-                onConfirm: async () => {
-                  await api.clearHistory(project.folderPath);
-                  setHistory([]);
-                  notify('History cleared', 'info');
-                },
-              });
-            }}
-            onBulkDelete={({ collectionIds, requests }) => {
-              const total = collectionIds.length + requests.length;
-              if (total === 0) return;
-              setConfirmState({
-                title: 'Bulk Delete',
-                message: `Delete ${collectionIds.length} collection(s) and ${requests.length} request(s)?`,
-                onConfirm: async () => {
+                  openRequestInTab(req, collectionId);
+                }}
+                onDeleteRequest={(collectionId, requestId) => {
+                  setConfirmState({
+                    title: 'Delete Request',
+                    message: 'Remove this request from the collection?',
+                    onConfirm: async () => {
+                      const col = project.collections.find((c) => c.id === collectionId);
+                      if (!col) return;
+                      const updatedCol = removeRequestFromCollection(col, requestId);
+                      await api.saveCollection(project.folderPath, updatedCol);
+                      setProject({
+                        ...project,
+                        collections: project.collections.map((c) =>
+                          c.id === collectionId ? updatedCol : c
+                        ),
+                      });
+                      notify('Request deleted', 'info');
+                    },
+                  });
+                }}
+                onSelectRequest={(req, collectionId) =>
+                  openRequestInTab(req, collectionId)
+                }
+                onSelectHistory={(entry) => openRequestInTab(entry.requestSnapshot)}
+                onClearHistory={() => {
+                  setConfirmState({
+                    title: 'Clear History',
+                    message: 'Clear all recorded request history for this project?',
+                    onConfirm: async () => {
+                      await api.clearHistory(project.folderPath);
+                      setHistory([]);
+                      notify('History cleared', 'info');
+                    },
+                  });
+                }}
+                onBulkDelete={({ collectionIds, requests }) => {
+                  const total = collectionIds.length + requests.length;
+                  if (total === 0) return;
+                  setConfirmState({
+                    title: 'Bulk Delete',
+                    message: `Delete ${collectionIds.length} collection(s) and ${requests.length} request(s)?`,
+                    onConfirm: async () => {
+                      const colSet = new Set(collectionIds);
+                      for (const cid of collectionIds) {
+                        await api.deleteCollection(project.folderPath, cid);
+                      }
+                      let nextCollections = project.collections.filter(
+                        (c) => !colSet.has(c.id)
+                      );
+                      const reqsByCol = new Map<string, string[]>();
+                      for (const { requestId, collectionId } of requests) {
+                        if (colSet.has(collectionId)) continue;
+                        const arr = reqsByCol.get(collectionId) ?? [];
+                        arr.push(requestId);
+                        reqsByCol.set(collectionId, arr);
+                      }
+                      for (const [cid, reqIds] of reqsByCol.entries()) {
+                        const col = nextCollections.find((c) => c.id === cid);
+                        if (!col) continue;
+                        let updated = col;
+                        for (const rid of reqIds) {
+                          updated = removeRequestFromCollection(updated, rid);
+                        }
+                        await api.saveCollection(project.folderPath, updated);
+                        nextCollections = nextCollections.map((c) =>
+                          c.id === cid ? updated : c
+                        );
+                      }
+                      const reqSet = new Set(requests.map((r) => r.requestId));
+                      setProject({ ...project, collections: nextCollections });
+                      setTabs((prev) =>
+                        prev.filter((t) => {
+                          if (t.tabType === 'collection' && colSet.has(t.collection.id)) {
+                            return false;
+                          }
+                          if (t.tabType === 'folder' && colSet.has(t.collectionId)) {
+                            return false;
+                          }
+                          if (
+                            t.tabType === 'request' &&
+                            (reqSet.has(t.request.id) ||
+                              (t.collectionId && colSet.has(t.collectionId)))
+                          ) {
+                            return false;
+                          }
+                          return true;
+                        })
+                      );
+                      notify(`Deleted ${total} item(s)`, 'info');
+                    },
+                  });
+                }}
+                onBulkDuplicate={async ({ collectionIds, requests }) => {
+                  let nextCollections = [...project.collections];
                   const colSet = new Set(collectionIds);
+
                   for (const cid of collectionIds) {
-                    await api.deleteCollection(project.folderPath, cid);
+                    const orig = nextCollections.find((c) => c.id === cid);
+                    if (!orig) continue;
+                    const cloned: Collection = {
+                      ...structuredClone(orig),
+                      id: crypto.randomUUID(),
+                      name: `${orig.name} (Copy)`,
+                    };
+                    await api.saveCollection(project.folderPath, cloned);
+                    nextCollections.push(cloned);
                   }
-                  let nextCollections = project.collections.filter(
-                    (c) => !colSet.has(c.id)
-                  );
+
                   const reqsByCol = new Map<string, string[]>();
                   for (const { requestId, collectionId } of requests) {
                     if (colSet.has(collectionId)) continue;
@@ -2046,717 +2096,658 @@ export function App() {
                   for (const [cid, reqIds] of reqsByCol.entries()) {
                     const col = nextCollections.find((c) => c.id === cid);
                     if (!col) continue;
+                    const copies: HttpRequestItem[] = [];
+                    for (const rid of reqIds) {
+                      const orig = findRequestInCollection(col, rid);
+                      if (orig) {
+                        copies.push({
+                          ...structuredClone(orig),
+                          id: crypto.randomUUID(),
+                          name: `${orig.name} (Copy)`,
+                        });
+                      }
+                    }
+                    if (copies.length > 0) {
+                      const updated = { ...col, requests: [...col.requests, ...copies] };
+                      await api.saveCollection(project.folderPath, updated);
+                      nextCollections = nextCollections.map((c) =>
+                        c.id === cid ? updated : c
+                      );
+                    }
+                  }
+                  setProject({ ...project, collections: nextCollections });
+                  notify(
+                    `Copied ${collectionIds.length} collection(s) and ${requests.length} request(s)`,
+                    'success'
+                  );
+                }}
+                onBulkMoveRequests={async (requests, toCollectionId, toFolderId) => {
+                  let nextCollections = [...project.collections];
+                  const movedItems: HttpRequestItem[] = [];
+
+                  const bySource = new Map<string, string[]>();
+                  for (const { requestId, collectionId } of requests) {
+                    const arr = bySource.get(collectionId) ?? [];
+                    arr.push(requestId);
+                    bySource.set(collectionId, arr);
+                  }
+
+                  for (const [cid, reqIds] of bySource.entries()) {
+                    const col = nextCollections.find((c) => c.id === cid);
+                    if (!col) continue;
                     let updated = col;
                     for (const rid of reqIds) {
-                      updated = removeRequestFromCollection(updated, rid);
+                      const found = findRequestInCollection(updated, rid);
+                      if (found) {
+                        movedItems.push(found);
+                        updated = removeRequestFromCollection(updated, rid);
+                      }
                     }
                     await api.saveCollection(project.folderPath, updated);
                     nextCollections = nextCollections.map((c) =>
                       c.id === cid ? updated : c
                     );
                   }
-                  const reqSet = new Set(requests.map((r) => r.requestId));
-                  setProject({ ...project, collections: nextCollections });
-                  setTabs((prev) =>
-                    prev.filter((t) => {
-                      if (t.tabType === 'collection' && colSet.has(t.collection.id)) {
-                        return false;
-                      }
-                      if (t.tabType === 'folder' && colSet.has(t.collectionId)) {
-                        return false;
-                      }
-                      if (
-                        t.tabType === 'request' &&
-                        (reqSet.has(t.request.id) ||
-                          (t.collectionId && colSet.has(t.collectionId)))
-                      ) {
-                        return false;
-                      }
-                      return true;
-                    })
-                  );
-                  notify(`Deleted ${total} item(s)`, 'info');
-                },
-              });
-            }}
-            onBulkDuplicate={async ({ collectionIds, requests }) => {
-              let nextCollections = [...project.collections];
-              const colSet = new Set(collectionIds);
 
-              for (const cid of collectionIds) {
-                const orig = nextCollections.find((c) => c.id === cid);
-                if (!orig) continue;
-                const cloned: Collection = {
-                  ...structuredClone(orig),
-                  id: crypto.randomUUID(),
-                  name: `${orig.name} (Copy)`,
-                };
-                await api.saveCollection(project.folderPath, cloned);
-                nextCollections.push(cloned);
-              }
-
-              const reqsByCol = new Map<string, string[]>();
-              for (const { requestId, collectionId } of requests) {
-                if (colSet.has(collectionId)) continue;
-                const arr = reqsByCol.get(collectionId) ?? [];
-                arr.push(requestId);
-                reqsByCol.set(collectionId, arr);
-              }
-              for (const [cid, reqIds] of reqsByCol.entries()) {
-                const col = nextCollections.find((c) => c.id === cid);
-                if (!col) continue;
-                const copies: HttpRequestItem[] = [];
-                for (const rid of reqIds) {
-                  const orig = findRequestInCollection(col, rid);
-                  if (orig) {
-                    copies.push({
-                      ...structuredClone(orig),
-                      id: crypto.randomUUID(),
-                      name: `${orig.name} (Copy)`,
-                    });
-                  }
-                }
-                if (copies.length > 0) {
-                  const updated = { ...col, requests: [...col.requests, ...copies] };
-                  await api.saveCollection(project.folderPath, updated);
-                  nextCollections = nextCollections.map((c) =>
-                    c.id === cid ? updated : c
-                  );
-                }
-              }
-              setProject({ ...project, collections: nextCollections });
-              notify(
-                `Copied ${collectionIds.length} collection(s) and ${requests.length} request(s)`,
-                'success'
-              );
-            }}
-            onBulkMoveRequests={async (requests, toCollectionId, toFolderId) => {
-              let nextCollections = [...project.collections];
-              const movedItems: HttpRequestItem[] = [];
-
-              const bySource = new Map<string, string[]>();
-              for (const { requestId, collectionId } of requests) {
-                const arr = bySource.get(collectionId) ?? [];
-                arr.push(requestId);
-                bySource.set(collectionId, arr);
-              }
-
-              for (const [cid, reqIds] of bySource.entries()) {
-                const col = nextCollections.find((c) => c.id === cid);
-                if (!col) continue;
-                let updated = col;
-                for (const rid of reqIds) {
-                  const found = findRequestInCollection(updated, rid);
-                  if (found) {
-                    movedItems.push(found);
-                    updated = removeRequestFromCollection(updated, rid);
-                  }
-                }
-                await api.saveCollection(project.folderPath, updated);
-                nextCollections = nextCollections.map((c) =>
-                  c.id === cid ? updated : c
-                );
-              }
-
-              let destCol = nextCollections.find((c) => c.id === toCollectionId);
-              if (destCol && movedItems.length > 0) {
-                for (const item of movedItems) {
-                  destCol = addRequestToCollection(destCol, item, toFolderId);
-                }
-                await api.saveCollection(project.folderPath, destCol);
-                nextCollections = nextCollections.map((c) =>
-                  c.id === toCollectionId ? destCol! : c
-                );
-                const movedIds = new Set(movedItems.map((m) => m.id));
-                setTabs((prev) =>
-                  prev.map((t) =>
-                    t.tabType === 'request' && movedIds.has(t.request.id)
-                      ? { ...t, collectionId: toCollectionId }
-                      : t
-                  )
-                );
-              }
-
-              setProject({ ...project, collections: nextCollections });
-              notify(`Moved ${movedItems.length} request(s)`, 'success');
-            }}
-            onBulkExportCollections={async (collectionIds) => {
-              for (const cid of collectionIds) {
-                const col = await api.exportCollection(project.folderPath, cid);
-                const blob = new Blob([JSON.stringify(col, null, 2)], {
-                  type: 'application/json',
-                });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = `${col.name.toLowerCase().replace(/[^a-z0-9-_]+/g, '-')}.collection.json`;
-                a.click();
-                URL.revokeObjectURL(url);
-              }
-              notify(`Exported ${collectionIds.length} collection(s)`, 'success');
-            }}
-          />
-
-          <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-            {/* Tab Bar */}
-            <div className="flex items-center overflow-x-auto border-b border-zinc-800 bg-zinc-900/50 px-1 pt-1">
-              {tabs.map((tab) => {
-                const active = tab.tabId === activeTabId;
-                return (
-                  <WorkspaceTabPill
-                    key={tab.tabId}
-                    tab={tab}
-                    active={active}
-                    onSelect={() => setActiveTabId(tab.tabId)}
-                    onClose={() => closeTab(tab.tabId)}
-                    onCloseOthers={() => {
-                      setTabs((prev) => prev.filter((t) => t.tabId === tab.tabId));
-                      setActiveTabId(tab.tabId);
-                    }}
-                    onCloseAll={() => {
-                      setTabs([]);
-                      setActiveTabId(null);
-                    }}
-                    onDuplicateRequest={
-                      tab.tabType === 'request'
-                        ? () =>
-                            openRequestInTab(
-                              {
-                                ...structuredClone(tab.request),
-                                id: crypto.randomUUID(),
-                                name: `${tab.request.name} (Copy)`,
-                              },
-                              tab.collectionId
-                            )
-                        : undefined
+                  let destCol = nextCollections.find((c) => c.id === toCollectionId);
+                  if (destCol && movedItems.length > 0) {
+                    for (const item of movedItems) {
+                      destCol = addRequestToCollection(destCol, item, toFolderId);
                     }
-                  />
-                );
-              })}
-              <button
-                type="button"
-                onClick={handleNewScratchTab}
-                className="ml-1 rounded p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
-                title="New Request Tab"
-              >
-                <Plus className="h-3.5 w-3.5" />
-              </button>
-            </div>
+                    await api.saveCollection(project.folderPath, destCol);
+                    nextCollections = nextCollections.map((c) =>
+                      c.id === toCollectionId ? destCol! : c
+                    );
+                    const movedIds = new Set(movedItems.map((m) => m.id));
+                    setTabs((prev) =>
+                      prev.map((t) =>
+                        t.tabType === 'request' && movedIds.has(t.request.id)
+                          ? { ...t, collectionId: toCollectionId }
+                          : t
+                      )
+                    );
+                  }
 
-            <Suspense fallback={<LoadingSpinner label="Loading HTTP Studio..." />}>
-            {activeTab ? (
-              activeTab.tabType === 'collection' ? (
-                <CollectionEditor
-                  collection={activeTab.collection}
-                  folderPath={project.folderPath}
-                  isDirty={activeTab.isDirty}
-                  tabSize={appSettings.tabSize}
-                  showLineNumbers={appSettings.showLineNumbers}
-                  autoClosePairs={appSettings.autoClosePairs}
-                  onChange={(updated) =>
-                    updateActiveCollectionTab({ collection: updated, isDirty: true })
+                  setProject({ ...project, collections: nextCollections });
+                  notify(`Moved ${movedItems.length} request(s)`, 'success');
+                }}
+                onBulkExportCollections={async (collectionIds) => {
+                  for (const cid of collectionIds) {
+                    const col = await api.exportCollection(project.folderPath, cid);
+                    const blob = new Blob([JSON.stringify(col, null, 2)], {
+                      type: 'application/json',
+                    });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `${col.name.toLowerCase().replace(/[^a-z0-9-_]+/g, '-')}.collection.json`;
+                    a.click();
+                    URL.revokeObjectURL(url);
                   }
-                  onSave={handleSaveTab}
-                />
-              ) : activeTab.tabType === 'folder' ? (
-                <FolderEditor
-                  folder={activeTab.folder}
-                  collectionName={activeTab.collectionName}
-                  isDirty={activeTab.isDirty}
-                  onChange={(updated) =>
-                    updateActiveFolderTab({ folder: updated, isDirty: true })
-                  }
-                  onSave={handleSaveTab}
-                />
-              ) : appSettings.splitLayout === 'horizontal' ? (
-                <ResizableSplit
-                  storageKey="lp-split-http-horizontal"
-                  defaultRatio={50}
-                  left={
-                    <div className="flex h-full flex-col overflow-y-auto">
-                      <RequestEditor
-                        request={activeTab.request}
-                        isDirty={activeTab.isDirty}
-                        isSending={isSending}
-                        canSave={Boolean(activeTab.collectionId)}
+                  notify(`Exported ${collectionIds.length} collection(s)`, 'success');
+                }}
+              />
+
+              <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+                {/* Tab Bar */}
+                <div className="flex items-center overflow-x-auto border-b border-zinc-800 bg-zinc-900/50 px-1 pt-1">
+                  {tabs.map((tab) => {
+                    const active = tab.tabId === activeTabId;
+                    return (
+                      <WorkspaceTabPill
+                        key={tab.tabId}
+                        tab={tab}
+                        active={active}
+                        onSelect={() => setActiveTabId(tab.tabId)}
+                        onClose={() => closeTab(tab.tabId)}
+                        onCloseOthers={() => {
+                          setTabs((prev) => prev.filter((t) => t.tabId === tab.tabId));
+                          setActiveTabId(tab.tabId);
+                        }}
+                        onCloseAll={() => {
+                          setTabs([]);
+                          setActiveTabId(null);
+                        }}
+                        onDuplicateRequest={
+                          tab.tabType === 'request'
+                            ? () =>
+                              openRequestInTab(
+                                {
+                                  ...structuredClone(tab.request),
+                                  id: crypto.randomUUID(),
+                                  name: `${tab.request.name} (Copy)`,
+                                },
+                                tab.collectionId
+                              )
+                            : undefined
+                        }
+                      />
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={handleNewScratchTab}
+                    className="ml-1 rounded p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+                    title="New Request Tab"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                <Suspense fallback={<LoadingSpinner label="Loading HTTP Studio..." />}>
+                  {activeTab ? (
+                    activeTab.tabType === 'collection' ? (
+                      <CollectionEditor
+                        collection={activeTab.collection}
                         folderPath={project.folderPath}
+                        isDirty={activeTab.isDirty}
                         tabSize={appSettings.tabSize}
                         showLineNumbers={appSettings.showLineNumbers}
                         autoClosePairs={appSettings.autoClosePairs}
-                        appDefaultHeaders={appSettings.defaultHeaders}
-                        inheritedHeaders={(() => {
-                          const list: Array<{ source: string; key: string; value: string }> = [];
-                          const col = project.collections.find(
-                            (c) => c.id === activeTab.collectionId
-                          );
-                          for (const h of project.headers ?? []) {
-                            if (h.enabled && h.key.trim()) list.push({ source: 'Project', key: h.key, value: h.value });
-                          }
-                          for (const h of col?.headers ?? []) {
-                            if (h.enabled && h.key.trim()) list.push({ source: col?.name ?? 'Collection', key: h.key, value: h.value });
-                          }
-                          return list;
-                        })()}
-                        availableVars={(() => {
-                          const map: Record<string, string> = {};
-                          const activeEnv = project.environments.find(
-                            (e) => e.id === project.activeEnvironmentId
-                          );
-                          const col = project.collections.find(
-                            (c) => c.id === activeTab.collectionId
-                          );
-                          const colEnv = col?.environments?.find(
-                            (e) => e.id === col.activeEnvironmentId
-                          );
-                          for (const list of [
-                            config.globalVariables,
-                            project.variables ?? [],
-                            activeEnv?.variables ?? [],
-                            col?.variables ?? [],
-                            colEnv?.variables ?? [],
-                          ]) {
-                            for (const item of list) {
-                              if (item.enabled && item.key.trim()) {
-                                map[item.key.trim()] = item.secret ? '••••••' : item.value;
-                              }
-                            }
-                          }
-                          return map;
-                        })()}
                         onChange={(updated) =>
-                          updateActiveRequestTab({ request: updated, isDirty: true })
+                          updateActiveCollectionTab({ collection: updated, isDirty: true })
                         }
-                        onSend={handleSend}
                         onSave={handleSaveTab}
-                        onOpenLoadTest={() => {
-                          setLoadTestSeed({
-                            request: structuredClone(activeTab.request),
-                            collectionId: activeTab.collectionId,
-                            key: Date.now(),
-                          });
-                          navigate('load-test');
-                        }}
-                        onPasteCurl={handlePasteCurl}
                       />
-                    </div>
-                  }
-                  right={
-                    <ResponseViewer
-                      response={activeTab.response}
-                      previousResponse={activeTab.previousResponse}
-                      examples={activeTab.request.examples ?? []}
-                      onSaveVarToEnv={handleSaveVarToEnv}
-                      onSaveExample={(example) => {
-                        updateActiveRequestTab({
-                          request: {
-                            ...activeTab.request,
-                            examples: [...(activeTab.request.examples ?? []), example],
-                          },
-                          isDirty: true,
-                        });
-                      }}
-                      onGenerateSchema={(schemaJson) => {
-                        updateActiveRequestTab({
-                          request: {
-                            ...activeTab.request,
-                            responseSchema: schemaJson,
-                          },
-                          isDirty: true,
-                        });
-                      }}
-                      onSendToTools={(tab, payload) => {
-                        setToolsSeed({ tab, ...payload, key: Date.now() });
-                        navigate('tools');
-                      }}
-                      isSending={isSending}
-                      previewCapKb={appSettings.previewCapKb}
-                      fontSize={appSettings.editorFontSize}
-                      wordWrap={appSettings.wordWrap}
-                    />
-                  }
-                />
-              ) : (
-                <div className="flex flex-1 flex-col overflow-hidden">
-                  <div className="flex flex-col">
-                    <RequestEditor
-                      request={activeTab.request}
-                      isDirty={activeTab.isDirty}
-                      isSending={isSending}
-                      canSave={Boolean(activeTab.collectionId)}
-                      folderPath={project.folderPath}
-                      tabSize={appSettings.tabSize}
-                      showLineNumbers={appSettings.showLineNumbers}
-                      autoClosePairs={appSettings.autoClosePairs}
-                      appDefaultHeaders={appSettings.defaultHeaders}
-                      inheritedHeaders={(() => {
-                        const list: Array<{ source: string; key: string; value: string }> = [];
-                        const col = project.collections.find(
-                          (c) => c.id === activeTab.collectionId
-                        );
-                        for (const h of project.headers ?? []) {
-                          if (h.enabled && h.key.trim()) list.push({ source: 'Project', key: h.key, value: h.value });
+                    ) : activeTab.tabType === 'folder' ? (
+                      <FolderEditor
+                        folder={activeTab.folder}
+                        collectionName={activeTab.collectionName}
+                        isDirty={activeTab.isDirty}
+                        onChange={(updated) =>
+                          updateActiveFolderTab({ folder: updated, isDirty: true })
                         }
-                        for (const h of col?.headers ?? []) {
-                          if (h.enabled && h.key.trim()) list.push({ source: col?.name ?? 'Collection', key: h.key, value: h.value });
+                        onSave={handleSaveTab}
+                      />
+                    ) : appSettings.splitLayout === 'horizontal' ? (
+                      <ResizableSplit
+                        storageKey="lp-split-http-horizontal"
+                        defaultRatio={50}
+                        left={
+                          <div className="flex h-full flex-col overflow-y-auto">
+                            <RequestEditor
+                              request={activeTab.request}
+                              isDirty={activeTab.isDirty}
+                              isSending={isSending}
+                              canSave={Boolean(activeTab.collectionId)}
+                              folderPath={project.folderPath}
+                              tabSize={appSettings.tabSize}
+                              showLineNumbers={appSettings.showLineNumbers}
+                              autoClosePairs={appSettings.autoClosePairs}
+                              appDefaultHeaders={appSettings.defaultHeaders}
+                              inheritedHeaders={(() => {
+                                const list: Array<{ source: string; key: string; value: string }> = [];
+                                const col = project.collections.find(
+                                  (c) => c.id === activeTab.collectionId
+                                );
+                                for (const h of project.headers ?? []) {
+                                  if (h.enabled && h.key.trim()) list.push({ source: 'Project', key: h.key, value: h.value });
+                                }
+                                for (const h of col?.headers ?? []) {
+                                  if (h.enabled && h.key.trim()) list.push({ source: col?.name ?? 'Collection', key: h.key, value: h.value });
+                                }
+                                return list;
+                              })()}
+                              availableVars={(() => {
+                                const map: Record<string, string> = {};
+                                const activeEnv = project.environments.find(
+                                  (e) => e.id === project.activeEnvironmentId
+                                );
+                                const col = project.collections.find(
+                                  (c) => c.id === activeTab.collectionId
+                                );
+                                const colEnv = col?.environments?.find(
+                                  (e) => e.id === col.activeEnvironmentId
+                                );
+                                for (const list of [
+                                  config.globalVariables,
+                                  project.variables ?? [],
+                                  activeEnv?.variables ?? [],
+                                  col?.variables ?? [],
+                                  colEnv?.variables ?? [],
+                                ]) {
+                                  for (const item of list) {
+                                    if (item.enabled && item.key.trim()) {
+                                      map[item.key.trim()] = item.secret ? '••••••' : item.value;
+                                    }
+                                  }
+                                }
+                                return map;
+                              })()}
+                              onChange={(updated) =>
+                                updateActiveRequestTab({ request: updated, isDirty: true })
+                              }
+                              onSend={handleSend}
+                              onSave={handleSaveTab}
+                              onOpenLoadTest={() => {
+                                setLoadTestSeed({
+                                  request: structuredClone(activeTab.request),
+                                  collectionId: activeTab.collectionId,
+                                  key: Date.now(),
+                                });
+                                navigate('load-test');
+                              }}
+                              onPasteCurl={handlePasteCurl}
+                            />
+                          </div>
                         }
-                        return list;
-                      })()}
-                      availableVars={(() => {
-                        const map: Record<string, string> = {};
-                        const activeEnv = project.environments.find(
-                          (e) => e.id === project.activeEnvironmentId
-                        );
-                        const col = project.collections.find(
-                          (c) => c.id === activeTab.collectionId
-                        );
-                        const colEnv = col?.environments?.find(
-                          (e) => e.id === col.activeEnvironmentId
-                        );
-                        for (const list of [
-                          config.globalVariables,
-                          project.variables ?? [],
-                          activeEnv?.variables ?? [],
-                          col?.variables ?? [],
-                          colEnv?.variables ?? [],
-                        ]) {
-                          for (const item of list) {
-                            if (item.enabled && item.key.trim()) {
-                              map[item.key.trim()] = item.secret ? '••••••' : item.value;
+                        right={
+                          <ResponseViewer
+                            response={activeTab.response}
+                            previousResponse={activeTab.previousResponse}
+                            examples={activeTab.request.examples ?? []}
+                            onSaveVarToEnv={handleSaveVarToEnv}
+                            onSaveExample={(example) => {
+                              updateActiveRequestTab({
+                                request: {
+                                  ...activeTab.request,
+                                  examples: [...(activeTab.request.examples ?? []), example],
+                                },
+                                isDirty: true,
+                              });
+                            }}
+                            onGenerateSchema={(schemaJson) => {
+                              updateActiveRequestTab({
+                                request: {
+                                  ...activeTab.request,
+                                  responseSchema: schemaJson,
+                                },
+                                isDirty: true,
+                              });
+                            }}
+                            onSendToTools={(tab, payload) => {
+                              setToolsSeed({ tab, ...payload, key: Date.now() });
+                              navigate('tools');
+                            }}
+                            isSending={isSending}
+                            previewCapKb={appSettings.previewCapKb}
+                            fontSize={appSettings.editorFontSize}
+                            wordWrap={appSettings.wordWrap}
+                          />
+                        }
+                      />
+                    ) : (
+                      <div className="flex flex-1 flex-col overflow-hidden">
+                        <div className="flex flex-col">
+                          <RequestEditor
+                            request={activeTab.request}
+                            isDirty={activeTab.isDirty}
+                            isSending={isSending}
+                            canSave={Boolean(activeTab.collectionId)}
+                            folderPath={project.folderPath}
+                            tabSize={appSettings.tabSize}
+                            showLineNumbers={appSettings.showLineNumbers}
+                            autoClosePairs={appSettings.autoClosePairs}
+                            appDefaultHeaders={appSettings.defaultHeaders}
+                            inheritedHeaders={(() => {
+                              const list: Array<{ source: string; key: string; value: string }> = [];
+                              const col = project.collections.find(
+                                (c) => c.id === activeTab.collectionId
+                              );
+                              for (const h of project.headers ?? []) {
+                                if (h.enabled && h.key.trim()) list.push({ source: 'Project', key: h.key, value: h.value });
+                              }
+                              for (const h of col?.headers ?? []) {
+                                if (h.enabled && h.key.trim()) list.push({ source: col?.name ?? 'Collection', key: h.key, value: h.value });
+                              }
+                              return list;
+                            })()}
+                            availableVars={(() => {
+                              const map: Record<string, string> = {};
+                              const activeEnv = project.environments.find(
+                                (e) => e.id === project.activeEnvironmentId
+                              );
+                              const col = project.collections.find(
+                                (c) => c.id === activeTab.collectionId
+                              );
+                              const colEnv = col?.environments?.find(
+                                (e) => e.id === col.activeEnvironmentId
+                              );
+                              for (const list of [
+                                config.globalVariables,
+                                project.variables ?? [],
+                                activeEnv?.variables ?? [],
+                                col?.variables ?? [],
+                                colEnv?.variables ?? [],
+                              ]) {
+                                for (const item of list) {
+                                  if (item.enabled && item.key.trim()) {
+                                    map[item.key.trim()] = item.secret ? '••••••' : item.value;
+                                  }
+                                }
+                              }
+                              return map;
+                            })()}
+                            onChange={(updated) =>
+                              updateActiveRequestTab({ request: updated, isDirty: true })
                             }
-                          }
-                        }
-                        return map;
-                      })()}
-                      onChange={(updated) =>
-                        updateActiveRequestTab({ request: updated, isDirty: true })
-                      }
-                      onSend={handleSend}
-                      onSave={handleSaveTab}
-                      onOpenLoadTest={() => {
-                        setLoadTestSeed({
-                          request: structuredClone(activeTab.request),
-                          collectionId: activeTab.collectionId,
-                          key: Date.now(),
-                        });
-                        navigate('load-test');
-                      }}
-                      onPasteCurl={handlePasteCurl}
-                    />
-                  </div>
-                  <ResponseViewer
-                    response={activeTab.response}
-                    previousResponse={activeTab.previousResponse}
-                    examples={activeTab.request.examples ?? []}
-                    onSaveVarToEnv={handleSaveVarToEnv}
-                    onSaveExample={(example) => {
-                      updateActiveRequestTab({
-                        request: {
-                          ...activeTab.request,
-                          examples: [...(activeTab.request.examples ?? []), example],
-                        },
-                        isDirty: true,
-                      });
-                    }}
-                    onGenerateSchema={(schemaJson) => {
-                      updateActiveRequestTab({
-                        request: {
-                          ...activeTab.request,
-                          responseSchema: schemaJson,
-                        },
-                        isDirty: true,
-                      });
-                    }}
-                    onSendToTools={(tab, payload) => {
-                      setToolsSeed({ tab, ...payload, key: Date.now() });
-                      navigate('tools');
-                    }}
-                    isSending={isSending}
-                    previewCapKb={appSettings.previewCapKb}
-                    fontSize={appSettings.editorFontSize}
-                    wordWrap={appSettings.wordWrap}
-                  />
-                </div>
-              )
-            ) : (
-              <div className="flex flex-1 flex-col items-center justify-center gap-2 text-xs text-zinc-500">
-                <p>No open tabs.</p>
-                <button
-                  type="button"
-                  onClick={handleNewScratchTab}
-                  className="rounded bg-indigo-600 px-3 py-1.5 font-medium text-white hover:bg-indigo-500"
-                >
-                  New Request
-                </button>
-              </div>
-            )}
-            </Suspense>
-          </main>
+                            onSend={handleSend}
+                            onSave={handleSaveTab}
+                            onOpenLoadTest={() => {
+                              setLoadTestSeed({
+                                request: structuredClone(activeTab.request),
+                                collectionId: activeTab.collectionId,
+                                key: Date.now(),
+                              });
+                              navigate('load-test');
+                            }}
+                            onPasteCurl={handlePasteCurl}
+                          />
+                        </div>
+                        <ResponseViewer
+                          response={activeTab.response}
+                          previousResponse={activeTab.previousResponse}
+                          examples={activeTab.request.examples ?? []}
+                          onSaveVarToEnv={handleSaveVarToEnv}
+                          onSaveExample={(example) => {
+                            updateActiveRequestTab({
+                              request: {
+                                ...activeTab.request,
+                                examples: [...(activeTab.request.examples ?? []), example],
+                              },
+                              isDirty: true,
+                            });
+                          }}
+                          onGenerateSchema={(schemaJson) => {
+                            updateActiveRequestTab({
+                              request: {
+                                ...activeTab.request,
+                                responseSchema: schemaJson,
+                              },
+                              isDirty: true,
+                            });
+                          }}
+                          onSendToTools={(tab, payload) => {
+                            setToolsSeed({ tab, ...payload, key: Date.now() });
+                            navigate('tools');
+                          }}
+                          isSending={isSending}
+                          previewCapKb={appSettings.previewCapKb}
+                          fontSize={appSettings.editorFontSize}
+                          wordWrap={appSettings.wordWrap}
+                        />
+                      </div>
+                    )
+                  ) : (
+                    <div className="flex flex-1 flex-col items-center justify-center gap-2 text-xs text-zinc-500">
+                      <p>No open tabs.</p>
+                      <button
+                        type="button"
+                        onClick={handleNewScratchTab}
+                        className="rounded bg-indigo-600 px-3 py-1.5 font-medium text-white hover:bg-indigo-500"
+                      >
+                        New Request
+                      </button>
+                    </div>
+                  )}
+                </Suspense>
+              </main>
+            </div>
+          )}
         </div>
-      )}
-      </div>
 
-      {showImportModal && (
-        <Suspense fallback={<LoadingSpinner overlay label="Loading import..." />}>
-          <ImportModal
-            folderPath={project.folderPath}
-            onClose={() => setShowImportModal(false)}
-            onImportedCollection={(col) => {
-              setProject((prev) =>
-                prev ? { ...prev, collections: [...prev.collections, col] } : prev
-              );
-              notify(`Imported collection "${col.name}"`, 'success');
-            }}
-            onImportedEnvironment={(env) => {
-              setProject((prev) =>
-                prev
-                  ? {
+        {showImportModal && (
+          <Suspense fallback={<LoadingSpinner overlay label="Loading import..." />}>
+            <ImportModal
+              folderPath={project.folderPath}
+              onClose={() => setShowImportModal(false)}
+              onImportedCollection={(col) => {
+                setProject((prev) =>
+                  prev ? { ...prev, collections: [...prev.collections, col] } : prev
+                );
+                notify(`Imported collection "${col.name}"`, 'success');
+              }}
+              onImportedEnvironment={(env) => {
+                setProject((prev) =>
+                  prev
+                    ? {
                       ...prev,
                       environments: [...prev.environments, env],
                       activeEnvironmentId: env.id,
                     }
-                  : prev
-              );
-              notify(`Imported environment "${env.name}"`, 'success');
+                    : prev
+                );
+                notify(`Imported environment "${env.name}"`, 'success');
+              }}
+              onImportedWorkspace={(updatedProject) => {
+                setProject(updatedProject);
+                notify(`Imported workspace "${updatedProject.name}"`, 'success');
+              }}
+              onImportedCurl={(req) => {
+                openRequestInTab(req);
+                notify('Imported cURL request', 'success');
+              }}
+            />
+          </Suspense>
+        )}
+
+        {showLoadTestModal && activeTab && activeTab.tabType === 'request' && (
+          <Suspense fallback={<LoadingSpinner overlay label="Loading load test..." />}>
+            <LoadTestModal
+              request={activeTab.request}
+              collectionId={activeTab.collectionId}
+              folderPath={project.folderPath}
+              onClose={() => setShowLoadTestModal(false)}
+            />
+          </Suspense>
+        )}
+
+        {showCommandPalette && (
+          <Suspense fallback={<LoadingSpinner overlay label="Loading search..." />}>
+            <CommandPalette
+              project={project}
+              features={appSettings.features}
+              onClose={() => setShowCommandPalette(false)}
+              onNavigate={navigate}
+              onSelectRequest={(req, colId) => openRequestInTab(req, colId)}
+            />
+          </Suspense>
+        )}
+
+        {showFindReplace && (
+          <Suspense fallback={<LoadingSpinner overlay label="Loading find & replace..." />}>
+            <FindReplaceModal
+              project={project}
+              onClose={() => setShowFindReplace(false)}
+              onUpdatedProject={setProject}
+              onSelectRequest={(req, colId) => {
+                navigate('http');
+                openRequestInTab(req, colId);
+              }}
+            />
+          </Suspense>
+        )}
+
+        {showDevToolbox && (
+          <Suspense fallback={<LoadingSpinner overlay label="Loading dev toolbox..." />}>
+            <DevToolboxModal
+              activeRequest={activeTab?.tabType === 'request' ? activeTab.request : null}
+              onClose={() => setShowDevToolbox(false)}
+            />
+          </Suspense>
+        )}
+
+        {promptState && (
+          <PromptDialog
+            title={promptState.title}
+            label={promptState.label}
+            initialValue={promptState.initialValue}
+            confirmLabel={promptState.confirmLabel}
+            onCancel={() => setPromptState(null)}
+            onConfirm={async (value) => {
+              const fn = promptState.onConfirm;
+              setPromptState(null);
+              await fn(value);
             }}
-            onImportedWorkspace={(updatedProject) => {
-              setProject(updatedProject);
-              notify(`Imported workspace "${updatedProject.name}"`, 'success');
-            }}
-            onImportedCurl={(req) => {
-              openRequestInTab(req);
-              notify('Imported cURL request', 'success');
-            }}
           />
-        </Suspense>
-      )}
+        )}
 
-      {showLoadTestModal && activeTab && activeTab.tabType === 'request' && (
-        <Suspense fallback={<LoadingSpinner overlay label="Loading load test..." />}>
-          <LoadTestModal
-            request={activeTab.request}
-            collectionId={activeTab.collectionId}
-            folderPath={project.folderPath}
-            onClose={() => setShowLoadTestModal(false)}
-          />
-        </Suspense>
-      )}
-
-      {showCommandPalette && (
-        <Suspense fallback={<LoadingSpinner overlay label="Loading search..." />}>
-          <CommandPalette
-            project={project}
-            features={appSettings.features}
-            onClose={() => setShowCommandPalette(false)}
-            onNavigate={navigate}
-            onSelectRequest={(req, colId) => openRequestInTab(req, colId)}
-          />
-        </Suspense>
-      )}
-
-      {showFindReplace && (
-        <Suspense fallback={<LoadingSpinner overlay label="Loading find & replace..." />}>
-          <FindReplaceModal
-            project={project}
-            onClose={() => setShowFindReplace(false)}
-            onUpdatedProject={setProject}
-            onSelectRequest={(req, colId) => {
-              navigate('http');
-              openRequestInTab(req, colId);
+        {confirmState && (
+          <ConfirmDialog
+            title={confirmState.title}
+            message={confirmState.message}
+            onCancel={() => setConfirmState(null)}
+            onConfirm={async () => {
+              try {
+                await confirmState.onConfirm();
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Action failed', 'error');
+              } finally {
+                setConfirmState(null);
+              }
             }}
           />
-        </Suspense>
-      )}
+        )}
 
-      {showDevToolbox && (
-        <Suspense fallback={<LoadingSpinner overlay label="Loading dev toolbox..." />}>
-          <DevToolboxModal
-            activeRequest={activeTab?.tabType === 'request' ? activeTab.request : null}
-            onClose={() => setShowDevToolbox(false)}
-          />
-        </Suspense>
-      )}
+        {showCookieJar && (
+          <Suspense fallback={<LoadingSpinner overlay label="Loading cookie jar..." />}>
+            <CookieJarDrawer
+              folderPath={project.folderPath}
+              onClose={() => setShowCookieJar(false)}
+            />
+          </Suspense>
+        )}
 
-      {promptState && (
-        <PromptDialog
-          title={promptState.title}
-          label={promptState.label}
-          initialValue={promptState.initialValue}
-          confirmLabel={promptState.confirmLabel}
-          onCancel={() => setPromptState(null)}
-          onConfirm={async (value) => {
-            const fn = promptState.onConfirm;
-            setPromptState(null);
-            await fn(value);
-          }}
-        />
-      )}
-
-      {confirmState && (
-        <ConfirmDialog
-          title={confirmState.title}
-          message={confirmState.message}
-          onCancel={() => setConfirmState(null)}
-          onConfirm={async () => {
-            try {
-              await confirmState.onConfirm();
-            } catch (err) {
-              notify(err instanceof Error ? err.message : 'Action failed', 'error');
-            } finally {
-              setConfirmState(null);
-            }
-          }}
-        />
-      )}
-
-      {showCookieJar && (
-        <Suspense fallback={<LoadingSpinner overlay label="Loading cookie jar..." />}>
-          <CookieJarDrawer
-            folderPath={project.folderPath}
-            onClose={() => setShowCookieJar(false)}
-          />
-        </Suspense>
-      )}
-
-      {showProxyCapture && (
-        <Suspense fallback={<LoadingSpinner overlay label="Loading proxy capture..." />}>
-          <ProxyCaptureDrawer
-            folderPath={project.folderPath}
-            collections={project.collections}
-            onSavedCollection={(updatedCol) => {
-              setProject((prev) =>
-                prev
-                  ? {
+        {showProxyCapture && (
+          <Suspense fallback={<LoadingSpinner overlay label="Loading proxy capture..." />}>
+            <ProxyCaptureDrawer
+              folderPath={project.folderPath}
+              collections={project.collections}
+              onSavedCollection={(updatedCol) => {
+                setProject((prev) =>
+                  prev
+                    ? {
                       ...prev,
                       collections: prev.collections.map((c) =>
                         c.id === updatedCol.id ? updatedCol : c
                       ),
                     }
-                  : prev
-              );
-            }}
-            onClose={() => setShowProxyCapture(false)}
-          />
-        </Suspense>
-      )}
+                    : prev
+                );
+              }}
+              onClose={() => setShowProxyCapture(false)}
+            />
+          </Suspense>
+        )}
 
-      {showConsole && (
-        <div className="fixed bottom-0 left-16 right-0 z-40 flex h-56 flex-col border-t border-zinc-800 bg-zinc-950/95 shadow-2xl backdrop-blur-md">
-          <div className="flex items-center justify-between gap-2 border-b border-zinc-800 px-3 py-1.5 text-xs">
-            <div className="flex items-center gap-2 font-semibold text-zinc-200">
-              <Terminal className="h-3.5 w-3.5 text-emerald-400" />
-              <span>Global Network Console ({consoleLogs.length})</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <AppSelect
-                ariaLabel="Console log source"
-                value={consoleSource}
-                onValueChange={setConsoleSource}
-                options={[
-                  { value: 'all', label: 'All Sources' },
-                  { value: 'http', label: 'HTTP' },
-                  { value: 'script', label: 'Script' },
-                  { value: 'mcp', label: 'MCP' },
-                  { value: 'grpc', label: 'gRPC' },
-                  { value: 'monitor', label: 'Monitor' },
-                ]}
-                className="h-6 text-[11px]"
-              />
-              <Input
-                type="text"
-                value={consoleSearch}
-                onChange={(e) => setConsoleSearch(e.target.value)}
-                placeholder="Filter logs..."
-                className="h-6 w-36 py-0.5 text-[11px]"
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                onClick={async () => {
-                  const res = await api.getConsoleLogs();
-                  setConsoleLogs(res.logs);
-                }}
-              >
-                Refresh
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                onClick={async () => {
-                  await api.clearConsoleLogs();
-                  setConsoleLogs([]);
-                }}
-                className="hover:text-rose-400"
-              >
-                <Trash2 className="h-3 w-3" />
-                Clear
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                onClick={() => setShowConsole(false)}
-                className="h-6 w-6"
-              >
-                <X className="h-3.5 w-3.5" />
-              </Button>
-            </div>
-          </div>
-          <div className="flex-1 overflow-y-auto p-2.5 font-mono text-[11px]">
-            {consoleLogs.length === 0 ? (
-              <div className="py-6 text-center text-zinc-500">
-                No console events yet. Send an HTTP request, run a Monitor, or invoke gRPC.
+        {showConsole && (
+          <div className="fixed bottom-0 left-16 right-0 z-40 flex h-56 flex-col border-t border-zinc-800 bg-zinc-950/95 shadow-2xl backdrop-blur-md">
+            <div className="flex items-center justify-between gap-2 border-b border-zinc-800 px-3 py-1.5 text-xs">
+              <div className="flex items-center gap-2 font-semibold text-zinc-200">
+                <Terminal className="h-3.5 w-3.5 text-emerald-400" />
+                <span>Global Network Console ({consoleLogs.length})</span>
               </div>
-            ) : (
-              consoleLogs
-                .filter((entry) => {
-                  if (consoleSource !== 'all' && entry.source !== consoleSource) return false;
-                  const q = consoleSearch.trim().toLowerCase();
-                  if (!q) return true;
-                  return (
-                    entry.summary.toLowerCase().includes(q) ||
-                    (entry.detail ?? '').toLowerCase().includes(q)
-                  );
-                })
-                .map((entry) => (
-                  <div key={entry.id} className="mb-1.5 border-b border-zinc-800/50 pb-1.5">
-                    <div className="flex gap-2">
-                      <span className="shrink-0 text-zinc-500">{entry.timestamp.slice(11, 19)}</span>
-                      <span className="shrink-0 uppercase text-indigo-400">[{entry.source}]</span>
-                      <span
-                        className={
-                          entry.level === 'error'
-                            ? 'text-rose-400'
-                            : entry.level === 'warn'
-                              ? 'text-amber-400'
-                              : 'text-zinc-300'
-                        }
-                      >
-                        {entry.summary}
-                      </span>
-                    </div>
-                    {entry.detail && (
-                      <div className="mt-1 ml-16 flex items-start justify-between gap-2 rounded border border-rose-500/20 bg-rose-500/5 px-2 py-1 font-mono text-[10px] whitespace-pre-wrap break-all text-rose-300 devforge-console-detail">
-                        <span>{entry.detail}</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void copyText(entry.detail ?? '', { toastMessage: 'Copied error details' })
+              <div className="flex items-center gap-2">
+                <AppSelect
+                  ariaLabel="Console log source"
+                  value={consoleSource}
+                  onValueChange={setConsoleSource}
+                  options={[
+                    { value: 'all', label: 'All Sources' },
+                    { value: 'http', label: 'HTTP' },
+                    { value: 'script', label: 'Script' },
+                    { value: 'mcp', label: 'MCP' },
+                    { value: 'grpc', label: 'gRPC' },
+                    { value: 'monitor', label: 'Monitor' },
+                  ]}
+                  className="h-6 text-[11px]"
+                />
+                <Input
+                  type="text"
+                  value={consoleSearch}
+                  onChange={(e) => setConsoleSearch(e.target.value)}
+                  placeholder="Filter logs..."
+                  className="h-6 w-36 py-0.5 text-[11px]"
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  onClick={async () => {
+                    const res = await api.getConsoleLogs();
+                    setConsoleLogs(res.logs);
+                  }}
+                >
+                  Refresh
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  onClick={async () => {
+                    await api.clearConsoleLogs();
+                    setConsoleLogs([]);
+                  }}
+                  className="hover:text-rose-400"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  Clear
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setShowConsole(false)}
+                  className="h-6 w-6"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            </div>
+            <div className="flex-1 overflow-y-auto p-2.5 font-mono text-[11px]">
+              {consoleLogs.length === 0 ? (
+                <div className="py-6 text-center text-zinc-500">
+                  No console events yet. Send an HTTP request, run a Monitor, or invoke gRPC.
+                </div>
+              ) : (
+                consoleLogs
+                  .filter((entry) => {
+                    if (consoleSource !== 'all' && entry.source !== consoleSource) return false;
+                    const q = consoleSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      entry.summary.toLowerCase().includes(q) ||
+                      (entry.detail ?? '').toLowerCase().includes(q)
+                    );
+                  })
+                  .map((entry) => (
+                    <div key={entry.id} className="mb-1.5 border-b border-zinc-800/50 pb-1.5">
+                      <div className="flex gap-2">
+                        <span className="shrink-0 text-zinc-500">{entry.timestamp.slice(11, 19)}</span>
+                        <span className="shrink-0 uppercase text-indigo-400">[{entry.source}]</span>
+                        <span
+                          className={
+                            entry.level === 'error'
+                              ? 'text-rose-400'
+                              : entry.level === 'warn'
+                                ? 'text-amber-400'
+                                : 'text-zinc-300'
                           }
-                          className="shrink-0 rounded px-1.5 py-0.5 text-[10px] text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
-                          title="Copy details"
                         >
-                          Copy
-                        </button>
+                          {entry.summary}
+                        </span>
                       </div>
-                    )}
-                  </div>
-                ))
-            )}
+                      {entry.detail && (
+                        <div className="mt-1 ml-16 flex items-start justify-between gap-2 rounded border border-rose-500/20 bg-rose-500/5 px-2 py-1 font-mono text-[10px] whitespace-pre-wrap break-all text-rose-300 devforge-console-detail">
+                          <span>{entry.detail}</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void copyText(entry.detail ?? '', { toastMessage: 'Copied error details' })
+                            }
+                            className="shrink-0 rounded px-1.5 py-0.5 text-[10px] text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                            title="Copy details"
+                          >
+                            Copy
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        )}
       </div>
       <GlobalRichTooltip />
     </ContextMenuProvider>

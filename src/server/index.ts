@@ -91,7 +91,7 @@ import {
 } from './storage.js';
 import { buildVariableMap, DYNAMIC_VARIABLES } from './variables.js';
 
-declare const __LOCALPOST_EMBEDDED_HTML__: string | undefined;
+declare const __DEV_FORGE_EMBEDDED_HTML__: string | undefined;
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
 
 // ============================================================================
@@ -162,11 +162,11 @@ import(pathToFileURL(entry).href).catch((err) => {
   }
 
   if (args[0] === 'mcp') {
-    const [{ createLocalPostMcpServer }, { StdioServerTransport }] = await Promise.all([
-      import('./localpostMcpServer.js'),
+    const [{ createDevForgeMcpServer }, { StdioServerTransport }] = await Promise.all([
+      import('./devForgeMcpServer.js'),
       import('@modelcontextprotocol/sdk/server/stdio.js'),
     ]);
-    const server = createLocalPostMcpServer();
+    const server = createDevForgeMcpServer();
     const transport = new StdioServerTransport();
     await server.connect(transport);
     return true;
@@ -175,7 +175,7 @@ import(pathToFileURL(entry).href).catch((err) => {
 
   const colPath = args[1];
   if (!colPath) {
-    console.error('Usage: localpost run <collection.json> [-e <environment.json>] [-n <iterations>]');
+    console.error('Usage: DevForgeWorkbench run <collection.json> [-e <environment.json>] [-n <iterations>]');
     process.exit(1);
   }
   const envIdx = args.indexOf('-e');
@@ -216,7 +216,7 @@ import(pathToFileURL(entry).href).catch((err) => {
     iterations,
   });
 
-  console.log(`\nLocalPost CLI Runner — ${result.collectionName}`);
+  console.log(`\DevForge-Workbench CLI Runner — ${result.collectionName}`);
   console.log(
     `Requests: ${result.totalRequests} | Tests: ${result.passedTests}/${result.totalTests} passed | Duration: ${result.durationMs}ms\n`
   );
@@ -268,8 +268,8 @@ import(pathToFileURL(entry).href).catch((err) => {
 }
 
 const __dirname =
-  typeof __LOCALPOST_EMBEDDED_HTML__ === 'string' &&
-    __LOCALPOST_EMBEDDED_HTML__.length > 0
+  typeof __DEV_FORGE_EMBEDDED_HTML__ === 'string' &&
+    __DEV_FORGE_EMBEDDED_HTML__.length > 0
     ? process.cwd()
     : path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 4310);
@@ -797,7 +797,7 @@ app.get<{ Querystring: { folderPath: string; stripSecrets?: string } }>(
         : vars;
 
     const bundle: WorkspaceExportBundle = {
-      format: 'localpost-workspace-v1',
+      format: 'DevForgeWorkbench-workspace-v1',
       exportedAt: new Date().toISOString(),
       projectName: project.name,
       settings: project.settings,
@@ -819,8 +819,8 @@ app.post<{ Body: { folderPath: string; content: string } }>(
   async (req, reply) => {
     try {
       const bundle = JSON.parse(req.body.content) as WorkspaceExportBundle;
-      if (bundle?.format !== 'localpost-workspace-v1') {
-        return reply.code(400).send({ error: 'Invalid LocalPost workspace bundle' });
+      if (bundle?.format !== 'DevForgeWorkbench-workspace-v1') {
+        return reply.code(400).send({ error: 'Invalid DevForgeWorkbench workspace bundle' });
       }
       const project = await ensureProjectFolder(req.body.folderPath, bundle.projectName);
       for (const col of bundle.collections ?? []) {
@@ -1427,7 +1427,7 @@ app.get<{ Querystring: { code?: string; state?: string; error?: string; error_de
       sess.accessToken = String(data.access_token);
       return reply
         .type('text/html')
-        .send('<h3>OAuth 2.0 Authorization Complete! You may close this tab and return to LocalPost.</h3><script>setTimeout(()=>window.close(),1000);</script>');
+        .send('<h3>OAuth 2.0 Authorization Complete! You may close this tab and return to DevForgeWorkbench.</h3><script>setTimeout(()=>window.close(),1000);</script>');
     } catch (err) {
       sess.status = 'error';
       sess.error = err instanceof Error ? err.message : 'Token exchange failed';
@@ -1941,9 +1941,9 @@ app.all('/mcp', async (req, reply) => {
   const sessionId = req.headers['mcp-session-id'] as string | undefined;
   let transport = sessionId ? mcpServerTransports.get(sessionId) : undefined;
   if (!transport) {
-    const [{ StreamableHTTPServerTransport }, { createLocalPostMcpServer }] = await Promise.all([
+    const [{ StreamableHTTPServerTransport }, { createDevForgeMcpServer }] = await Promise.all([
       import('@modelcontextprotocol/sdk/server/streamableHttp.js'),
-      import('./localpostMcpServer.js'),
+      import('./devForgeMcpServer.js'),
     ]);
     transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: () => randomUUID(),
@@ -1955,7 +1955,7 @@ app.all('/mcp', async (req, reply) => {
       const sid = transport?.sessionId;
       if (sid) mcpServerTransports.delete(sid);
     };
-    const mcpServer = createLocalPostMcpServer();
+    const mcpServer = createDevForgeMcpServer();
     await mcpServer.connect(transport);
   }
   reply.hijack();
@@ -2175,7 +2175,7 @@ function findAvailablePort(startPort: number): Promise<number> {
 }
 
 function openBrowserUrl(url: string): void {
-  if (process.env.LOCALPOST_NO_OPEN === '1') return;
+  if (process.env.DEV_FORGE_NO_OPEN === '1') return;
   if (process.platform === 'win32') {
     exec(`start "" "${url}"`);
   } else if (process.platform === 'darwin') {
@@ -2189,15 +2189,15 @@ async function startServer() {
   if (await maybeRunCli()) return;
 
   // Serve embedded single-file HTML if bundled, otherwise serve dist/client
-  if (typeof __LOCALPOST_EMBEDDED_HTML__ === 'string' && __LOCALPOST_EMBEDDED_HTML__.length > 0) {
+  if (typeof __DEV_FORGE_EMBEDDED_HTML__ === 'string' && __DEV_FORGE_EMBEDDED_HTML__.length > 0) {
     app.get('/', async (_req, reply) => {
-      return reply.type('text/html; charset=utf-8').send(__LOCALPOST_EMBEDDED_HTML__);
+      return reply.type('text/html; charset=utf-8').send(__DEV_FORGE_EMBEDDED_HTML__);
     });
     app.setNotFoundHandler(async (req, reply) => {
       if (req.url.startsWith('/api')) {
         return reply.code(404).send({ error: 'Not found' });
       }
-      return reply.type('text/html; charset=utf-8').send(__LOCALPOST_EMBEDDED_HTML__);
+      return reply.type('text/html; charset=utf-8').send(__DEV_FORGE_EMBEDDED_HTML__);
     });
   } else {
     const clientDistDir = path.resolve(__dirname, '../client');
@@ -2225,8 +2225,8 @@ async function startServer() {
     const noOpen = cliArgs.includes('--no-open');
     const basePort = cliPort ?? PORT;
     const isBundled =
-      (typeof __LOCALPOST_EMBEDDED_HTML__ === 'string' &&
-        __LOCALPOST_EMBEDDED_HTML__.length > 0) ||
+      (typeof __DEV_FORGE_EMBEDDED_HTML__ === 'string' &&
+        __DEV_FORGE_EMBEDDED_HTML__.length > 0) ||
       process.env.DEVFORGE_PACKAGED === '1';
     const chosenPort =
       cliPort || process.env.PORT || !isBundled

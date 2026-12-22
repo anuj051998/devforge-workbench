@@ -416,7 +416,7 @@ export interface GrpcServiceInfo {
 }
 
 export interface WorkspaceExportBundle {
-  format: 'localpost-workspace-v1';
+  format: 'DevForgeWorkbench-workspace-v1';
   exportedAt: string;
   projectName: string;
   settings: ProjectSettings;

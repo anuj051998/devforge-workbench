@@ -38,7 +38,7 @@ afterEach(async () => {
   await apiJson(`${ctx.srv.baseUrl}/api/mcp/dummy/stop`, {
     method: 'POST',
     body: '{}',
-  }).catch(() => {});
+  }).catch(() => { });
 });
 
 after(async () => {
@@ -74,9 +74,9 @@ test('Scenarios 1-4: Dummy MCP status, custom port start/stop, UI Demo & Stop bu
   // Scenario 3: UI Demo button starts Dummy MCP on :4312, connects, and shows Stop button
   await mountMcpPage(ctx.srv.workspaceDir);
   await h.clickButton('Demo');
-  const textAfterDemo = await waitForText('Connected: LocalPost Dummy MCP (1.0.0)');
+  const textAfterDemo = await waitForText('Connected: DevForgeWorkbench Dummy MCP (1.0.0)');
   assert.ok(
-    textAfterDemo.includes('Connected: LocalPost Dummy MCP (1.0.0)'),
+    textAfterDemo.includes('Connected: DevForgeWorkbench Dummy MCP (1.0.0)'),
     `Expected connected banner after Demo click, got: ${textAfterDemo.slice(0, 300)}`
   );
   const stopBtn = h.findButton('Stop');
@@ -119,7 +119,7 @@ test('Scenarios 15-18: Connect, Disconnect, Restart, and HTTP unreachable error'
   await h.clickButton('Connect');
   await flushPromises(12);
   let text = h.getContainer().textContent ?? '';
-  assert.ok(text.includes('Connected: LocalPost Dummy MCP (1.0.0)'));
+  assert.ok(text.includes('Connected: DevForgeWorkbench Dummy MCP (1.0.0)'));
   assert.ok(text.includes('Tools (3)'));
   assert.ok(text.includes('Resources (2)'));
   assert.ok(text.includes('Prompts (1)'));
@@ -128,7 +128,7 @@ test('Scenarios 15-18: Connect, Disconnect, Restart, and HTTP unreachable error'
   await h.clickButton('Restart');
   await flushPromises(12);
   text = h.getContainer().textContent ?? '';
-  assert.ok(text.includes('Connected: LocalPost Dummy MCP (1.0.0)'));
+  assert.ok(text.includes('Connected: DevForgeWorkbench Dummy MCP (1.0.0)'));
 
   // Scenario 16: Disconnect
   await h.clickButton('Disconnect');

@@ -70,7 +70,7 @@ export async function startTempE2eServer(prefix = 'devforge-e2e-tools-'): Promis
       ...process.env,
       PORT: String(port),
       DEVFORGE_DATA_DIR: dataDir,
-      LOCALPOST_NO_OPEN: '1',
+      DEV_FORGE_NO_OPEN: '1',
     },
     stdio: 'pipe',
   });
@@ -83,7 +83,7 @@ export async function startTempE2eServer(prefix = 'devforge-e2e-tools-'): Promis
     });
   } catch (err) {
     proc.kill();
-    await fs.rm(tmpRoot, { recursive: true, force: true }).catch(() => {});
+    await fs.rm(tmpRoot, { recursive: true, force: true }).catch(() => { });
     throw err;
   }
 
@@ -97,7 +97,7 @@ export async function startTempE2eServer(prefix = 'devforge-e2e-tools-'): Promis
     stop: async () => {
       proc.kill();
       await new Promise((r) => setTimeout(r, 200));
-      await fs.rm(tmpRoot, { recursive: true, force: true }).catch(() => {});
+      await fs.rm(tmpRoot, { recursive: true, force: true }).catch(() => { });
     },
   };
 }

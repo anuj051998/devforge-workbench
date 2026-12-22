@@ -107,15 +107,15 @@ function PreviewNode({
   const entries = Array.isArray(value)
     ? value.map((v, i) => [String(i), v, `${path}[${i}]`] as const)
     : Object.entries(value as Record<string, unknown>).map(
-        ([k, v]) =>
-          [
-            k,
-            v,
-            /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(k)
-              ? `${path}.${k}`
-              : `${path}[${JSON.stringify(k)}]`,
-          ] as const
-      );
+      ([k, v]) =>
+        [
+          k,
+          v,
+          /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(k)
+            ? `${path}.${k}`
+            : `${path}[${JSON.stringify(k)}]`,
+        ] as const
+    );
 
   return (
     <div className="font-mono text-xs">
@@ -168,7 +168,7 @@ function PreviewNode({
 export function JsonPreviewPanel() {
   const { notify } = useToast();
   const [input, setInput] = useState(
-    '{\n  "app": "LocalPost",\n  "version": "1.0.0",\n  "features": ["HTTP", "Flows", "MCP", "Tools"],\n  "config": {\n    "offline": true,\n    "port": 4310,\n    "auth": { "type": "bearer", "expiresIn": 3600 }\n  }\n}'
+    '{\n  "app": "DevForgeWorkbench",\n  "version": "1.0.0",\n  "features": ["HTTP", "Flows", "MCP", "Tools"],\n  "config": {\n    "offline": true,\n    "port": 4310,\n    "auth": { "type": "bearer", "expiresIn": 3600 }\n  }\n}'
   );
   const [search, setSearch] = useState('');
   const [expandState, setExpandState] = useState<{ key: number; open: boolean }>({
@@ -316,27 +316,27 @@ export function JsonPreviewPanel() {
         }
         right={
           <div className="flex h-full flex-col overflow-auto p-3">
-          {error ? (
-            <div className="rounded border border-rose-500/40 bg-rose-500/10 p-3 font-mono text-xs text-rose-300">
-              {error}
-            </div>
-          ) : (
-            <div className="rounded-lg border border-zinc-800 bg-zinc-900/30 p-3">
-              <PreviewNode
-                label="root"
-                value={parsed}
-                path="$"
-                depth={0}
-                expandAllKey={expandState.key}
-                defaultExpanded={expandState.open}
-                searchLower={search.trim().toLowerCase()}
-                onCopyPath={(p) => {
-                  navigator.clipboard.writeText(p);
-                  notify(`Copied path ${p}`, 'success');
-                }}
-              />
-            </div>
-          )}
+            {error ? (
+              <div className="rounded border border-rose-500/40 bg-rose-500/10 p-3 font-mono text-xs text-rose-300">
+                {error}
+              </div>
+            ) : (
+              <div className="rounded-lg border border-zinc-800 bg-zinc-900/30 p-3">
+                <PreviewNode
+                  label="root"
+                  value={parsed}
+                  path="$"
+                  depth={0}
+                  expandAllKey={expandState.key}
+                  defaultExpanded={expandState.open}
+                  searchLower={search.trim().toLowerCase()}
+                  onCopyPath={(p) => {
+                    navigator.clipboard.writeText(p);
+                    notify(`Copied path ${p}`, 'success');
+                  }}
+                />
+              </div>
+            )}
           </div>
         }
       />

@@ -138,7 +138,7 @@ test('E2E HTTP Studio: History, Cookies round-trip, Import/Export & Error States
     `${ctx.srv.baseUrl}/api/export/workspace?folderPath=${encodeURIComponent(ctx.srv.workspaceDir)}`
   );
   assert.equal(expWs.status, 200);
-  assert.equal(expWs.data.format, 'localpost-workspace-v1');
+  assert.equal(expWs.data.format, 'DevForgeWorkbench-workspace-v1');
 
   // 4) Error states: 404, 500, unreachable port (ERR Network Error), and 400 on invalid import
   const res404 = await execLive(ctx, makeRequest(ctx.targetBaseUrl, { url: `${ctx.targetBaseUrl}/status/404` }));

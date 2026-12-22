@@ -143,16 +143,16 @@ async function findBrowserExecutable(): Promise<string | null> {
   const candidates =
     process.platform === 'win32'
       ? [
-          'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-          'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
-          'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
-          'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
-        ]
+        'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+        'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+        'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+        'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+      ]
       : process.platform === 'darwin'
         ? [
-            '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-            '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
-          ]
+          '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+          '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+        ]
         : ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/microsoft-edge'];
 
   for (const p of candidates) {
@@ -182,7 +182,7 @@ export async function launchInspectorBrowser(opts: {
     };
   }
 
-  const profileDir = path.join(os.tmpdir(), `localpost-cdp-profile-${port}`);
+  const profileDir = path.join(os.tmpdir(), `DevForgeWorkbench-cdp-profile-${port}`);
   await fs.mkdir(profileDir, { recursive: true });
 
   const args = [
@@ -710,11 +710,11 @@ export function exportRecordedAsHar() {
       bodySize: c.requestBody ? Buffer.byteLength(c.requestBody, 'utf8') : 0,
       ...(c.requestBody
         ? {
-            postData: {
-              mimeType: 'application/json',
-              text: c.requestBody,
-            },
-          }
+          postData: {
+            mimeType: 'application/json',
+            text: c.requestBody,
+          },
+        }
         : {}),
     },
     response: {

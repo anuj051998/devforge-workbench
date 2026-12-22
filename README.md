@@ -76,7 +76,7 @@ DevForge stores its configuration and default workspace in `./devforge-data/` in
 
 ### 2. Collections, Import & Non-Destructive **Fetch**
 - **Import (`Import` button)**: Supports **OpenAPI / Swagger** (JSON/YAML, URL or file), **Postman** Collections (`v2.0`/`v2.1`) & Environments, **Browser `.har`**, **Workspace Bundles**, and **cURL** commands.
-- **Remembered Import Source & Fetch**: When importing from an OpenAPI URL or entering a **Local File Path**, LocalPost remembers the source. Click **Fetch** in `CollectionEditor` at any time to pull newly added endpoints **without overwriting or deleting** your existing requests, headers, auth, or test scripts.
+- **Remembered Import Source & Fetch**: When importing from an OpenAPI URL or entering a **Local File Path**, DevForgeWorkbench remembers the source. Click **Fetch** in `CollectionEditor` at any time to pull newly added endpoints **without overwriting or deleting** your existing requests, headers, auth, or test scripts.
 - **Export**: Export any collection as **OpenAPI JSON**, **Typed TypeScript SDK** (`.sdk.ts`), **Node.js Stub Server** (`.server.mjs`), or **`.http` file** (`Export .http`).
 
 ### 3. API Flows (Visual Sequence Builder)
@@ -84,8 +84,8 @@ DevForge stores its configuration and default workspace in `./devforge-data/` in
 - Use **⚡ Auto-Wire from Collection** to automatically detect tokens/IDs produced by earlier responses and wire `{{variables}}` into subsequent steps.
 - Inspect every step's full `ResponseViewer` (body, preview, request/response headers, tests, and console logs) in the **Output** tab.
 
-### 4. MCP Studio & Built-in LocalPost Agent MCP
-- **Connect LocalPost MCP**: 1-click button in the MCP sidebar automatically enables the MCP feature if turned off and connects to the built-in server at `/mcp` (**23 tools** for AI agents).
+### 4. MCP Studio & Built-in DevForgeWorkbench Agent MCP
+- **Connect DevForgeWorkbench MCP**: 1-click button in the MCP sidebar automatically enables the MCP feature if turned off and connects to the built-in server at `/mcp` (**23 tools** for AI agents).
 - **External MCP Testing**: Connect to external `stdio`, `Streamable HTTP`, or legacy `SSE` MCP servers (including VM IPs with SSL verification disabled by default and an opt-in **Verify SSL certificates** toggle), auto-generate forms from tool JSON Schemas, inspect results with **`RichJsonViewer`** (Pretty, Tree, Search, and inline JSON Query), browse Resources/Prompts, view live logs, and load-test MCP tools.
 
 ### 5. Local Mock Server & Stateful CRUD Engine

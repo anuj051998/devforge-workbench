@@ -16,7 +16,7 @@ import {
   stopProxyCapture,
 } from '../../src/server/proxyCapture.js';
 
-describe('Advanced LocalPost Features', () => {
+describe('Advanced DevForgeWorkbench Features', () => {
   it('detects breaking vs additive contract drift', () => {
     const baseline = { id: 1, email: 'a@b.com', role: 'admin' };
     const target = { id: '1', email: 'a@b.com', region: 'us-east' };
@@ -113,7 +113,7 @@ describe('Advanced LocalPost Features', () => {
         { headers: { Host: `127.0.0.1:${upPort}` } }
       );
       assert.equal(resp.status, 503);
-      assert.equal(resp.headers.get('x-localpost-chaos'), 'status');
+      assert.equal(resp.headers.get('x-DevForgeWorkbench-chaos'), 'status');
     } finally {
       setChaosRules([]);
       await stopProxyCapture();

@@ -35,12 +35,12 @@ const PROJECT_CATEGORIES: Array<{
   desc: string;
   Icon: typeof FolderOpen;
 }> = [
-  { id: 'folders', label: 'Folders & Storage', desc: 'Open or switch project folders', Icon: FolderOpen },
-  { id: 'defaults', label: 'Network & Defaults', desc: 'SSL, headers, auth & scripts', Icon: Sliders },
-  { id: 'mtls', label: 'mTLS Certificates', desc: 'Client PEM / PFX certificates', Icon: Shield },
-  { id: 'runtime', label: 'Mock & Cookies', desc: 'Local mock server & cookie jar', Icon: Server },
-  { id: 'export', label: 'Export Workspace', desc: 'Bundle collections & envs', Icon: Download },
-];
+    { id: 'folders', label: 'Folders & Storage', desc: 'Open or switch project folders', Icon: FolderOpen },
+    { id: 'defaults', label: 'Network & Defaults', desc: 'SSL, headers, auth & scripts', Icon: Sliders },
+    { id: 'mtls', label: 'mTLS Certificates', desc: 'Client PEM / PFX certificates', Icon: Shield },
+    { id: 'runtime', label: 'Mock & Cookies', desc: 'Local mock server & cookie jar', Icon: Server },
+    { id: 'export', label: 'Export Workspace', desc: 'Bundle collections & envs', Icon: Download },
+  ];
 
 export function ProjectsPage({
   config,
@@ -86,8 +86,8 @@ export function ProjectsPage({
   const { notify } = useToast();
 
   useEffect(() => {
-    api.getMockStatus().then(setMockStatus).catch(() => {});
-    api.getCookies(project.folderPath).then((r) => setCookies(r.cookies)).catch(() => {});
+    api.getMockStatus().then(setMockStatus).catch(() => { });
+    api.getCookies(project.folderPath).then((r) => setCookies(r.cookies)).catch(() => { });
   }, [project.folderPath]);
 
   const handleBrowse = async () => {
@@ -167,11 +167,10 @@ export function ProjectsPage({
                 key={id}
                 type="button"
                 onClick={() => setCategory(id)}
-                className={`flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition ${
-                  active
+                className={`flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition ${active
                     ? 'bg-indigo-500/15 text-indigo-300 ring-1 ring-indigo-500/40'
                     : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
-                }`}
+                  }`}
               >
                 <Icon className="mt-0.5 h-4 w-4 shrink-0" />
                 <div className="min-w-0">
@@ -581,7 +580,7 @@ export function ProjectsPage({
                       Import Workspace JSON
                       <input
                         type="file"
-                        accept=".json,.localpost.json"
+                        accept=".json,.DevForgeWorkbench.json"
                         className="hidden"
                         onChange={async (e) => {
                           const file = e.target.files?.[0];

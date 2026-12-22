@@ -323,11 +323,10 @@ export function BrowserRecorderPanel({ project }: { project: ProjectData }) {
                     key={t.id}
                     type="button"
                     onClick={() => void handleStartTab(t.id)}
-                    className={`flex max-w-xs items-center gap-1.5 rounded-md border px-2.5 py-1 text-left text-xs transition ${
-                      isActive
+                    className={`flex max-w-xs items-center gap-1.5 rounded-md border px-2.5 py-1 text-left text-xs transition ${isActive
                         ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
                         : 'border-zinc-800 bg-zinc-900 text-zinc-200 hover:border-indigo-500/50'
-                    }`}
+                      }`}
                   >
                     {isActive ? (
                       <Activity className="h-3 w-3 shrink-0 text-emerald-400" />
@@ -351,18 +350,16 @@ export function BrowserRecorderPanel({ project }: { project: ProjectData }) {
             <button
               type="button"
               onClick={() => setViewTab('http')}
-              className={`px-2 py-0.5 text-[11px] font-medium ${
-                viewTab === 'http' ? 'bg-indigo-600 text-white' : 'text-zinc-400'
-              }`}
+              className={`px-2 py-0.5 text-[11px] font-medium ${viewTab === 'http' ? 'bg-indigo-600 text-white' : 'text-zinc-400'
+                }`}
             >
               HTTP ({status?.stats.total ?? 0})
             </button>
             <button
               type="button"
               onClick={() => setViewTab('ws')}
-              className={`px-2 py-0.5 text-[11px] font-medium ${
-                viewTab === 'ws' ? 'bg-indigo-600 text-white' : 'text-zinc-400'
-              }`}
+              className={`px-2 py-0.5 text-[11px] font-medium ${viewTab === 'ws' ? 'bg-indigo-600 text-white' : 'text-zinc-400'
+                }`}
             >
               WS ({status?.wsFrames?.length ?? 0})
             </button>
@@ -515,7 +512,7 @@ export function BrowserRecorderPanel({ project }: { project: ProjectData }) {
       {/* Recorded Calls & Inspector */}
       <ResizableSplit
         defaultRatio={45}
-        storageKey="localpost.browserRecorder.split"
+        storageKey="DevForgeWorkbench.browserRecorder.split"
         left={
           <div className="flex h-full flex-col overflow-y-auto bg-zinc-950">
             {viewTab === 'ws' ? (
@@ -563,11 +560,10 @@ export function BrowserRecorderPanel({ project }: { project: ProjectData }) {
                     key={c.id}
                     type="button"
                     onClick={() => setSelectedCallId(c.id)}
-                    className={`flex w-full flex-col gap-1 border-b border-zinc-900 px-3 py-2 text-left text-xs transition ${
-                      selectedCall?.id === c.id
+                    className={`flex w-full flex-col gap-1 border-b border-zinc-900 px-3 py-2 text-left text-xs transition ${selectedCall?.id === c.id
                         ? 'bg-indigo-500/20 text-indigo-200'
                         : 'hover:bg-zinc-900/70'
-                    }`}
+                      }`}
                   >
                     <div className="flex w-full items-center justify-between gap-2">
                       <div className="flex min-w-0 flex-1 items-center gap-1.5">

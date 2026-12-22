@@ -67,12 +67,12 @@ export function MonitorsPage({ project }: { project: ProjectData }) {
                 <InfoHint
                   title="How Scheduled Monitors Work"
                   align="left"
-                  description="Monitors run any Collection or API Flow locally on your chosen interval (1m–60m) while LocalPost is running, recording pass/fail status and latency."
+                  description="Monitors run any Collection or API Flow locally on your chosen interval (1m–60m) while DevForgeWorkbench is running, recording pass/fail status and latency."
                   example={'Interval: 5m -> runs all requests & pm.test assertions every 5 minutes'}
                 />
               </h1>
               <p className="text-zinc-500">
-                Run collections or API flows automatically on a local schedule while LocalPost is open.
+                Run collections or API flows automatically on a local schedule while DevForgeWorkbench is open.
               </p>
             </div>
           </div>
@@ -108,114 +108,114 @@ export function MonitorsPage({ project }: { project: ProjectData }) {
                   m.name.toLowerCase().includes(monFilter.trim().toLowerCase())
               )
               .map((m) => (
-              <div
-                key={m.id}
-                className="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/30 p-3"
-              >
-                <ToggleSwitch
-                  checked={m.enabled}
-                  ariaLabel="Enable scheduled run"
-                  onChange={(enabled) =>
-                    persist(
-                      monitors.map((x) =>
-                        x.id === m.id ? { ...x, enabled } : x
-                      )
-                    )
-                  }
-                />
-                <input
-                  type="text"
-                  value={m.name}
-                  onChange={(e) =>
-                    persist(
-                      monitors.map((x) =>
-                        x.id === m.id ? { ...x, name: e.target.value } : x
-                      )
-                    )
-                  }
-                  className="w-40 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-semibold text-zinc-100"
-                />
-                <AppSelect
-                  ariaLabel="Monitor target type"
-                  value={m.targetType}
-                  onValueChange={(val) => {
-                    const targetType = val as 'collection' | 'flow';
-                    const targetId =
-                      targetType === 'collection'
-                        ? (project.collections[0]?.id ?? '')
-                        : (flows[0]?.id ?? '');
-                    persist(
-                      monitors.map((x) =>
-                        x.id === m.id ? { ...x, targetType, targetId } : x
-                      )
-                    );
-                  }}
-                  options={[
-                    { value: 'collection', label: 'Collection' },
-                    { value: 'flow', label: 'API Flow' },
-                  ]}
-                  className="min-w-[120px]"
-                />
-                <AppSelect
-                  ariaLabel="Monitor target"
-                  value={m.targetId}
-                  onValueChange={(val) =>
-                    persist(
-                      monitors.map((x) =>
-                        x.id === m.id ? { ...x, targetId: val } : x
-                      )
-                    )
-                  }
-                  options={(m.targetType === 'collection' ? project.collections : flows).map((t) => ({
-                    value: t.id,
-                    label: t.name,
-                  }))}
-                  className="flex-1"
-                />
-                <label className="flex items-center gap-1 text-zinc-400">
-                  Every
-                  <input
-                    type="number"
-                    min={10}
-                    max={3600}
-                    value={m.intervalSec}
-                    onChange={(e) =>
+                <div
+                  key={m.id}
+                  className="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/30 p-3"
+                >
+                  <ToggleSwitch
+                    checked={m.enabled}
+                    ariaLabel="Enable scheduled run"
+                    onChange={(enabled) =>
                       persist(
                         monitors.map((x) =>
-                          x.id === m.id
-                            ? { ...x, intervalSec: Number(e.target.value) || 60 }
-                            : x
+                          x.id === m.id ? { ...x, enabled } : x
                         )
                       )
                     }
-                    className="w-16 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 font-mono text-zinc-100"
                   />
-                  s
-                </label>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const res = await api.runMonitorOnce(project.folderPath, m);
-                    setRuns(res.runs);
-                    notify(
-                      `${m.name}: ${res.record.summary}`,
-                      res.record.ok ? 'success' : 'error'
-                    );
-                  }}
-                  className="inline-flex items-center gap-1 rounded bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-500"
-                >
-                  <Play className="h-3 w-3 fill-current" />
-                  Run Now
-                </button>
-                <button
-                  type="button"
-                  onClick={() => persist(monitors.filter((x) => x.id !== m.id))}
-                  className="rounded p-1.5 text-zinc-500 hover:text-rose-400"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            ))
+                  <input
+                    type="text"
+                    value={m.name}
+                    onChange={(e) =>
+                      persist(
+                        monitors.map((x) =>
+                          x.id === m.id ? { ...x, name: e.target.value } : x
+                        )
+                      )
+                    }
+                    className="w-40 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-semibold text-zinc-100"
+                  />
+                  <AppSelect
+                    ariaLabel="Monitor target type"
+                    value={m.targetType}
+                    onValueChange={(val) => {
+                      const targetType = val as 'collection' | 'flow';
+                      const targetId =
+                        targetType === 'collection'
+                          ? (project.collections[0]?.id ?? '')
+                          : (flows[0]?.id ?? '');
+                      persist(
+                        monitors.map((x) =>
+                          x.id === m.id ? { ...x, targetType, targetId } : x
+                        )
+                      );
+                    }}
+                    options={[
+                      { value: 'collection', label: 'Collection' },
+                      { value: 'flow', label: 'API Flow' },
+                    ]}
+                    className="min-w-[120px]"
+                  />
+                  <AppSelect
+                    ariaLabel="Monitor target"
+                    value={m.targetId}
+                    onValueChange={(val) =>
+                      persist(
+                        monitors.map((x) =>
+                          x.id === m.id ? { ...x, targetId: val } : x
+                        )
+                      )
+                    }
+                    options={(m.targetType === 'collection' ? project.collections : flows).map((t) => ({
+                      value: t.id,
+                      label: t.name,
+                    }))}
+                    className="flex-1"
+                  />
+                  <label className="flex items-center gap-1 text-zinc-400">
+                    Every
+                    <input
+                      type="number"
+                      min={10}
+                      max={3600}
+                      value={m.intervalSec}
+                      onChange={(e) =>
+                        persist(
+                          monitors.map((x) =>
+                            x.id === m.id
+                              ? { ...x, intervalSec: Number(e.target.value) || 60 }
+                              : x
+                          )
+                        )
+                      }
+                      className="w-16 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 font-mono text-zinc-100"
+                    />
+                    s
+                  </label>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await api.runMonitorOnce(project.folderPath, m);
+                      setRuns(res.runs);
+                      notify(
+                        `${m.name}: ${res.record.summary}`,
+                        res.record.ok ? 'success' : 'error'
+                      );
+                    }}
+                    className="inline-flex items-center gap-1 rounded bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-500"
+                  >
+                    <Play className="h-3 w-3 fill-current" />
+                    Run Now
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => persist(monitors.filter((x) => x.id !== m.id))}
+                    className="rounded p-1.5 text-zinc-500 hover:text-rose-400"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))
           )}
         </div>
 

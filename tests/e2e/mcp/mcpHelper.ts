@@ -18,7 +18,7 @@ if (env.win.Range && !env.win.Range.prototype.getClientRects) {
   env.win.Range.prototype.getClientRects = (() => ({
     length: 0,
     item: () => null,
-    [Symbol.iterator]: function* () {},
+    [Symbol.iterator]: function* () { },
   })) as unknown as typeof env.win.Range.prototype.getClientRects;
   env.win.Range.prototype.getBoundingClientRect = (() =>
     new env.win.DOMRect(0, 0, 0, 0)) as unknown as typeof env.win.Range.prototype.getBoundingClientRect;
@@ -144,7 +144,7 @@ export async function startAndConnectDemo(
 
   const profile: McpServerProfile = {
     id: crypto.randomUUID(),
-    name: 'LocalPost Dummy MCP',
+    name: 'DevForgeWorkbench Dummy MCP',
     transport: 'http',
     url: dummyRes.data.url,
     headers: [],
@@ -158,7 +158,7 @@ export async function startAndConnectDemo(
   await h.clickButton('Connect');
   await flushPromises(12);
   assert.ok(
-    h.getContainer().textContent?.includes('Connected: LocalPost Dummy MCP'),
+    h.getContainer().textContent?.includes('Connected: DevForgeWorkbench Dummy MCP'),
     'Expected Dummy MCP to connect'
   );
   return { port: dummyRes.data.port, url: dummyRes.data.url };

@@ -59,9 +59,9 @@ async function resolveProject(folderPath?: string) {
   return { config, project, activeEnv };
 }
 
-export function createLocalPostMcpServer(): McpServer {
+export function createDevForgeMcpServer(): McpServer {
   const server = new McpServer({
-    name: 'LocalPost MCP Server',
+    name: 'DevForgeWorkbench MCP Server',
     version: '0.1.0',
   });
 
@@ -70,7 +70,7 @@ export function createLocalPostMcpServer(): McpServer {
     'get_workspace',
     {
       description:
-        'Inspect the active LocalPost project (collections, requests, environments, and folder path).',
+        'Inspect the active DevForgeWorkbench project (collections, requests, environments, and folder path).',
       inputSchema: {
         folderPath: z.string().optional().describe('Optional project folder path'),
       },
@@ -107,7 +107,7 @@ export function createLocalPostMcpServer(): McpServer {
   server.registerTool(
     'create_collection',
     {
-      description: 'Create a new HTTP collection in the LocalPost workspace.',
+      description: 'Create a new HTTP collection in the DevForgeWorkbench workspace.',
       inputSchema: {
         name: z.string().describe('Collection name'),
         description: z.string().optional(),
@@ -327,7 +327,7 @@ export function createLocalPostMcpServer(): McpServer {
     'run_collection',
     {
       description:
-        'Run an entire LocalPost collection (or folder) and return pass/fail test counts and per-request timings.',
+        'Run an entire DevForgeWorkbench collection (or folder) and return pass/fail test counts and per-request timings.',
       inputSchema: {
         collectionId: z.string(),
         folderId: z.string().optional(),
@@ -421,17 +421,17 @@ export function createLocalPostMcpServer(): McpServer {
       const mapStep = (raw: Record<string, unknown>): FlowStep => {
         const extractions = Array.isArray(raw.extractions)
           ? (
-              raw.extractions as Array<{
-                varName: string;
-                source: 'body' | 'header' | 'status';
-                path: string;
-              }>
-            ).map((ex) => ({
-              id: randomUUID(),
-              varName: ex.varName,
-              source: ex.source,
-              path: ex.path,
-            }))
+            raw.extractions as Array<{
+              varName: string;
+              source: 'body' | 'header' | 'status';
+              path: string;
+            }>
+          ).map((ex) => ({
+            id: randomUUID(),
+            varName: ex.varName,
+            source: ex.source,
+            path: ex.path,
+          }))
           : [];
         return {
           id: randomUUID(),
@@ -584,7 +584,7 @@ export function createLocalPostMcpServer(): McpServer {
   server.registerTool(
     'export_openapi',
     {
-      description: 'Export a LocalPost collection as an OpenAPI 3.0.3 JSON specification.',
+      description: 'Export a DevForgeWorkbench collection as an OpenAPI 3.0.3 JSON specification.',
       inputSchema: {
         collectionId: z.string(),
         folderPath: z.string().optional(),
@@ -648,7 +648,7 @@ export function createLocalPostMcpServer(): McpServer {
   server.registerTool(
     'stop_mock_server',
     {
-      description: 'Stop the running LocalPost mock server.',
+      description: 'Stop the running DevForgeWorkbench mock server.',
       inputSchema: {},
     },
     async () => {
