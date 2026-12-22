@@ -150,6 +150,127 @@ function buildSideBySide(lines: string[]): SideBySideRow[] {
   return rows;
 }
 
+export interface JsonDiffEntry {
+  path: string;
+  kind: 'added' | 'removed' | 'changed';
+  before?: unknown;
+  after?: unknown;
+}
+
+/** Recursively computes exact structural differences between two JSON-like values. */
+export function computeJsonDiffEntries(
+  left: unknown,
+  right: unknown,
+  basePath = '$',
+  maxEntries = 200
+): JsonDiffEntry[] {
+  const entries: JsonDiffEntry[] = [];
+
+  const walk = (a: unknown, b: unknown, p: string) => {
+    if (entries.length >= maxEntries) return;
+    if (Object.is(a, b)) return;
+
+    const aIsArr = Array.isArray(a);
+    const bIsArr = Array.isArray(b);
+    if (aIsArr && bIsArr) {
+      const len = Math.max(a.length, b.length);
+      for (let i = 0; i < len && entries.length < maxEntries; i++) {
+        const itemPath = `${p}[${i}]`;
+        if (i >= a.length) {
+          entries.push({ path: itemPath, kind: 'added', after: b[i] });
+        } else if (i >= b.length) {
+          entries.push({ path: itemPath, kind: 'removed', before: a[i] });
+        } else {
+          walk(a[i], b[i], itemPath);
+        }
+      }
+      return;
+    }
+
+    const aIsObj = a !== null && typeof a === 'object' && !aIsArr;
+    const bIsObj = b !== null && typeof b === 'object' && !bIsArr;
+    if (aIsObj && bIsObj) {
+      const aObj = a as Record<string, unknown>;
+      const bObj = b as Record<string, unknown>;
+      const keys = Array.from(new Set([...Object.keys(aObj), ...Object.keys(bObj)])).sort();
+      for (const k of keys) {
+        if (entries.length >= maxEntries) break;
+        const childPath = p === '$' ? k : `${p}.${k}`;
+        const hasA = Object.prototype.hasOwnProperty.call(aObj, k);
+        const hasB = Object.prototype.hasOwnProperty.call(bObj, k);
+        if (!hasA) {
+          entries.push({ path: childPath, kind: 'added', after: bObj[k] });
+        } else if (!hasB) {
+          entries.push({ path: childPath, kind: 'removed', before: aObj[k] });
+        } else {
+          walk(aObj[k], bObj[k], childPath);
+        }
+      }
+      return;
+    }
+
+    entries.push({ path: p, kind: 'changed', before: a, after: b });
+  };
+
+  walk(left, right, basePath);
+  return entries;
+}
+
+/** Builds a unified diff string (`diff --git ...`) between two text payloads for DiffViewer. */
+export function buildUnifiedDiff(
+  leftText: string,
+  rightText: string,
+  label = 'compare.json'
+): string {
+  if (leftText === rightText) return '';
+  const a = leftText.split(/\r?\n/);
+  const b = rightText.split(/\r?\n/);
+  const header = `diff --git a/${label} b/${label}\n@@ -1,${a.length} +1,${b.length} @@`;
+
+  if (a.length * b.length <= 250_000) {
+    const m = a.length;
+    const n = b.length;
+    const dp: Int32Array[] = Array.from({ length: m + 1 }, () => new Int32Array(n + 1));
+    for (let i = m - 1; i >= 0; i--) {
+      for (let j = n - 1; j >= 0; j--) {
+        dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+      }
+    }
+    const body: string[] = [];
+    let i = 0;
+    let j = 0;
+    while (i < m && j < n) {
+      if (a[i] === b[j]) {
+        body.push(` ${a[i]}`);
+        i++;
+        j++;
+      } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+        body.push(`-${a[i]}`);
+        i++;
+      } else {
+        body.push(`+${b[j]}`);
+        j++;
+      }
+    }
+    while (i < m) body.push(`-${a[i++]}`);
+    while (j < n) body.push(`+${b[j++]}`);
+    return `${header}\n${body.join('\n')}`;
+  }
+
+  // Fallback for very large payloads (>250k cell matrix)
+  const maxLen = Math.max(a.length, b.length);
+  const body: string[] = [];
+  for (let k = 0; k < maxLen; k++) {
+    if (a[k] === b[k]) {
+      body.push(` ${a[k] ?? ''}`);
+    } else {
+      if (k < a.length) body.push(`-${a[k]}`);
+      if (k < b.length) body.push(`+${b[k]}`);
+    }
+  }
+  return `${header}\n${body.join('\n')}`;
+}
+
 const DEFAULT_DIFF_LINE_LIMIT = 200;
 
 /** Syntax-highlighted unified & side-by-side diff viewer with collapsible per-file sections. */

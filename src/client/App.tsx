@@ -549,6 +549,16 @@ export function App() {
     setShowToolsMenu(false);
   };
 
+  const [visitedPages, setVisitedPages] = useState<Set<AppPage>>(() => new Set([page]));
+  useEffect(() => {
+    setVisitedPages((prev) => {
+      if (prev.has(page)) return prev;
+      const next = new Set(prev);
+      next.add(page);
+      return next;
+    });
+  }, [page]);
+
   useEffect(() => {
     const onHash = () => {
       setHashPath(window.location.hash.replace(/^#\/?/, '').toLowerCase() || 'http');
@@ -1434,72 +1444,113 @@ export function App() {
         </button>
       )}
 
-      {/* Route Views */}
-      {page !== 'http' ? (
+      {/* Route Views (keep-alive for visited stateful pages/tools so navigation preserves state & connections) */}
+      <div className={page !== 'http' ? 'flex flex-1 min-h-0 overflow-hidden' : 'hidden'}>
         <Suspense fallback={<LoadingSpinner label="Loading module..." />}>
-          {page === 'home' ? (
-            <HomePage onNavigate={navigate} />
-          ) : page === 'about' ? (
-            <AboutPage onNavigate={navigate} />
-          ) : page === 'tools' ? (
-            <ToolsPage
-              project={project}
-              seed={toolsSeed}
-              activeRequest={activeTab?.tabType === 'request' ? activeTab.request : null}
-              isFullscreen={isFullscreen}
-              onToggleFullscreen={() => void toggleFullscreen()}
-            />
-          ) : page === 'flows' ? (
-            <FlowsPage
-              project={project}
-              onVisualizeFlow={(flowId) => {
-                setToolsSeed({ tab: 'diagrams', flowId, key: Date.now() });
-                navigate('tools');
-              }}
-            />
-          ) : page === 'mcp' ? (
-            <McpPage
-              folderPath={project.folderPath}
-              project={project}
-              onSelectEnvironment={async (envId) => {
-                const meta: ProjectMeta = {
-                  id: project.id,
-                  name: project.name,
-                  settings: project.settings,
-                  activeEnvironmentId: envId,
-                };
-                await api.saveProjectMeta(project.folderPath, meta);
-                setProject({ ...project, activeEnvironmentId: envId });
-              }}
-            />
-          ) : page === 'ws' ? (
-            <WsPage folderPath={project.folderPath} />
-          ) : page === 'grpc' ? (
-            <GrpcPage />
-          ) : page === 'runner' || page === 'dashboard' ? (
-            <RunnerPage project={project} />
-          ) : page === 'monitors' ? (
-            <MonitorsPage project={project} />
-          ) : page === 'mock' ? (
-            <MockPage
-              project={project}
-              onSaveCollection={async (updatedCol) => {
-                await api.saveCollection(project.folderPath, updatedCol);
-                setProject((prev) =>
-                  prev
-                    ? {
-                        ...prev,
-                        collections: prev.collections.map((c) =>
-                          c.id === updatedCol.id ? updatedCol : c
-                        ),
-                      }
-                    : prev
-                );
-              }}
-            />
-          ) : page === 'load-test' ? (
-            <LoadTestPage project={project} seed={loadTestSeed} />
-          ) : page === 'environments' ? (
+          {page === 'home' && <HomePage onNavigate={navigate} />}
+          {page === 'about' && <AboutPage onNavigate={navigate} />}
+
+          {visitedPages.has('tools') && (
+            <div className={page === 'tools' ? 'flex flex-1 min-h-0 overflow-hidden' : 'hidden'}>
+              <ToolsPage
+                project={project}
+                seed={toolsSeed}
+                activeRequest={activeTab?.tabType === 'request' ? activeTab.request : null}
+                isFullscreen={isFullscreen}
+                onToggleFullscreen={() => void toggleFullscreen()}
+              />
+            </div>
+          )}
+
+          {visitedPages.has('flows') && (
+            <div className={page === 'flows' ? 'flex flex-1 min-h-0 overflow-hidden' : 'hidden'}>
+              <FlowsPage
+                project={project}
+                onVisualizeFlow={(flowId) => {
+                  setToolsSeed({ tab: 'diagrams', flowId, key: Date.now() });
+                  navigate('tools');
+                }}
+              />
+            </div>
+          )}
+
+          {visitedPages.has('mcp') && (
+            <div className={page === 'mcp' ? 'flex flex-1 min-h-0 overflow-hidden' : 'hidden'}>
+              <McpPage
+                folderPath={project.folderPath}
+                project={project}
+                onSelectEnvironment={async (envId) => {
+                  const meta: ProjectMeta = {
+                    id: project.id,
+                    name: project.name,
+                    settings: project.settings,
+                    activeEnvironmentId: envId,
+                  };
+                  await api.saveProjectMeta(project.folderPath, meta);
+                  setProject({ ...project, activeEnvironmentId: envId });
+                }}
+              />
+            </div>
+          )}
+
+          {visitedPages.has('ws') && (
+            <div className={page === 'ws' ? 'flex flex-1 min-h-0 overflow-hidden' : 'hidden'}>
+              <WsPage folderPath={project.folderPath} />
+            </div>
+          )}
+
+          {visitedPages.has('grpc') && (
+            <div className={page === 'grpc' ? 'flex flex-1 min-h-0 overflow-hidden' : 'hidden'}>
+              <GrpcPage />
+            </div>
+          )}
+
+          {(visitedPages.has('runner') || visitedPages.has('dashboard')) && (
+            <div
+              className={
+                page === 'runner' || page === 'dashboard'
+                  ? 'flex flex-1 min-h-0 overflow-hidden'
+                  : 'hidden'
+              }
+            >
+              <RunnerPage project={project} />
+            </div>
+          )}
+
+          {visitedPages.has('monitors') && (
+            <div className={page === 'monitors' ? 'flex flex-1 min-h-0 overflow-hidden' : 'hidden'}>
+              <MonitorsPage project={project} />
+            </div>
+          )}
+
+          {visitedPages.has('mock') && (
+            <div className={page === 'mock' ? 'flex flex-1 min-h-0 overflow-hidden' : 'hidden'}>
+              <MockPage
+                project={project}
+                onSaveCollection={async (updatedCol) => {
+                  await api.saveCollection(project.folderPath, updatedCol);
+                  setProject((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          collections: prev.collections.map((c) =>
+                            c.id === updatedCol.id ? updatedCol : c
+                          ),
+                        }
+                      : prev
+                  );
+                }}
+              />
+            </div>
+          )}
+
+          {visitedPages.has('load-test') && (
+            <div className={page === 'load-test' ? 'flex flex-1 min-h-0 overflow-hidden' : 'hidden'}>
+              <LoadTestPage project={project} seed={loadTestSeed} />
+            </div>
+          )}
+
+          {page === 'environments' && (
             <EnvironmentsPage
               config={config}
               project={project}
@@ -1564,7 +1615,9 @@ export function App() {
                 );
               }}
             />
-          ) : page === 'projects' ? (
+          )}
+
+          {page === 'projects' && (
             <ProjectsPage
               config={config}
               project={project}
@@ -1597,7 +1650,9 @@ export function App() {
                 });
               }}
             />
-          ) : (
+          )}
+
+          {page === 'settings' && (
             <SettingsPage
               config={config}
               onSaveConfig={async (updated) => {
@@ -1608,8 +1663,10 @@ export function App() {
             />
           )}
         </Suspense>
-      ) : (
-        <>
+      </div>
+
+      {visitedPages.has('http') && (
+        <div className={page === 'http' ? 'flex flex-1 min-h-0 overflow-hidden' : 'hidden'}>
           <Sidebar
             project={project}
             history={history}
@@ -2434,7 +2491,7 @@ export function App() {
             )}
             </Suspense>
           </main>
-        </>
+        </div>
       )}
       </div>
 

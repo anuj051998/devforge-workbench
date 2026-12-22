@@ -373,6 +373,19 @@ export function ToolsPage({
     return getToolFromHash();
   });
 
+  const [visitedTools, setVisitedTools] = useState<Set<ToolSidebarItemId>>(() =>
+    selected !== 'hub' ? new Set([selected]) : new Set()
+  );
+  useEffect(() => {
+    if (selected === 'hub') return;
+    setVisitedTools((prev) => {
+      if (prev.has(selected)) return prev;
+      const next = new Set(prev);
+      next.add(selected);
+      return next;
+    });
+  }, [selected]);
+
   const activeToolMeta = useMemo(
     () => UNIFIED_TOOLS.find((i) => i.id === selected) ?? null,
     [selected]
@@ -691,69 +704,137 @@ export function ToolsPage({
           </div>
         )}
         <Suspense fallback={<LoadingSpinner label="Loading tool..." />}>
-        {selected === 'browser-recorder' && (
-          <BrowserRecorderPanel project={project} />
+        {visitedTools.has('browser-recorder') && (
+          <div className={selected === 'browser-recorder' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <BrowserRecorderPanel project={project} />
+          </div>
         )}
-        {selected === 'shadow-replay' && (
-          <ShadowReplayPanel
-            project={project}
-            onOpenDeepDiff={(leftText, rightText) => {
-              setDiffSeed({ left: leftText, right: rightText, key: Date.now() });
-              selectTool('diff');
-            }}
-          />
+        {visitedTools.has('shadow-replay') && (
+          <div className={selected === 'shadow-replay' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <ShadowReplayPanel
+              project={project}
+              onOpenDeepDiff={(leftText, rightText) => {
+                setDiffSeed({ left: leftText, right: rightText, key: Date.now() });
+                selectTool('diff');
+              }}
+            />
+          </div>
         )}
-        {selected === 'live-sequence' && <LiveSequencePanel project={project} />}
-        {selected === 'contract-guard' && <ContractGuardPanel />}
-        {selected === 'architecture-designer' && (
-          <ArchitectureDesigner project={project} />
+        {visitedTools.has('live-sequence') && (
+          <div className={selected === 'live-sequence' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <LiveSequencePanel project={project} />
+          </div>
         )}
-        {selected === 'service-bus-emulator' && <ServiceBusEmulator />}
-        {selected === 'diagrams' && (
-          <DiagramStudio
-            project={project}
-            initialFlowId={seed?.flowId}
-            seedKey={seed?.key}
-          />
+        {visitedTools.has('contract-guard') && (
+          <div className={selected === 'contract-guard' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <ContractGuardPanel />
+          </div>
         )}
-        {selected === 'md-preview' && <MarkdownPreviewPanel />}
-        {selected === 'json-preview' && <JsonPreviewPanel />}
-        {selected === 'json-query' && (
-          <JsonQueryPanel initialJson={seed?.jsonText} seedKey={seed?.key} />
+        {visitedTools.has('architecture-designer') && (
+          <div className={selected === 'architecture-designer' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <ArchitectureDesigner project={project} />
+          </div>
         )}
-        {selected === 'diff' && (
-          <DeepDiffStudio
-            initialLeft={diffSeed.left ?? seed?.diffLeft}
-            initialRight={diffSeed.right ?? seed?.diffRight}
-            seedKey={diffSeed.key ?? seed?.key}
-          />
+        {visitedTools.has('service-bus-emulator') && (
+          <div className={selected === 'service-bus-emulator' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <ServiceBusEmulator />
+          </div>
         )}
-        {selected === 'folder-compare' && (
-          <FolderComparePanel
-            defaultLeftPath={project.folderPath}
-            onOpenDeepDiff={(leftText, rightText) => {
-              setDiffSeed({ left: leftText, right: rightText, key: Date.now() });
-              selectTool('diff');
-            }}
-          />
+        {visitedTools.has('diagrams') && (
+          <div className={selected === 'diagrams' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <DiagramStudio
+              project={project}
+              initialFlowId={seed?.flowId}
+              seedKey={seed?.key}
+            />
+          </div>
         )}
-        {selected === 'json' && (
-          <JsonExplorer initialJson={seed?.jsonText} seedKey={seed?.key} />
+        {visitedTools.has('md-preview') && (
+          <div className={selected === 'md-preview' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <MarkdownPreviewPanel />
+          </div>
         )}
-        {selected === 'data-format' && <DataFormatLab />}
-        {selected === 'svg-color-studio' && <SvgColorStudio />}
-        {selected === 'text-transformer' && <TextTransformerLab />}
-        {selected === 'log-viewer' && <LogViewerPanel />}
-        {selected === 'git-helper' && <GitHelperTool />}
-        {selected === 'regex-cron' && <RegexCronLab />}
-        {(selected === 'toolbox' ||
-          selected === 'toolbox-jwt' ||
-          selected === 'toolbox-conv') && (
-          <DevToolboxModal
-            inline
-            activeRequest={activeRequest}
-            initialTab={selected === 'toolbox-conv' ? 'converters' : 'jwt'}
-          />
+        {visitedTools.has('json-preview') && (
+          <div className={selected === 'json-preview' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <JsonPreviewPanel />
+          </div>
+        )}
+        {visitedTools.has('json-query') && (
+          <div className={selected === 'json-query' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <JsonQueryPanel initialJson={seed?.jsonText} seedKey={seed?.key} />
+          </div>
+        )}
+        {visitedTools.has('diff') && (
+          <div className={selected === 'diff' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <DeepDiffStudio
+              initialLeft={diffSeed.left ?? seed?.diffLeft}
+              initialRight={diffSeed.right ?? seed?.diffRight}
+              seedKey={diffSeed.key ?? seed?.key}
+            />
+          </div>
+        )}
+        {visitedTools.has('folder-compare') && (
+          <div className={selected === 'folder-compare' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <FolderComparePanel
+              defaultLeftPath={project.folderPath}
+              onOpenDeepDiff={(leftText, rightText) => {
+                setDiffSeed({ left: leftText, right: rightText, key: Date.now() });
+                selectTool('diff');
+              }}
+            />
+          </div>
+        )}
+        {visitedTools.has('json') && (
+          <div className={selected === 'json' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <JsonExplorer initialJson={seed?.jsonText} seedKey={seed?.key} />
+          </div>
+        )}
+        {visitedTools.has('data-format') && (
+          <div className={selected === 'data-format' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <DataFormatLab />
+          </div>
+        )}
+        {visitedTools.has('svg-color-studio') && (
+          <div className={selected === 'svg-color-studio' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <SvgColorStudio />
+          </div>
+        )}
+        {visitedTools.has('text-transformer') && (
+          <div className={selected === 'text-transformer' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <TextTransformerLab />
+          </div>
+        )}
+        {visitedTools.has('log-viewer') && (
+          <div className={selected === 'log-viewer' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <LogViewerPanel />
+          </div>
+        )}
+        {visitedTools.has('git-helper') && (
+          <div className={selected === 'git-helper' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <GitHelperTool />
+          </div>
+        )}
+        {visitedTools.has('regex-cron') && (
+          <div className={selected === 'regex-cron' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <RegexCronLab />
+          </div>
+        )}
+        {(visitedTools.has('toolbox') ||
+          visitedTools.has('toolbox-jwt') ||
+          visitedTools.has('toolbox-conv')) && (
+          <div
+            className={
+              selected === 'toolbox' || selected === 'toolbox-jwt' || selected === 'toolbox-conv'
+                ? 'flex flex-1 min-h-0 flex-col overflow-hidden'
+                : 'hidden'
+            }
+          >
+            <DevToolboxModal
+              inline
+              activeRequest={activeRequest}
+              initialTab={selected === 'toolbox-conv' ? 'converters' : 'jwt'}
+            />
+          </div>
         )}
         </Suspense>
       </div>

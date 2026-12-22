@@ -30,6 +30,11 @@ import type {
 } from '../../../shared/types';
 import { api } from '../../api';
 import { CollapsibleSidePanel } from '../../components/shared/CollapsibleSidePanel';
+import {
+  buildUnifiedDiff,
+  computeJsonDiffEntries,
+  DiffViewer,
+} from '../../components/shared/DiffViewer';
 import { ScopedEnvManager } from '../../components/shared/ScopedEnvManager';
 import { LoadingSpinner } from '../../components/shared/LoadingSpinner';
 import { AppCollapsible, Checkbox, Input } from '../../components/shared/ui';
@@ -1405,24 +1410,117 @@ export function McpPage({
                             </div>
                           </div>
 
-                          {showCompare && pinnedBaseline ? (
-                            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-                              <div className="rounded border border-amber-500/30 bg-zinc-900/40 p-2">
-                                <div className="mb-1 flex items-center justify-between text-[11px] font-semibold text-amber-300">
-                                  <span>Baseline: {pinnedBaseline.serverName} / {pinnedBaseline.toolName}</span>
-                                  <span>{pinnedBaseline.durationMs} ms</span>
+                          {showCompare && pinnedBaseline ? (() => {
+                            const currentPayload = unwrapMcpPayload(toolResult.result);
+                            const jsonDiffs = computeJsonDiffEntries(pinnedBaseline.payload, currentPayload);
+                            const leftText =
+                              typeof pinnedBaseline.payload === 'string'
+                                ? pinnedBaseline.payload
+                                : JSON.stringify(pinnedBaseline.payload ?? null, null, 2);
+                            const rightText =
+                              typeof currentPayload === 'string'
+                                ? currentPayload
+                                : JSON.stringify(currentPayload ?? null, null, 2);
+                            const unifiedDiff = buildUnifiedDiff(
+                              leftText,
+                              rightText,
+                              `${pinnedBaseline.toolName}-vs-${selectedTool.name}.json`
+                            );
+                            const deltaMs = toolResult.durationMs - pinnedBaseline.durationMs;
+                            const changedCount = jsonDiffs.filter((d) => d.kind === 'changed').length;
+                            const addedCount = jsonDiffs.filter((d) => d.kind === 'added').length;
+                            const removedCount = jsonDiffs.filter((d) => d.kind === 'removed').length;
+
+                            return (
+                              <div className="space-y-2.5">
+                                <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-zinc-800 bg-zinc-900/50 px-2.5 py-1.5 text-[11px]">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="font-semibold text-amber-300">
+                                      Baseline: {pinnedBaseline.serverName} / {pinnedBaseline.toolName} ({pinnedBaseline.durationMs} ms)
+                                    </span>
+                                    <span className="text-zinc-500">vs</span>
+                                    <span className="font-semibold text-indigo-300">
+                                      Current: {session.serverName} / {selectedTool.name} ({toolResult.durationMs} ms)
+                                    </span>
+                                    <span
+                                      className={`font-mono ${
+                                        deltaMs > 0 ? 'text-rose-400' : deltaMs < 0 ? 'text-emerald-400' : 'text-zinc-400'
+                                      }`}
+                                    >
+                                      ({deltaMs >= 0 ? `+${deltaMs}` : deltaMs} ms)
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-1.5 font-mono text-[10px]">
+                                    {unifiedDiff === '' ? (
+                                      <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-emerald-300">
+                                        Identical
+                                      </span>
+                                    ) : (
+                                      <>
+                                        {changedCount > 0 && (
+                                          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-300">
+                                            ~{changedCount} changed
+                                          </span>
+                                        )}
+                                        {addedCount > 0 && (
+                                          <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-emerald-300">
+                                            +{addedCount} added
+                                          </span>
+                                        )}
+                                        {removedCount > 0 && (
+                                          <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-rose-300">
+                                            -{removedCount} removed
+                                          </span>
+                                        )}
+                                      </>
+                                    )}
+                                  </div>
                                 </div>
-                                <RichJsonViewer data={pinnedBaseline.payload} maxHeightClass="max-h-80" />
+
+                                {jsonDiffs.length > 0 && (
+                                  <div className="max-h-40 overflow-auto rounded border border-zinc-800 bg-zinc-950/70 p-2 font-mono text-[11px]">
+                                    <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                                      Exact Field Differences ({jsonDiffs.length})
+                                    </div>
+                                    <div className="space-y-1">
+                                      {jsonDiffs.map((entry, idx) => (
+                                        <div key={`${entry.path}-${idx}`} className="flex flex-wrap items-baseline gap-1.5">
+                                          <span
+                                            className={`rounded px-1 text-[10px] uppercase ${
+                                              entry.kind === 'added'
+                                                ? 'bg-emerald-500/15 text-emerald-300'
+                                                : entry.kind === 'removed'
+                                                  ? 'bg-rose-500/15 text-rose-300'
+                                                  : 'bg-amber-500/15 text-amber-300'
+                                            }`}
+                                          >
+                                            {entry.kind}
+                                          </span>
+                                          <span className="font-semibold text-zinc-200">{entry.path}</span>
+                                          {entry.kind !== 'added' && (
+                                            <span className="text-rose-300 line-through">
+                                              {JSON.stringify(entry.before)}
+                                            </span>
+                                          )}
+                                          {entry.kind === 'changed' && <span className="text-zinc-500">→</span>}
+                                          {entry.kind !== 'removed' && (
+                                            <span className="text-emerald-300">
+                                              {JSON.stringify(entry.after)}
+                                            </span>
+                                          )}
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
+
+                                <DiffViewer
+                                  diffText={unifiedDiff}
+                                  emptyMessage="No differences — payloads are identical."
+                                />
                               </div>
-                              <div className="rounded border border-indigo-500/30 bg-zinc-900/40 p-2">
-                                <div className="mb-1 flex items-center justify-between text-[11px] font-semibold text-indigo-300">
-                                  <span>Current: {session.serverName} / {selectedTool.name}</span>
-                                  <span>{toolResult.durationMs} ms</span>
-                                </div>
-                                <RichJsonViewer data={unwrapMcpPayload(toolResult.result)} maxHeightClass="max-h-80" />
-                              </div>
-                            </div>
-                          ) : (
+                            );
+                          })() : (
                             <RichJsonViewer
                               data={unwrapMcpPayload(toolResult.result)}
                               maxHeightClass="max-h-96"

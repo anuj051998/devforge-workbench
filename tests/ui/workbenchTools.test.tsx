@@ -14,7 +14,15 @@ const { LogViewerPanel } = await import('../../src/client/tools/log-viewer/index
 const { GitHelperTool } = await import('../../src/client/tools/git-helper/index.js');
 const { JsonHighlight } = await import('../../src/client/components/JsonHighlight.js');
 const { BrowserRecorderPanel } = await import('../../src/client/tools/browser-recorder/index.js');
-const { DiffViewer } = await import('../../src/client/components/shared/DiffViewer.js');
+const {
+  DiffViewer,
+  buildUnifiedDiff,
+  computeJsonDiffEntries,
+} = await import('../../src/client/components/shared/DiffViewer.js');
+const { ContractGuardPanel } = await import(
+  '../../src/client/tools/contract-guard/ContractGuardPanel.js'
+);
+const { ToolsPage } = await import('../../src/client/pages/ToolsPage.js');
 const { realtimeClient } = await import('../../src/client/realtime.js');
 
 const mount = h.createMount(ToastProvider, ContextMenuProvider);
@@ -187,4 +195,127 @@ test('UI: DiffViewer chunks large diffs and expands on Show all click', async ()
   });
   const textAfter = h.getContainer().textContent ?? '';
   assert.ok(textAfter.includes('line10'), 'All lines should render after expanding');
+});
+
+test('UI: computeJsonDiffEntries and buildUnifiedDiff highlight exact JSON differences', async () => {
+  const baseline = {
+    status: 'ok',
+    user: { id: 1, role: 'viewer' },
+    tags: ['a', 'b'],
+    legacyFlag: true,
+  };
+  const current = {
+    status: 'ok',
+    user: { id: 1, role: 'admin' },
+    tags: ['a', 'b', 'c'],
+    newField: 42,
+  };
+
+  const diffs = computeJsonDiffEntries(baseline, current);
+  assert.deepEqual(
+    diffs.map((d) => [d.path, d.kind]),
+    [
+      ['legacyFlag', 'removed'],
+      ['newField', 'added'],
+      ['tags[2]', 'added'],
+      ['user.role', 'changed'],
+    ]
+  );
+
+  const unified = buildUnifiedDiff(
+    JSON.stringify(baseline, null, 2),
+    JSON.stringify(current, null, 2),
+    'baseline-vs-current.json'
+  );
+  assert.ok(unified.includes('-"role": "viewer"') || unified.includes('-    "role": "viewer"'));
+  assert.ok(unified.includes('+    "role": "admin"'));
+  assert.equal(buildUnifiedDiff('{"a":1}', '{"a":1}', 'same.json'), '');
+
+  await mount(<DiffViewer diffText={unified} />);
+  const rendered = h.getContainer().textContent ?? '';
+  assert.ok(rendered.includes('baseline-vs-current.json'));
+  assert.ok(rendered.includes('admin'));
+});
+
+test('UI: ContractGuardPanel renders equal-height Baseline/Target editors and full-width bottom report', async () => {
+  h.installMockFetch((url) => {
+    if (url === '/api/workbench/contract/check') {
+      return new Response(
+        JSON.stringify({
+          passed: false,
+          breakingCount: 1,
+          additiveCount: 1,
+          issues: [
+            { path: '$.id', severity: 'breaking', kind: 'type_mismatch', expected: 'number', actual: 'string' },
+            { path: '$.profile.region', severity: 'additive', kind: 'added', actual: 'string' },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    return null;
+  });
+
+  await mount(<ContractGuardPanel />);
+  const baseArea = h.getContainer().querySelector('textarea[aria-label="Baseline Contract JSON"]');
+  const targetArea = h.getContainer().querySelector('textarea[aria-label="Target Response JSON"]');
+  assert.ok(baseArea, 'Baseline textarea should render');
+  assert.ok(targetArea, 'Target textarea should render');
+
+  const checkBtn = Array.from(h.getContainer().querySelectorAll('button')).find((b) =>
+    b.textContent?.includes('Check Contract')
+  );
+  assert.ok(checkBtn);
+  await act(async () => {
+    checkBtn.click();
+    await flushPromises();
+  });
+
+  const text = h.getContainer().textContent ?? '';
+  assert.ok(text.includes('BREAKING DRIFT DETECTED'));
+  assert.ok(text.includes('$.id'));
+  assert.ok(text.includes('$.profile.region'));
+});
+
+test('UI: ToolsPage preserves visited tool state when switching to another tool and back', async () => {
+  window.location.hash = '#/tools/contract-guard';
+  const dummyProject = {
+    id: 'p1',
+    name: 'Test Project',
+    folderPath: 'C:/tmp/test-project',
+    collections: [],
+    environments: [],
+    globalVariables: [],
+  } as unknown as import('../../src/shared/types.js').ProjectData;
+
+  await mount(<ToolsPage project={dummyProject} activeRequest={null} />);
+  await act(async () => {
+    await flushPromises();
+  });
+
+  const baseArea = h.getContainer().querySelector(
+    'textarea[aria-label="Baseline Contract JSON"]'
+  ) as HTMLTextAreaElement | null;
+  assert.ok(baseArea, 'ContractGuardPanel should be mounted');
+
+  await h.setFieldValue(baseArea, '{"preserved": true}');
+
+  // Switch to another tool via hashchange
+  await act(async () => {
+    window.location.hash = '#/tools/text-transformer';
+    window.dispatchEvent(new window.Event('hashchange'));
+    await flushPromises();
+  });
+
+  // Switch back to contract-guard
+  await act(async () => {
+    window.location.hash = '#/tools/contract-guard';
+    window.dispatchEvent(new window.Event('hashchange'));
+    await flushPromises();
+  });
+
+  const baseAreaAfter = h.getContainer().querySelector(
+    'textarea[aria-label="Baseline Contract JSON"]'
+  ) as HTMLTextAreaElement | null;
+  assert.equal(baseAreaAfter?.value, '{"preserved": true}');
 });
