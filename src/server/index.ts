@@ -92,6 +92,7 @@ import {
 import { buildVariableMap, DYNAMIC_VARIABLES } from './variables.js';
 
 declare const __LOCALPOST_EMBEDDED_HTML__: string | undefined;
+process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
 
 // ============================================================================
 // Headless CLI Mode: `node devforge.cjs run <collection.json> [-e <env.json>]`
@@ -268,7 +269,7 @@ import(pathToFileURL(entry).href).catch((err) => {
 
 const __dirname =
   typeof __LOCALPOST_EMBEDDED_HTML__ === 'string' &&
-  __LOCALPOST_EMBEDDED_HTML__.length > 0
+    __LOCALPOST_EMBEDDED_HTML__.length > 0
     ? process.cwd()
     : path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 4310);
@@ -2231,6 +2232,7 @@ async function startServer() {
       cliPort || process.env.PORT || !isBundled
         ? basePort
         : await findAvailablePort(basePort);
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
     await app.listen({ port: chosenPort, host: '127.0.0.1' });
     // Realtime WebSocket bus is started on demand (/api/realtime/start) to save VDI resources;
     // clients poll /api/realtime/poll by default.
