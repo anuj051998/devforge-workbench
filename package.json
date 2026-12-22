@@ -39,6 +39,7 @@
     "test:summary": "node scripts/test-summary.mjs",
     "verify": "node scripts/verify.mjs",
     "stats": "node scripts/repo-stats.mjs",
+    "push-main": "node scripts/push-main.mjs",
     "start": "node dist/server/index.js"
   },
   "devDependencies": {
