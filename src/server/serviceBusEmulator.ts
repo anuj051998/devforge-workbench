@@ -50,6 +50,18 @@ export interface ServiceBusEmulatorStatus {
   startedAt: string | null;
 }
 
+type SaslMechanism = {
+  outcome: boolean | undefined;
+  username: string;
+  start: () => void;
+};
+
+type SaslServerMechanisms = {
+  enable_anonymous: () => void;
+  enable_plain: (cb: (username: string, password: string) => boolean) => void;
+  [name: string]: unknown;
+};
+
 const AZURE_SB_BATCH_FORMAT = 0x80013700;
 
 function extractAmqpBodyText(rawBody: unknown): string {
@@ -292,10 +304,10 @@ class ServiceBusEmulatorService {
     });
 
     // Enable ANONYMOUS, PLAIN, and Azure Service Bus MSSBCBS SASL mechanisms
-    const mechs = container.sasl_server_mechanisms as Record<string, (() => unknown) & { enable_anonymous?: () => void; enable_plain?: (cb: (u: string, p: string) => boolean) => void }>;
+    const mechs = container.sasl_server_mechanisms as unknown as SaslServerMechanisms;
     mechs.enable_anonymous?.();
     mechs.enable_plain?.(() => true);
-    mechs['MSSBCBS'] = () => ({
+    mechs['MSSBCBS'] = (): SaslMechanism => ({
       outcome: undefined as boolean | undefined,
       username: 'mssbcbs',
       start() {
@@ -374,6 +386,7 @@ class ServiceBusEmulatorService {
         if (cbsReplySender) {
           const wrapInt = (rhea.types as unknown as { wrap_int: (n: number) => unknown }).wrap_int;
           cbsReplySender.send({
+            body: msg,
             to: msg.reply_to,
             correlation_id: msg.message_id ?? msg.correlation_id,
             application_properties: {
@@ -412,7 +425,7 @@ class ServiceBusEmulatorService {
         let batchMsg: rhea.Message = msg;
         if (Buffer.isBuffer(msg)) {
           try {
-            batchMsg = rhea.message.decode(msg);
+            batchMsg = rhea.message.decode(msg) as any;
           } catch {
             // fall through
           }
@@ -422,7 +435,7 @@ class ServiceBusEmulatorService {
           for (const buf of buffers) {
             try {
               const decoded = rhea.message.decode(buf);
-              recordSingleMessage(decoded);
+              recordSingleMessage(decoded as any);
             } catch {
               this.pushMessage(entityName, {
                 body: buf.toString('utf8'),

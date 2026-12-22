@@ -3,7 +3,6 @@ import http from 'node:http';
 import vm from 'node:vm';
 import { faker } from '@faker-js/faker';
 import yaml from 'js-yaml';
-import yaml from 'js-yaml';
 import type {
   Collection,
   CollectionFolder,
@@ -700,10 +699,10 @@ export function generateMocksFromOpenApi(rawText: string): {
       if (resourcePaths.has(rawPath.replace(/\/$/, '') || '/') && m.toLowerCase() === 'get') {
         const seedArr = Array.isArray(sample)
           ? [
-              ...sample,
-              synthesizeFromSchema(doc, (schema?.items as Record<string, unknown>) ?? schema),
-              synthesizeFromSchema(doc, (schema?.items as Record<string, unknown>) ?? schema),
-            ]
+            ...sample,
+            synthesizeFromSchema(doc, (schema?.items as Record<string, unknown>) ?? schema),
+            synthesizeFromSchema(doc, (schema?.items as Record<string, unknown>) ?? schema),
+          ]
           : [sample, synthesizeFromSchema(doc, schema), synthesizeFromSchema(doc, schema)];
         statefulResources.push({
           id: randomUUID(),
