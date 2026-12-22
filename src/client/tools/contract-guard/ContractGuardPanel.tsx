@@ -96,22 +96,20 @@ export function ContractGuardPanel() {
             <button
               type="button"
               onClick={() => setTargetMode('json')}
-              className={`rounded px-2.5 py-0.5 ${
-                targetMode === 'json'
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
+              className={`rounded px-2.5 py-0.5 ${targetMode === 'json'
+                ? 'bg-indigo-600 text-white'
+                : 'text-zinc-400 hover:text-zinc-200'
+                }`}
             >
               Compare JSON
             </button>
             <button
               type="button"
               onClick={() => setTargetMode('url')}
-              className={`rounded px-2.5 py-0.5 ${
-                targetMode === 'url'
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
+              className={`rounded px-2.5 py-0.5 ${targetMode === 'url'
+                ? 'bg-indigo-600 text-white'
+                : 'text-zinc-400 hover:text-zinc-200'
+                }`}
             >
               Check Live URL
             </button>
@@ -129,7 +127,7 @@ export function ContractGuardPanel() {
       </div>
 
       {/* Main Equal-Height Side-by-Side Input Editors */}
-      <div className="min-h-0 flex-1 overflow-hidden">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <ResizableSplit
           storageKey="lp-split-contract-guard"
           left={
@@ -278,11 +276,10 @@ export function ContractGuardPanel() {
         ) : (
           <div>
             <div
-              className={`flex items-center justify-between px-4 py-2 text-xs ${
-                report.passed
-                  ? 'bg-emerald-500/10 text-emerald-300'
-                  : 'bg-rose-500/10 text-rose-300'
-              }`}
+              className={`flex items-center justify-between px-4 py-2 text-xs ${report.passed
+                ? 'bg-emerald-500/10 text-emerald-300'
+                : 'bg-rose-500/10 text-rose-300'
+                }`}
             >
               <span className="flex items-center gap-1.5 font-semibold">
                 {report.passed ? (
