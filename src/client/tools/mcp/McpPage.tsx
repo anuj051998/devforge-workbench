@@ -445,7 +445,7 @@ export function McpPage({
         <div className="border-b border-zinc-800 p-2">
           <div className="flex flex-col gap-1.5 rounded-md border border-indigo-500/30 bg-indigo-500/5 p-2">
             <div className="flex items-center justify-between text-[11px]">
-              <span className="font-medium text-indigo-300">DevForgeWorkbench Built-in MCP</span>
+              <span className="font-medium text-indigo-300">DFW Built-in MCP</span>
               <span
                 className={`font-mono text-[10px] ${builtinMcpRunning ? 'text-emerald-400' : 'text-zinc-400'
                   }`}
@@ -582,7 +582,7 @@ export function McpPage({
                 }}
                 className="flex-1 rounded bg-indigo-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-indigo-500"
               >
-                Connect DevForgeWorkbench MCP
+                Connect DFW MCP
               </button>
               <button
                 type="button"

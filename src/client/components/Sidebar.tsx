@@ -240,8 +240,8 @@ export function Sidebar({
           type="button"
           onClick={() => setTab('collections')}
           className={`flex-1 py-2 text-center transition ${tab === 'collections'
-              ? 'border-b-2 border-indigo-500 text-zinc-100'
-              : 'text-zinc-500 hover:text-zinc-300'
+            ? 'border-b-2 border-indigo-500 text-zinc-100'
+            : 'text-zinc-500 hover:text-zinc-300'
             }`}
         >
           Collections ({project.collections.length})
@@ -250,8 +250,8 @@ export function Sidebar({
           type="button"
           onClick={() => setTab('history')}
           className={`flex-1 py-2 text-center transition ${tab === 'history'
-              ? 'border-b-2 border-indigo-500 text-zinc-100'
-              : 'text-zinc-500 hover:text-zinc-300'
+            ? 'border-b-2 border-indigo-500 text-zinc-100'
+            : 'text-zinc-500 hover:text-zinc-300'
             }`}
         >
           History ({history.length})
@@ -299,8 +299,8 @@ export function Sidebar({
                 }}
                 title="Toggle Multi-Select (or Ctrl+Click items)"
                 className={`rounded border p-1.5 transition ${showCheckboxes
-                    ? 'border-indigo-500/60 bg-indigo-500/20 text-indigo-300'
-                    : 'border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
+                  ? 'border-indigo-500/60 bg-indigo-500/20 text-indigo-300'
+                  : 'border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
                   }`}
               >
                 <CheckSquare className="h-3.5 w-3.5" />
@@ -374,6 +374,8 @@ export function Sidebar({
                   </button>
                 </div>
               </div>
+
+
 
               {(selectedCollections.size > 0 || selectedRequests.size > 0) && (
                 <div className="flex flex-wrap gap-1">
@@ -578,10 +580,10 @@ export function Sidebar({
                       </span>
                       <span
                         className={`font-mono text-[10px] ${entry.status >= 200 && entry.status < 300
-                            ? 'text-emerald-400'
-                            : entry.status >= 400 || entry.status === 0
-                              ? 'text-rose-400'
-                              : 'text-amber-400'
+                          ? 'text-emerald-400'
+                          : entry.status >= 400 || entry.status === 0
+                            ? 'text-rose-400'
+                            : 'text-amber-400'
                           }`}
                       >
                         {entry.status || 'ERR'} · {entry.durationMs}ms
@@ -738,10 +740,10 @@ function CollectionNode({
           }
         }}
         className={`group flex items-center justify-between rounded px-1.5 py-1 ${dragOver
-            ? 'bg-emerald-500/15 ring-1 ring-emerald-500/50'
-            : isCollectionActive
-              ? 'bg-indigo-500/15 text-indigo-200 ring-1 ring-inset ring-indigo-500/40'
-              : 'hover:bg-zinc-900'
+          ? 'bg-emerald-500/15 ring-1 ring-emerald-500/50'
+          : isCollectionActive
+            ? 'bg-indigo-500/15 text-indigo-200 ring-1 ring-inset ring-indigo-500/40'
+            : 'hover:bg-zinc-900'
           }`}
       >
         <div className="flex min-w-0 flex-1 items-center gap-1">
@@ -1015,10 +1017,10 @@ function FolderNode({
           }
         }}
         className={`group flex items-center justify-between rounded px-1.5 py-1 ${dragOver
-            ? 'bg-emerald-500/15 ring-1 ring-emerald-500/50'
-            : isFolderActive
-              ? 'bg-sky-500/15 text-sky-200 ring-1 ring-inset ring-sky-500/40'
-              : 'hover:bg-zinc-900'
+          ? 'bg-emerald-500/15 ring-1 ring-emerald-500/50'
+          : isFolderActive
+            ? 'bg-sky-500/15 text-sky-200 ring-1 ring-inset ring-sky-500/40'
+            : 'hover:bg-zinc-900'
           }`}
       >
         <div className="flex min-w-0 flex-1 items-center gap-1">

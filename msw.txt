@@ -1,0 +1,4 @@
+msw 
+croner
+inquirer
+compressorjs - for compressing image
