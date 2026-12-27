@@ -18,6 +18,7 @@ export type { ToolHistoryEntity } from './ToolHistoryEntity.js';
 export type { SmtpEmailEntity } from './SmtpEmailEntity.js';
 export type { SmartNoteEntity } from './SmartNoteEntity.js';
 export type { ChecklistEntity, ChecklistTaskItem } from './ChecklistEntity.js';
+export type { DriveSyncEntity } from './DriveSyncEntity.js';
 export type {
   TableSchemaEntity,
   TableDef,

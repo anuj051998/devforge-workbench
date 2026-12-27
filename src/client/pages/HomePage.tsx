@@ -41,7 +41,7 @@ export function HomePage({ onNavigate }: { onNavigate: (route: string) => void }
             </span>
             <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 font-medium text-emerald-300 [html.light_&]:border-emerald-200 [html.light_&]:bg-emerald-100 [html.light_&]:text-emerald-700">
               <ShieldCheck className="h-3 w-3" />
-              100% Local-First · Zero Sign-In
+              100% Local-First · Optional Google Drive Sync
             </span>
             <span className="rounded-full border border-zinc-700 bg-zinc-900 px-2.5 py-0.5 font-mono text-zinc-300 [html.light_&]:border-slate-300 [html.light_&]:bg-white [html.light_&]:text-slate-700">
               {UNIFIED_TOOLS.length} Built-in Tools
@@ -112,7 +112,7 @@ export function HomePage({ onNavigate }: { onNavigate: (route: string) => void }
               icon: Zap,
               color: 'text-amber-400',
               title: 'Zero Cloud Lock-In',
-              desc: 'No accounts, no telemetry, no CORS headaches. All workspaces live in local ./devforge-data/ JSON.',
+              desc: 'No vendor lock-in, no telemetry, no CORS headaches. All workspaces live in local SQLite (./devforge-data/devforge.db) with optional Google Drive sync.',
             },
             {
               icon: Cpu,

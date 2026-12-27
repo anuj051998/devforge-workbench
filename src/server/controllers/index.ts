@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { registerChecklistController } from './ChecklistController.js';
 import { registerCookieController } from './CookieController.js';
+import { registerDriveSyncController } from './DriveSyncController.js';
 import { registerFakeDataController } from './FakeDataController.js';
 import { registerFlowController } from './FlowController.js';
 import { registerGrpcController } from './GrpcController.js';
@@ -44,5 +45,6 @@ export function registerControllers(app: FastifyInstance): void {
   registerChecklistController(app);
   registerTableDesignerController(app);
   registerPortInspectorController(app);
+  registerDriveSyncController(app);
   app.register(workbenchController, { prefix: '/api/workbench' });
 }

@@ -27,3 +27,4 @@ export { SmtpEmailRepository, smtpEmailRepository } from './SmtpEmailRepository.
 export { SmartNoteRepository, smartNoteRepository } from './SmartNoteRepository.js';
 export { ChecklistRepository, checklistRepository } from './ChecklistRepository.js';
 export { TableSchemaRepository, tableSchemaRepository } from './TableSchemaRepository.js';
+export { DriveSyncRepository, driveSyncRepository } from './DriveSyncRepository.js';

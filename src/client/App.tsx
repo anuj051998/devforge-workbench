@@ -2,6 +2,7 @@ import {
   Activity,
   Camera,
   ChevronDown,
+  Cloud,
   Cookie,
   Cpu,
   FileCode2,
@@ -1041,6 +1042,40 @@ export function App() {
     });
   };
 
+  const [driveUser, setDriveUser] = useState<{
+    connected: boolean;
+    userName?: string;
+    userEmail?: string;
+    userPicture?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    const loadDriveUser = async () => {
+      try {
+        const res = await fetch('/api/drive/status');
+        if (!res.ok) return;
+        setDriveUser(await res.json());
+      } catch {
+        // ignore
+      }
+    };
+    void loadDriveUser();
+    const onChanged = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (detail) setDriveUser(detail);
+      else void loadDriveUser();
+    };
+    const onPopup = (ev: MessageEvent) => {
+      if (ev.data?.type === 'devforge-drive-connected') void loadDriveUser();
+    };
+    window.addEventListener('devforge:drive-status-changed', onChanged);
+    window.addEventListener('message', onPopup);
+    return () => {
+      window.removeEventListener('devforge:drive-status-changed', onChanged);
+      window.removeEventListener('message', onPopup);
+    };
+  }, []);
+
   if (!config || !project) {
     return (
       <div className="flex h-screen w-screen items-center justify-center bg-zinc-950 text-xs text-zinc-400">
@@ -1093,14 +1128,39 @@ export function App() {
           return (
             <header className="relative z-40 flex h-11 shrink-0 items-center justify-between gap-2 border-b border-zinc-800 bg-zinc-950 px-3">
               <div className="flex min-w-0 items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => navigate('home')}
-                  title="DevForge Home & About"
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-indigo-600 font-mono text-[11px] font-bold text-white shadow-sm hover:bg-indigo-500"
-                >
-                  DF
-                </button>
+                {driveUser?.connected ? (
+                  <button
+                    type="button"
+                    onClick={() => navigate('home')}
+                    title={`Signed in as ${driveUser.userName || driveUser.userEmail || 'Google User'}`}
+                    className="flex h-7 max-w-[170px] shrink-0 items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900 px-1.5 text-xs font-medium text-zinc-100 shadow-sm hover:border-indigo-500/50 hover:bg-zinc-800 [html.light_&]:border-slate-300 [html.light_&]:bg-white [html.light_&]:text-slate-900"
+                  >
+                    {driveUser.userPicture ? (
+                      <img
+                        src={driveUser.userPicture}
+                        alt={driveUser.userName || 'User'}
+                        referrerPolicy="no-referrer"
+                        className="h-5 w-5 shrink-0 rounded-full object-cover"
+                      />
+                    ) : (
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-[10px] font-bold text-white">
+                        {(driveUser.userName || driveUser.userEmail || 'U').slice(0, 1).toUpperCase()}
+                      </span>
+                    )}
+                    <span className="truncate text-[11px] font-semibold">
+                      {driveUser.userName || driveUser.userEmail}
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => navigate('home')}
+                    title="DevForge Home & About"
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-indigo-600 font-mono text-[11px] font-bold text-white shadow-sm hover:bg-indigo-500"
+                  >
+                    DF
+                  </button>
+                )}
 
                 {/* Single Unified Tools Dropdown Menu */}
                 <div
@@ -1242,6 +1302,17 @@ export function App() {
               </button>
 
               <div className="flex shrink-0 items-center gap-1">
+                {driveUser?.connected && (
+                  <button
+                    type="button"
+                    onClick={() => navigate('settings')}
+                    title={`Google Drive Auto-Sync Active (${driveUser.userEmail || 'Connected'})`}
+                    className="flex h-7 items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 text-[10px] font-medium text-emerald-400 transition hover:bg-emerald-500/20 [html.light_&]:border-emerald-300 [html.light_&]:bg-emerald-50 [html.light_&]:text-emerald-700"
+                  >
+                    <Cloud className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Synced</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {

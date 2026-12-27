@@ -1,6 +1,7 @@
 import {
   Activity,
   Bot,
+  Cloud,
   Copy,
   Cpu,
   Database,
@@ -18,6 +19,7 @@ import { KeyValueEditor } from '../components/KeyValueEditor';
 import { useToast } from '../components/ToastProvider';
 import { ToggleSettingRow, ToggleSwitch } from '../components/shared/ToggleSwitch';
 import { CollapsibleSidePanel } from '../components/shared/CollapsibleSidePanel';
+import { GoogleDriveSyncCard } from '../components/shared/GoogleDriveSyncCard';
 
 type SettingsCategory =
   | 'appearance'
@@ -26,6 +28,7 @@ type SettingsCategory =
   | 'runner'
   | 'features'
   | 'agent-mcp'
+  | 'cloud-sync'
   | 'storage'
   | 'shortcuts';
 
@@ -91,6 +94,7 @@ const CATEGORIES: Array<{
     { id: 'editor', label: 'Code Editor', desc: 'Fonts, tabs & formatting', Icon: Sliders },
     { id: 'network', label: 'Network & Proxy', desc: 'SSL, redirects & headers', Icon: Network },
     { id: 'agent-mcp', label: 'AI Agent MCP', desc: 'Expose DevForgeWorkbench tools to agents', Icon: Bot },
+    { id: 'cloud-sync', label: 'Google Drive Sync', desc: 'Sign in with Google to sync workspace data', Icon: Cloud },
     { id: 'runner', label: 'Runner, Flows & MCP', desc: 'Concurrency & timeouts', Icon: Cpu },
     { id: 'features', label: 'Feature Toggle', desc: 'Enable or hide studio modules', Icon: ToggleRight },
     { id: 'storage', label: 'Storage & Health', desc: 'Workspace & diagnostics', Icon: Database },
@@ -804,6 +808,12 @@ export function SettingsPage({
                     );
                   })}
                 </div>
+              </div>
+            )}
+
+            {category === 'cloud-sync' && (
+              <div className="space-y-4">
+                <GoogleDriveSyncCard />
               </div>
             )}
 

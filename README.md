@@ -1,8 +1,8 @@
 # DevForge Workbench (`devforge-workbench`)
 
-**Fast, local-first, zero-signin API, WebSocket, gRPC, MCP & Developer Tools Workbench.**
+**Fast, local-first API, WebSocket, gRPC, MCP, Database & Developer Tools Workbench.**
 
-DevForge Workbench runs 100% locally on your machine (great for air-gapped / VDI environments) with zero cloud sync or accounts required. All workspaces, collections, environments, flows, and diagrams are stored as plain JSON files right alongside the app in `./devforge-data/`.
+DevForge Workbench runs 100% locally on your machine (great for air-gapped / VDI environments) with **zero vendor lock-in**. All workspaces, collections, environments, flows, schemas, notes, checklists, and tool history are stored locally in SQLite (`./devforge-data/devforge.db`), with **optional Google Drive Sync** (OAuth 2.0 + PKCE with automatic background backup & restore).
 
 ---
 
@@ -51,11 +51,11 @@ node dist/devforge.cjs start
 
 ---
 
-## Data Storage (`./devforge-data/`)
+## Data Storage & Cloud Sync (`./devforge-data/`)
 
-DevForge stores its configuration and default workspace in `./devforge-data/` in your working directory:
-- `devforge-data/config.json` — Global settings, feature toggles, and remembered project folders.
-- `devforge-data/default-workspace/` — Active workspace (`project.json`, `collections/`, `environments/`, `flows.json`, `history.json`, `diagrams/`).
+DevForge stores all configuration, workspace data, and tool history locally in SQLite:
+- `devforge-data/devforge.db` — SQLite database storing global settings, workspaces, collections, environments, flows, monitors, history, cookies, diagrams, table schemas, smart notes, checklists, SMTP captures, and Service Bus messages.
+- **Optional Google Drive Sync** (`Settings → Google Drive Sync`): Sign in with your own Google account to automatically back up workspace snapshots in the background to your Google Drive (`appDataFolder`) and restore them anytime.
 
 ---
 
