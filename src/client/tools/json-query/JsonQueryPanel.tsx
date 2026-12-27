@@ -6,6 +6,7 @@ import {
   useEditorFindShortcut,
 } from '../../components/EditorFindReplaceBar';
 import { ResizableSplit } from '../../components/ResizableSplit';
+import { DataTable } from '../../components/shared/DataTable';
 import { useToast } from '../../components/ToastProvider';
 import { workbenchApi } from '../workbench/workbenchApi';
 
@@ -651,40 +652,31 @@ export function JsonQueryPanel({
                 {JSON.stringify(result.rawResult ?? result.rows, null, 2)}
               </pre>
             ) : result.columns.length > 0 ? (
-              <div className="overflow-auto rounded-lg border border-zinc-800">
-                <table className="w-full border-collapse text-left font-mono text-xs">
-                  <thead className="bg-zinc-900 text-[11px] text-zinc-300">
-                    <tr>
-                      {result.columns.map((c) => (
-                        <th
-                          key={c}
-                          className="border-b border-r border-zinc-800 px-3 py-2 font-semibold"
-                        >
-                          {c}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {result.rows.map((row, i) => (
-                      <tr key={i} className="hover:bg-zinc-900/50">
-                        {result.columns.map((c) => (
-                          <td
-                            key={c}
-                            className="border-b border-r border-zinc-800/70 px-3 py-1.5 text-zinc-200"
-                          >
-                            {row[c] === null || row[c] === undefined
-                              ? 'NULL'
-                              : typeof row[c] === 'object'
-                                ? JSON.stringify(row[c])
-                                : String(row[c])}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable<Record<string, unknown>>
+                data={result.rows}
+                compact
+                defaultPageSize={50}
+                searchPlaceholder="Search query rows..."
+                emptyMessage="0 rows returned."
+                columns={result.columns.map((c) => ({
+                  id: c,
+                  header: c,
+                  accessor: (row) => {
+                    const v = row[c];
+                    if (v === null || v === undefined) return '';
+                    return typeof v === 'object' ? JSON.stringify(v) : (v as string | number | boolean);
+                  },
+                  cell: (row) => (
+                    <span className="font-mono">
+                      {row[c] === null || row[c] === undefined
+                        ? 'NULL'
+                        : typeof row[c] === 'object'
+                          ? JSON.stringify(row[c])
+                          : String(row[c])}
+                    </span>
+                  ),
+                }))}
+              />
             ) : (
               <p className="text-xs text-zinc-500">0 rows returned.</p>
             )}

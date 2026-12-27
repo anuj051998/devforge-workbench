@@ -1,11 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import type { MonitorConfig, MonitorRunRecord } from '../shared/types.js';
 import { runCollection } from './collectionRunner.js';
 import { pushConsoleLog } from './consoleLog.js';
 import { emitRealtime } from './realtimeBus.js';
 import { runApiFlow } from './flowRunner.js';
+import { monitorRepository } from './repository/index.js';
 import { ensureProjectFolder, getFlows, getGlobalConfig } from './storage.js';
 import { buildVariableMap } from './variables.js';
 
@@ -13,20 +12,14 @@ const timers = new Map<string, NodeJS.Timeout>();
 const runRecords: MonitorRunRecord[] = [];
 
 export async function getMonitors(folderPath: string): Promise<MonitorConfig[]> {
-  try {
-    const raw = await fs.readFile(path.join(path.resolve(folderPath), 'monitors.json'), 'utf8');
-    return JSON.parse(raw) as MonitorConfig[];
-  } catch {
-    return [];
-  }
+  return monitorRepository.findByFolder(folderPath);
 }
 
 export async function saveMonitors(
   folderPath: string,
   monitors: MonitorConfig[]
 ): Promise<MonitorConfig[]> {
-  const filePath = path.join(path.resolve(folderPath), 'monitors.json');
-  await fs.writeFile(filePath, JSON.stringify(monitors, null, 2) + '\n', 'utf8');
+  await monitorRepository.replaceForFolder(folderPath, monitors);
   syncMonitorTimers(folderPath, monitors);
   return monitors;
 }

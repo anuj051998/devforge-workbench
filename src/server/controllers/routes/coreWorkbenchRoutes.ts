@@ -44,13 +44,9 @@ export function registerCoreWorkbenchRoutes(app: FastifyInstance): void {
     scoped.get('/arch-designs', async (req) => {
       const { folderPath } = req.query as { folderPath?: string };
       if (!folderPath) return { designs: [] };
-      try {
-        const raw = await fs.readFile(path.join(folderPath, 'arch-designs.json'), 'utf8');
-        const parsed = JSON.parse(raw);
-        return { designs: Array.isArray(parsed) ? parsed : [] };
-      } catch {
-        return { designs: [] };
-      }
+      const { diagramService } = await import('../../services/DiagramService.js');
+      const designs = await diagramService.listArchDesigns(folderPath);
+      return { designs };
     });
 
     scoped.post('/arch-designs', async (req, reply) => {
@@ -58,37 +54,18 @@ export function registerCoreWorkbenchRoutes(app: FastifyInstance): void {
       if (!body?.folderPath || !body?.design?.id) {
         return reply.code(400).send({ error: 'folderPath and design are required' });
       }
-      const file = path.join(body.folderPath, 'arch-designs.json');
-      let list: Array<{ id: string }> = [];
-      try {
-        const raw = await fs.readFile(file, 'utf8');
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) list = parsed;
-      } catch {
-        // new file
-      }
-      const next = [body.design, ...list.filter((d) => d.id !== body.design!.id)];
-      await fs.mkdir(body.folderPath, { recursive: true });
-      await fs.writeFile(file, JSON.stringify(next, null, 2), 'utf8');
-      return { designs: next };
+      const { diagramService } = await import('../../services/DiagramService.js');
+      const designs = await diagramService.saveArchDesign(body.folderPath, body.design);
+      return { designs };
     });
 
     scoped.delete('/arch-designs/:id', async (req, reply) => {
       const { id } = req.params as { id: string };
       const { folderPath } = req.query as { folderPath?: string };
       if (!folderPath) return reply.code(400).send({ error: 'folderPath is required' });
-      const file = path.join(bodyFolder(folderPath), 'arch-designs.json');
-      let list: Array<{ id: string }> = [];
-      try {
-        const raw = await fs.readFile(file, 'utf8');
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) list = parsed;
-      } catch {
-        return { designs: [] };
-      }
-      const next = list.filter((d) => d.id !== id);
-      await fs.writeFile(file, JSON.stringify(next, null, 2), 'utf8');
-      return { designs: next };
+      const { diagramService } = await import('../../services/DiagramService.js');
+      const designs = await diagramService.deleteArchDesign(folderPath, id);
+      return { designs };
     });
 
     scoped.post('/cert/inspect', async (req) => {

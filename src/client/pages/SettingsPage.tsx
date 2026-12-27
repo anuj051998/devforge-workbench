@@ -44,6 +44,13 @@ const DEFAULT_FEATURES: FeatureToggles = {
   gitHelper: true,
   browserRecorder: true,
   folderCompare: true,
+  smtpCatcher: true,
+  fakeDataGen: true,
+  harCurlAnalyzer: true,
+  smartNotes: true,
+  releaseChecklist: true,
+  tableDesigner: true,
+  portInspector: true,
 };
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -743,6 +750,13 @@ export function SettingsPage({
                       ['gitHelper', 'Git Helper Workbench', 'Repo history, diffs, conflict resolution, branch/merge/pull/push & PR drafts'],
                       ['browserRecorder', 'Browser Tab Recorder (CDP)', 'Capture live browser HTTP/WebSocket traffic & export HAR'],
                       ['folderCompare', 'Folder Compare & Sync', 'Two-way folder diffing, patch generation & sync'],
+                      ['smtpCatcher', 'SMTP / Email Catcher', 'Local SMTP server to capture and inspect outgoing dev emails'],
+                      ['fakeDataGen', 'Fake Data & Seed Generator', 'Generate realistic JSON, CSV, and SQL seed datasets'],
+                      ['harCurlAnalyzer', 'HAR & cURL Analyzer', 'Inspect HAR network waterfalls and batch-parse cURL commands'],
+                      ['smartNotes', 'Smart Dev Notes & Runbooks', 'Markdown notes with executable HTTP/cURL blocks & checklists'],
+                      ['releaseChecklist', 'Release & PR Checklist', 'Workspace-scoped release readiness & incident checklists'],
+                      ['tableDesigner', 'Database Table Designer', 'Visual ER table designer with SQL DDL & JOIN query generator'],
+                      ['portInspector', 'Local Port & Process Inspector', 'Inspect active local ports/PIDs, ping TCP ports, and stop stuck processes'],
                     ] as const
                   ).map(([key, title, desc]) => {
                     const currentFeatures = {

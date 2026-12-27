@@ -3,6 +3,7 @@ import net from 'node:net';
 import rhea from 'rhea';
 import { pushConsoleLog } from './consoleLog.js';
 import { emitRealtime } from './realtimeBus.js';
+import { serviceBusRepository } from './repository/index.js';
 
 function sbLog(level: 'info' | 'warn' | 'error', summary: string, detail?: string): void {
   const line = detail ? `[ServiceBus] ${summary} — ${detail}` : `[ServiceBus] ${summary}`;
@@ -116,7 +117,38 @@ class ServiceBusEmulatorService {
   private activeConnections = new Set<rhea.Connection>();
 
   constructor() {
+    this.hydrateFromDb();
     this.ensureEntity('orders-queue', 'queue');
+  }
+
+  private hydrateFromDb(): void {
+    try {
+      void serviceBusRepository.listEntities().then((entities) => {
+        for (const e of entities) {
+          if (!this.entities.has(e.name)) {
+            this.entities.set(e.name, {
+              name: e.name,
+              kind: e.kind,
+              createdAt: e.entityCreatedAt,
+              messages: [],
+            });
+          }
+        }
+        return serviceBusRepository.listMessages();
+      }).then((messages) => {
+        for (const msg of messages) {
+          const ent = this.ensureEntity(msg.entity);
+          if (!ent.messages.some((m) => m.id === msg.id)) {
+            ent.messages.push(msg);
+          }
+        }
+        this.totalReceived = Math.max(this.totalReceived, messages.length);
+      }).catch(() => {
+        // ignore hydration errors
+      });
+    } catch {
+      // ignore hydration errors
+    }
   }
 
   ensureEntity(name: string, kind: 'queue' | 'topic' = 'queue'): ServiceBusEntity {
@@ -130,6 +162,7 @@ class ServiceBusEmulatorService {
         messages: [],
       };
       this.entities.set(clean, ent);
+      void serviceBusRepository.saveEntity(ent.name, ent.kind, ent.createdAt);
     }
     return ent;
   }
@@ -144,6 +177,7 @@ class ServiceBusEmulatorService {
   deleteEntity(name: string): boolean {
     const deleted = this.entities.delete(name);
     if (deleted) {
+      void serviceBusRepository.deleteEntity(name);
       sbLog('info', `Deleted entity "${name}"`);
       this.broadcastUpdate('entity:deleted', { entity: name });
     }
@@ -194,6 +228,7 @@ class ServiceBusEmulatorService {
     ent.messages.unshift(record);
     if (ent.messages.length > 500) ent.messages.length = 500;
     this.totalReceived += 1;
+    void serviceBusRepository.saveMessage(record);
     sbLog('info', `Enqueued message to "${ent.name}" (${record.source})`, `id=${record.messageId}, size=${record.body.length}B`);
 
     this.dispatchToReceivers(ent.name, record);
@@ -207,6 +242,7 @@ class ServiceBusEmulatorService {
     if (!msg) return false;
     msg.state = 'deadletter';
     msg.deadLetterReason = reason;
+    void serviceBusRepository.saveMessage(msg);
     this.broadcastUpdate('message:updated', { entity: entityName });
     return true;
   }
@@ -217,6 +253,7 @@ class ServiceBusEmulatorService {
     if (!msg) return false;
     msg.state = 'active';
     msg.deadLetterReason = undefined;
+    void serviceBusRepository.saveMessage(msg);
     this.dispatchToReceivers(entityName, msg);
     this.broadcastUpdate('message:updated', { entity: entityName });
     return true;
@@ -228,6 +265,7 @@ class ServiceBusEmulatorService {
     const before = ent.messages.length;
     ent.messages = ent.messages.filter((m) => m.id !== id);
     if (ent.messages.length !== before) {
+      void serviceBusRepository.deleteMessage(id);
       this.broadcastUpdate('message:updated', { entity: entityName });
       return true;
     }
@@ -239,6 +277,7 @@ class ServiceBusEmulatorService {
     if (!ent) return 0;
     const count = ent.messages.length;
     ent.messages = [];
+    void serviceBusRepository.purgeEntityMessages(entityName);
     this.broadcastUpdate('entity:purged', { entity: entityName });
     return count;
   }

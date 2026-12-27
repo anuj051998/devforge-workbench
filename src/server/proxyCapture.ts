@@ -3,6 +3,7 @@ import http from 'node:http';
 import type { HttpMethod, HttpRequestItem } from '../shared/types.js';
 import { pushConsoleLog } from './consoleLog.js';
 import { emitRealtime } from './realtimeBus.js';
+import { toolHistoryRepository } from './repository/index.js';
 
 export interface CapturedProxyEntry {
   id: string;
@@ -30,6 +31,35 @@ let proxyServer: http.Server | null = null;
 let proxyPort = 8888;
 const capturedEntries: CapturedProxyEntry[] = [];
 let chaosRules: ChaosRule[] = [];
+let proxyHydrated = false;
+
+function ensureProxyHydrated(): void {
+  if (proxyHydrated) return;
+  proxyHydrated = true;
+  void toolHistoryRepository
+    .listByTool('proxy', 200)
+    .then((rows) => {
+      for (const row of rows) {
+        if (row.response && typeof row.response === 'object') {
+          const entry = row.response as CapturedProxyEntry;
+          if (!capturedEntries.some((e) => e.id === entry.id)) {
+            capturedEntries.push(entry);
+          }
+        }
+      }
+    })
+    .catch(() => {});
+}
+
+function persistProxyEntry(entry: CapturedProxyEntry): void {
+  void toolHistoryRepository.record(
+    'proxy',
+    `${entry.method} ${entry.url} → ${entry.status}`,
+    { method: entry.method, url: entry.url, headers: entry.requestHeaders, body: entry.requestBody },
+    entry,
+    entry.id
+  );
+}
 
 export function getChaosRules(): ChaosRule[] {
   return chaosRules;
@@ -126,6 +156,7 @@ export async function startProxyCapture(port = 8888) {
         };
         capturedEntries.unshift(entry);
         if (capturedEntries.length > 200) capturedEntries.length = 200;
+        persistProxyEntry(entry);
         pushConsoleLog('http', 'warn', `Chaos Proxy ${method} ${targetUrl} -> ${injectStatus} (${durationMs}ms)`);
         emitRealtime({
           channel: 'proxy',
@@ -169,6 +200,7 @@ export async function startProxyCapture(port = 8888) {
       };
       capturedEntries.unshift(entry);
       if (capturedEntries.length > 200) capturedEntries.length = 200;
+      persistProxyEntry(entry);
 
       pushConsoleLog('http', 'info', `Proxy ${method} ${targetUrl} -> ${upstream.status} (${durationMs}ms)`);
       emitRealtime({
@@ -216,6 +248,7 @@ export async function stopProxyCapture() {
 }
 
 export function getProxyStatus() {
+  ensureProxyHydrated();
   return {
     running: Boolean(proxyServer),
     port: proxyPort,
@@ -227,6 +260,7 @@ export function getProxyStatus() {
 
 export function clearProxyEntries() {
   capturedEntries.length = 0;
+  void toolHistoryRepository.clearByTool('proxy');
 }
 
 export function toHttpRequestItem(entry: CapturedProxyEntry): HttpRequestItem {

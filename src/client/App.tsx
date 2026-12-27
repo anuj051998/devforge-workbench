@@ -1145,9 +1145,9 @@ export function App() {
                             Open Tools Hub
                           </button>
                         </div>
-                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                        <div className="columns-2 gap-4 space-y-4 sm:columns-3">
                           {UNIFIED_CATEGORIES.map((cat) => (
-                            <div key={cat} className="space-y-1">
+                            <div key={cat} className="break-inside-avoid space-y-1">
                               <div className="px-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
                                 {cat}
                               </div>

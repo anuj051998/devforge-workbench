@@ -71,7 +71,22 @@ test('Scenarios 5-10: Profiles on disk, CRUD, nested Prod/Auth folders, move/fil
   await h.clickButton('Save');
   await flushPromises(6);
 
-  const diskProfiles = JSON.parse(await fs.readFile(serversFile, 'utf8')) as McpServerProfile[];
+  const fetchProfiles = async () => {
+    const r = await fetch(
+      `${ctx.srv.baseUrl}/api/mcp/profiles?folderPath=${encodeURIComponent(ctx.srv.workspaceDir)}`
+    );
+    const d = (await r.json()) as { profiles: McpServerProfile[] };
+    return d.profiles;
+  };
+  const fetchFolderEnvs = async () => {
+    const r = await fetch(
+      `${ctx.srv.baseUrl}/api/mcp/folder-envs?folderPath=${encodeURIComponent(ctx.srv.workspaceDir)}`
+    );
+    const d = (await r.json()) as { folderEnvs: McpFolderEnvs[] };
+    return d.folderEnvs;
+  };
+
+  const diskProfiles = await fetchProfiles();
   assert.equal(diskProfiles.length, 2);
   const savedPayments = diskProfiles.find((p) => p.name === 'Payments MCP');
   assert.ok(savedPayments, 'Expected Payments MCP persisted in mcp-servers.json');
@@ -98,7 +113,7 @@ test('Scenarios 5-10: Profiles on disk, CRUD, nested Prod/Auth folders, move/fil
     await flushPromises(4);
   }
 
-  const diskEnvs = JSON.parse(await fs.readFile(folderEnvsFile, 'utf8')) as McpFolderEnvs[];
+  const diskEnvs = await fetchFolderEnvs();
   const folderPaths = diskEnvs.map((fe) => fe.folderPath).sort();
   assert.deepEqual(folderPaths, ['Prod', 'Prod/Auth', 'Staging']);
 
@@ -111,7 +126,7 @@ test('Scenarios 5-10: Profiles on disk, CRUD, nested Prod/Auth folders, move/fil
   await h.clickButton('Save');
   await flushPromises(6);
 
-  const afterAssign = JSON.parse(await fs.readFile(serversFile, 'utf8')) as McpServerProfile[];
+  const afterAssign = await fetchProfiles();
   assert.equal(afterAssign.find((p) => p.name === 'Payments MCP')?.folderPath, 'Prod/Auth');
 
   // Verify persistence across remount (Scenario 5 persisted load)
@@ -150,12 +165,12 @@ test('Scenarios 5-10: Profiles on disk, CRUD, nested Prod/Auth folders, move/fil
   await h.clickButton('Delete Folder');
   await flushPromises(8);
 
-  const profilesAfterDelete = JSON.parse(await fs.readFile(serversFile, 'utf8')) as McpServerProfile[];
+  const profilesAfterDelete = await fetchProfiles();
   const paymentsAfterDelete = profilesAfterDelete.find((p) => p.name === 'Payments MCP');
   assert.ok(paymentsAfterDelete, 'Expected Payments MCP to still exist at root');
   assert.equal(paymentsAfterDelete.folderPath, undefined);
 
-  const envsAfterDelete = JSON.parse(await fs.readFile(folderEnvsFile, 'utf8')) as McpFolderEnvs[];
+  const envsAfterDelete = await fetchFolderEnvs();
   assert.deepEqual(
     envsAfterDelete.map((e) => e.folderPath),
     ['Staging'],

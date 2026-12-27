@@ -5,8 +5,10 @@ import {
   useEditorFindShortcut,
 } from '../../components/EditorFindReplaceBar';
 import { ResizableSplit } from '../../components/ResizableSplit';
+import { AppSelect, Badge, Button, DataTable, Input } from '../../components/shared/ui';
+import { ToolHistoryDrawer } from '../../components/shared/ToolHistoryDrawer';
 import { useToast } from '../../components/ToastProvider';
-import { AppSelect, Badge, Button, Input } from '../../components/shared/ui';
+import { usePersistedToolState } from '../../state/toolStateStore';
 import { workbenchApi } from '../workbench/workbenchApi';
 
 const SAMPLE_BASELINE = `{
@@ -31,17 +33,17 @@ const SAMPLE_TARGET = `{
 
 export function ContractGuardPanel() {
   const { notify } = useToast();
-  const [baselineJson, setBaselineJson] = useState(SAMPLE_BASELINE);
-  const [baselineStatus, setBaselineStatus] = useState(200);
-  const [targetMode, setTargetMode] = useState<'json' | 'url'>('json');
-  const [targetJson, setTargetJson] = useState(SAMPLE_TARGET);
-  const [targetUrl, setTargetUrl] = useState('http://127.0.0.1:4311/api/users');
-  const [method, setMethod] = useState('GET');
+  const [baselineJson, setBaselineJson] = usePersistedToolState('contract-guard', 'baselineJson', SAMPLE_BASELINE);
+  const [baselineStatus, setBaselineStatus] = usePersistedToolState('contract-guard', 'baselineStatus', 200);
+  const [targetMode, setTargetMode] = usePersistedToolState<'json' | 'url'>('contract-guard', 'targetMode', 'json');
+  const [targetJson, setTargetJson] = usePersistedToolState('contract-guard', 'targetJson', SAMPLE_TARGET);
+  const [targetUrl, setTargetUrl] = usePersistedToolState('contract-guard', 'targetUrl', 'http://127.0.0.1:4311/api/users');
+  const [method, setMethod] = usePersistedToolState('contract-guard', 'method', 'GET');
   const [checking, setChecking] = useState(false);
   const [reportExpanded, setReportExpanded] = useState(true);
-  const [report, setReport] = useState<Awaited<
+  const [report, setReport] = usePersistedToolState<Awaited<
     ReturnType<typeof workbenchApi.checkContract>
-  > | null>(null);
+  > | null>('contract-guard', 'report', null);
 
   const baseRef = useRef<HTMLTextAreaElement>(null);
   const baseFind = useEditorFindShortcut(baseRef);
@@ -123,6 +125,18 @@ export function ContractGuardPanel() {
             <Play className="h-3.5 w-3.5 fill-current" />
             {checking ? 'Checking...' : 'Check Contract'}
           </Button>
+          <ToolHistoryDrawer
+            tool="contract-guard"
+            onSelect={(item) => {
+              const req = item.request as { baselineJson?: string; targetJson?: string; targetUrl?: string; method?: string } | undefined;
+              const res = item.response as typeof report | undefined;
+              if (req?.baselineJson) setBaselineJson(req.baselineJson);
+              if (req?.targetJson) setTargetJson(req.targetJson);
+              if (req?.targetUrl) setTargetUrl(req.targetUrl);
+              if (req?.method) setMethod(req.method);
+              if (res) setReport(res);
+            }}
+          />
         </div>
       </div>
 
@@ -318,33 +332,34 @@ export function ContractGuardPanel() {
             </div>
 
             {reportExpanded && report.issues.length > 0 && (
-              <div className="max-h-52 overflow-auto border-t border-zinc-800">
-                <table className="w-full text-left font-mono text-[11px]">
-                  <thead className="sticky top-0 bg-zinc-900 text-zinc-400">
-                    <tr>
-                      <th className="px-3 py-1.5">Path</th>
-                      <th className="px-3 py-1.5">Severity</th>
-                      <th className="px-3 py-1.5">Issue</th>
-                      <th className="px-3 py-1.5">Expected → Actual</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-zinc-800/70">
-                    {report.issues.map((iss, idx) => (
-                      <tr key={idx} className="bg-zinc-950">
-                        <td className="px-3 py-1.5 text-indigo-300">{iss.path}</td>
-                        <td className="px-3 py-1.5">
-                          <Badge variant={iss.severity === 'breaking' ? 'danger' : 'primary'}>
-                            {iss.severity}
-                          </Badge>
-                        </td>
-                        <td className="px-3 py-1.5 text-zinc-300">{iss.kind}</td>
-                        <td className="px-3 py-1.5 text-zinc-400">
-                          {iss.expected ?? '—'} → {iss.actual ?? 'missing'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="border-t border-zinc-800 p-2 [html.light_&]:border-slate-200">
+                <DataTable
+                  data={report.issues}
+                  compact
+                  defaultPageSize={25}
+                  maxHeightClassName="max-h-52"
+                  searchPlaceholder="Filter contract issues..."
+                  columns={[
+                    { id: 'path', header: 'Path', accessor: (iss) => iss.path, cell: (iss) => <span className="font-mono text-indigo-300 [html.light_&]:text-indigo-700">{iss.path}</span> },
+                    {
+                      id: 'severity',
+                      header: 'Severity',
+                      accessor: (iss) => iss.severity,
+                      cell: (iss) => (
+                        <Badge variant={iss.severity === 'breaking' ? 'danger' : 'primary'}>
+                          {iss.severity}
+                        </Badge>
+                      ),
+                    },
+                    { id: 'kind', header: 'Issue', accessor: (iss) => iss.kind, cell: (iss) => <span className="font-mono">{iss.kind}</span> },
+                    {
+                      id: 'expectedActual',
+                      header: 'Expected → Actual',
+                      accessor: (iss) => `${iss.expected ?? ''} ${iss.actual ?? ''}`,
+                      cell: (iss) => <span className="font-mono text-zinc-400">{iss.expected ?? '—'} → {iss.actual ?? 'missing'}</span>,
+                    },
+                  ]}
+                />
               </div>
             )}
           </div>

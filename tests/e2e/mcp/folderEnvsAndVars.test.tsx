@@ -120,7 +120,15 @@ test('Scenarios 11-13: GET/PUT /api/mcp/folder-envs, ScopedEnvManager key-clonin
   await h.setFieldValue(envNameInput2, 'Staging');
   await flushPromises(4);
 
-  let diskEnvs = JSON.parse(await fs.readFile(folderEnvsFile, 'utf8')) as McpFolderEnvs[];
+  const fetchFolderEnvs = async () => {
+    const r = await fetch(
+      `${ctx.srv.baseUrl}/api/mcp/folder-envs?folderPath=${encodeURIComponent(ctx.srv.workspaceDir)}`
+    );
+    const d = (await r.json()) as { folderEnvs: McpFolderEnvs[] };
+    return d.folderEnvs;
+  };
+
+  let diskEnvs = await fetchFolderEnvs();
   const authCfg = diskEnvs.find((fe) => fe.folderPath === 'Prod/Auth');
   assert.ok(authCfg);
   assert.equal(authCfg.environments.length, 2);
@@ -139,7 +147,7 @@ test('Scenarios 11-13: GET/PUT /api/mcp/folder-envs, ScopedEnvManager key-clonin
   await setSelectValue(folderEnvSelect, authCfg.environments[0].id);
   await flushPromises(4);
 
-  diskEnvs = JSON.parse(await fs.readFile(folderEnvsFile, 'utf8')) as McpFolderEnvs[];
+  diskEnvs = await fetchFolderEnvs();
   assert.equal(
     diskEnvs.find((fe) => fe.folderPath === 'Prod/Auth')?.activeEnvironmentId,
     authCfg.environments[0].id
@@ -151,7 +159,7 @@ test('Scenarios 11-13: GET/PUT /api/mcp/folder-envs, ScopedEnvManager key-clonin
   await h.clickButton('Delete Env');
   await flushPromises(4);
 
-  diskEnvs = JSON.parse(await fs.readFile(folderEnvsFile, 'utf8')) as McpFolderEnvs[];
+  diskEnvs = await fetchFolderEnvs();
   const afterDelete = diskEnvs.find((fe) => fe.folderPath === 'Prod/Auth');
   assert.equal(afterDelete?.environments.length, 1);
   assert.equal(afterDelete?.environments[0]?.name, 'Staging');

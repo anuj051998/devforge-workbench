@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { randomUUID } from "node:crypto";
-import { BaseEntity } from "../Entities";
+import type { BaseEntity } from "../Entities/index.js";
 
 
 
@@ -30,7 +30,7 @@ export class SqliteRepository<T extends BaseEntity> {
 
         this.table = `"${model}"`;
         this.db = new DatabaseSync(dbPath);
-        this.db.exec("PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL;");
+        this.db.exec("PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
         this.db.exec(`CREATE TABLE IF NOT EXISTS ${this.table} (id TEXT PRIMARY KEY, data TEXT NOT NULL)`);
     }
 

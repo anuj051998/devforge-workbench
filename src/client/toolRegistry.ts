@@ -1,9 +1,11 @@
 import {
   Activity,
   Braces,
+  CheckSquare,
   Chrome,
   Code2,
   Cpu,
+  Database,
   Eye,
   FileCode2,
   FileText,
@@ -17,12 +19,17 @@ import {
   KeyRound,
   Layers,
   ListChecks,
+  Mail,
+  Network,
   Palette,
   Radio,
   Regex,
   ScrollText,
   Send,
   ShieldAlert,
+  Sparkles,
+  StickyNote,
+  Table,
   Table2,
   Type,
   Workflow,
@@ -36,7 +43,8 @@ export type UnifiedToolCategory =
   | 'Automation & Testing'
   | 'Servers, Mocks & Cloud'
   | 'Architecture & Docs'
-  | 'Files, JSON & Code'
+  | 'JSON & Data'
+  | 'Files, Diff & Git'
   | 'Patterns & Security';
 
 export interface UnifiedToolDef {
@@ -47,14 +55,16 @@ export interface UnifiedToolDef {
   category: UnifiedToolCategory;
   route: string; // hash route without '#/', e.g. 'http', 'mcp', 'tools/json-query'
   icon: LucideIcon;
+  featureKey?: string;
 }
 
 export const UNIFIED_CATEGORIES: UnifiedToolCategory[] = [
   'API & Protocols',
   'Automation & Testing',
   'Servers, Mocks & Cloud',
+  'JSON & Data',
+  'Files, Diff & Git',
   'Architecture & Docs',
-  'Files, JSON & Code',
   'Patterns & Security',
 ];
 
@@ -190,6 +200,16 @@ export const UNIFIED_TOOLS: UnifiedToolDef[] = [
     route: 'tools/live-sequence',
     icon: Activity,
   },
+  {
+    id: 'smtp-catcher',
+    label: 'SMTP / Email Catcher',
+    railLabel: 'SMTP',
+    desc: 'Local SMTP server to capture & preview emails',
+    category: 'Servers, Mocks & Cloud',
+    route: 'tools/smtp-catcher',
+    icon: Mail,
+    featureKey: 'smtpCatcher',
+  },
 
   // Architecture & Docs
   {
@@ -220,13 +240,13 @@ export const UNIFIED_TOOLS: UnifiedToolDef[] = [
     icon: FileText,
   },
 
-  // Files, JSON & Code
+  // Files, Diff & Git
   {
     id: 'folder-compare',
     label: 'Folder Compare',
     railLabel: 'Folders',
     desc: 'WinMerge-style directory diff & sync',
-    category: 'Files, JSON & Code',
+    category: 'Files, Diff & Git',
     route: 'tools/folder-compare',
     icon: FolderSearch,
   },
@@ -235,7 +255,7 @@ export const UNIFIED_TOOLS: UnifiedToolDef[] = [
     label: 'Deep Diff',
     railLabel: 'Diff',
     desc: 'JSON, .env & plain text compare',
-    category: 'Files, JSON & Code',
+    category: 'Files, Diff & Git',
     route: 'tools/diff',
     icon: GitCompare,
   },
@@ -244,7 +264,7 @@ export const UNIFIED_TOOLS: UnifiedToolDef[] = [
     label: 'JSON Preview',
     railLabel: 'JSON Tree',
     desc: 'Tree viewer, search & copy JSONPath',
-    category: 'Files, JSON & Code',
+    category: 'JSON & Data',
     route: 'tools/json-preview',
     icon: Eye,
   },
@@ -253,7 +273,7 @@ export const UNIFIED_TOOLS: UnifiedToolDef[] = [
     label: 'JSON Query',
     railLabel: 'JSON SQL',
     desc: 'SQL-over-JSON & JSONPath queries',
-    category: 'Files, JSON & Code',
+    category: 'JSON & Data',
     route: 'tools/json-query',
     icon: Braces,
   },
@@ -262,25 +282,94 @@ export const UNIFIED_TOOLS: UnifiedToolDef[] = [
     label: 'JSON → Code',
     railLabel: 'CodeGen',
     desc: 'Generate C#, TS, Python, Go, Java, SQL & YAML',
-    category: 'Files, JSON & Code',
+    category: 'JSON & Data',
     route: 'tools/json',
     icon: Code2,
   },
   {
     id: 'data-format',
-    label: 'CSV / JSON / MD / SQL',
-    railLabel: 'Format',
-    desc: 'Table converters & SQL formatter',
-    category: 'Files, JSON & Code',
+    label: 'Data Converter',
+    railLabel: 'Convert',
+    desc: 'Convert between JSON, CSV, Markdown Table, YAML & SQL',
+    category: 'JSON & Data',
     route: 'tools/data-format',
     icon: Table2,
+  },
+  {
+    id: 'code-formatter',
+    label: 'Code & Data Formatter',
+    railLabel: 'Formatter',
+    desc: 'Format & minify JSON, SQL, XML/HTML, CSS & YAML',
+    category: 'JSON & Data',
+    route: 'tools/code-formatter',
+    icon: Sparkles,
+  },
+  {
+    id: 'fake-data',
+    label: 'Fake Data & Seed Gen',
+    railLabel: 'FakeData',
+    desc: 'Generate realistic JSON, CSV & SQL seed datasets',
+    category: 'JSON & Data',
+    route: 'tools/fake-data',
+    icon: Database,
+    featureKey: 'fakeDataGen',
+  },
+  {
+    id: 'har-curl-analyzer',
+    label: 'HAR & cURL Analyzer',
+    railLabel: 'HAR/cURL',
+    desc: 'Inspect HAR waterfalls & parse batch cURL commands',
+    category: 'Files, Diff & Git',
+    route: 'tools/har-curl-analyzer',
+    icon: FileCode2,
+    featureKey: 'harCurlAnalyzer',
+  },
+  {
+    id: 'port-inspector',
+    label: 'Local Port & Process Inspector',
+    railLabel: 'Ports',
+    desc: 'Inspect active local ports/PIDs, ping TCP & stop processes',
+    category: 'Servers, Mocks & Cloud',
+    route: 'tools/port-inspector',
+    icon: Network,
+    featureKey: 'portInspector',
+  },
+  {
+    id: 'table-designer',
+    label: 'Database Table Designer',
+    railLabel: 'Tables',
+    desc: 'Design SQL tables, relationships, JOIN queries & ER diagrams',
+    category: 'JSON & Data',
+    route: 'tools/table-designer',
+    icon: Table,
+    featureKey: 'tableDesigner',
+  },
+  {
+    id: 'smart-notes',
+    label: 'Smart Dev Notes & Runbooks',
+    railLabel: 'Notes',
+    desc: 'Markdown notes, checklists, tags & runbooks',
+    category: 'Architecture & Docs',
+    route: 'tools/smart-notes',
+    icon: StickyNote,
+    featureKey: 'smartNotes',
+  },
+  {
+    id: 'release-checklist',
+    label: 'Release & PR Checklist',
+    railLabel: 'Checklist',
+    desc: 'Workspace-scoped release checklists with priorities & progress',
+    category: 'Architecture & Docs',
+    route: 'tools/release-checklist',
+    icon: CheckSquare,
+    featureKey: 'releaseChecklist',
   },
   {
     id: 'svg-color-studio',
     label: 'SVG, Base64 & Color',
     railLabel: 'SVG/Color',
     desc: 'SVG preview/JSX, image Base64 & WCAG contrast',
-    category: 'Files, JSON & Code',
+    category: 'Architecture & Docs',
     route: 'tools/svg-color-studio',
     icon: Palette,
   },
@@ -289,7 +378,7 @@ export const UNIFIED_TOOLS: UnifiedToolDef[] = [
     label: 'Text & Case Transformer',
     railLabel: 'Text Ops',
     desc: 'Dedupe, sort, case convert, SQL IN & extractors',
-    category: 'Files, JSON & Code',
+    category: 'Files, Diff & Git',
     route: 'tools/text-transformer',
     icon: Type,
   },
@@ -298,7 +387,7 @@ export const UNIFIED_TOOLS: UnifiedToolDef[] = [
     label: 'Log & NDJSON Viewer',
     railLabel: 'Logs',
     desc: 'Filter logs by level, parse NDJSON & stack traces',
-    category: 'Files, JSON & Code',
+    category: 'Files, Diff & Git',
     route: 'tools/log-viewer',
     icon: ScrollText,
   },
@@ -307,7 +396,7 @@ export const UNIFIED_TOOLS: UnifiedToolDef[] = [
     label: 'Git Helper',
     railLabel: 'Git',
     desc: 'Draft commit messages, PR descriptions & release notes from diffs',
-    category: 'Files, JSON & Code',
+    category: 'Files, Diff & Git',
     route: 'tools/git-helper',
     icon: GitBranch,
   },

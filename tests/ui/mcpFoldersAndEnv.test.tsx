@@ -23,7 +23,7 @@ after(() => {
 test('UI: McpPage Built-in MCP Start, Connect, Tabs, and Stop buttons work end-to-end', async () => {
   await mount(<McpPage folderPath={sampleProject.folderPath} project={sampleProject} />);
 
-  assert.ok(h.getContainer().textContent?.includes('DevForgeWorkbench Built-in MCP'));
+  assert.ok(h.getContainer().textContent?.includes('DFW Built-in MCP'));
   assert.ok(h.getContainer().textContent?.includes('STOPPED'));
 
   await h.clickButton('Start MCP');

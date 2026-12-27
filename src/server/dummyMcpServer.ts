@@ -94,7 +94,7 @@ function createDemoMcpServer(): McpServer {
 
   server.registerResource(
     'demo-config',
-    'DevForgeWorkbench://demo/config',
+    'devforgeworkbench://demo/config',
     {
       title: 'Dummy MCP Config',
       description: 'Sample JSON configuration resource',

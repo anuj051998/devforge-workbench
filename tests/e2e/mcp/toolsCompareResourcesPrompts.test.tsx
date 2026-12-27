@@ -86,9 +86,11 @@ test('Scenarios 20-24: Execute echo & add (Form & Raw JSON), unwrapMcpPayload, s
     `Expected savedToolArgs for echo to persist across tool switch, got: ${echoTextareaAfterSwitch.value}`
   );
 
-  // Verify savedToolArgs persisted to mcp-servers.json on disk and survives remount
-  const serversFile = path.join(ctx.srv.workspaceDir, 'mcp-servers.json');
-  const diskProfiles = JSON.parse(await fs.readFile(serversFile, 'utf8')) as McpServerProfile[];
+  // Verify savedToolArgs persisted in SQLite and survives remount
+  const profRes = await fetch(
+    `${ctx.srv.baseUrl}/api/mcp/profiles?folderPath=${encodeURIComponent(ctx.srv.workspaceDir)}`
+  );
+  const { profiles: diskProfiles } = (await profRes.json()) as { profiles: McpServerProfile[] };
   assert.ok(diskProfiles[0]?.savedToolArgs?.echo?.includes('hello-form'));
   assert.ok(diskProfiles[0]?.savedToolArgs?.add?.includes('"a": 2'));
 
@@ -157,7 +159,7 @@ test('Scenarios 20-24: Execute echo & add (Form & Raw JSON), unwrapMcpPayload, s
 
   await h.setFieldValue(echoTa, '{"message": "beta"}');
   await h.clickButton('Run Tool');
-  await waitForText('beta', 5000);
+  await waitForText('Compare vs echo', 5000);
   await h.clickButton('Compare vs echo');
   await flushPromises(3);
 

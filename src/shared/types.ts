@@ -256,6 +256,13 @@ export interface FeatureToggles {
   gitHelper?: boolean;
   browserRecorder?: boolean;
   folderCompare?: boolean;
+  smtpCatcher?: boolean;
+  fakeDataGen?: boolean;
+  harCurlAnalyzer?: boolean;
+  smartNotes?: boolean;
+  releaseChecklist?: boolean;
+  tableDesigner?: boolean;
+  portInspector?: boolean;
 }
 
 export interface AppSettings {

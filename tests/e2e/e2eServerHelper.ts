@@ -95,8 +95,16 @@ export async function startTempE2eServer(prefix = 'devforge-e2e-tools-'): Promis
     workspaceDir,
     proc,
     stop: async () => {
-      proc.kill();
-      await new Promise((r) => setTimeout(r, 200));
+      try {
+        proc.stdin?.destroy();
+        proc.stdout?.destroy();
+        proc.stderr?.destroy();
+        proc.kill('SIGKILL');
+        proc.unref();
+      } catch {
+        // ignore if already exited
+      }
+      await new Promise((r) => setTimeout(r, 100));
       await fs.rm(tmpRoot, { recursive: true, force: true }).catch(() => { });
     },
   };

@@ -1,31 +1,33 @@
-﻿import { Plug, Radio, Send, Square, Trash2 } from 'lucide-react';
+import { Plug, Radio, Send, Square, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { KeyValuePair, SseEventItem, WsMessage } from '../../../shared/types';
 import { api } from '../../api';
 import { JsonHighlight } from '../../components/JsonHighlight';
 import { KeyValueEditor } from '../../components/KeyValueEditor';
+import { ErrorGuideCallout } from '../../components/shared/ErrorGuideCallout';
 import { useToast } from '../../components/ToastProvider';
 import { realtimeClient, useRealtimeEvent, useRealtimeLiveLease } from '../../realtime';
+import { usePersistedToolState } from '../../state/toolStateStore';
 
 export function WsPage({ folderPath }: { folderPath: string }) {
-  const [protocol, setProtocol] = useState<'ws' | 'sse'>('ws');
+  const [protocol, setProtocol] = usePersistedToolState<'ws' | 'sse'>('ws', 'protocol', 'ws');
 
   // WebSocket state
-  const [url, setUrl] = useState('wss://echo.websocket.org');
-  const [headers, setHeaders] = useState<KeyValuePair[]>([]);
-  const [sessionId, setSessionId] = useState<string | null>(null);
-  const [status, setStatus] = useState<string>('closed');
-  const [messages, setMessages] = useState<WsMessage[]>([]);
-  const [draft, setDraft] = useState('{\n  "hello": "DevForgeWorkbench",\n  "id": "{{$guid}}"\n}');
+  const [url, setUrl] = usePersistedToolState('ws', 'url', 'wss://echo.websocket.org');
+  const [headers, setHeaders] = usePersistedToolState<KeyValuePair[]>('ws', 'headers', []);
+  const [sessionId, setSessionId] = usePersistedToolState<string | null>('ws', 'sessionId', null);
+  const [status, setStatus] = usePersistedToolState<string>('ws', 'status', 'closed');
+  const [messages, setMessages] = usePersistedToolState<WsMessage[]>('ws', 'messages', []);
+  const [draft, setDraft] = usePersistedToolState('ws', 'draft', '{\n  "hello": "DevForgeWorkbench",\n  "id": "{{$guid}}"\n}');
   const [error, setError] = useState('');
   const { notify } = useToast();
 
   // SSE state
-  const [sseUrl, setSseUrl] = useState('https://sse.dev/test');
-  const [sseHeaders, setSseHeaders] = useState<KeyValuePair[]>([]);
-  const [sseSessionId, setSseSessionId] = useState<string | null>(null);
-  const [sseStatus, setSseStatus] = useState<string>('closed');
-  const [sseEvents, setSseEvents] = useState<SseEventItem[]>([]);
+  const [sseUrl, setSseUrl] = usePersistedToolState('ws', 'sseUrl', 'https://sse.dev/test');
+  const [sseHeaders, setSseHeaders] = usePersistedToolState<KeyValuePair[]>('ws', 'sseHeaders', []);
+  const [sseSessionId, setSseSessionId] = usePersistedToolState<string | null>('ws', 'sseSessionId', null);
+  const [sseStatus, setSseStatus] = usePersistedToolState<string>('ws', 'sseStatus', 'closed');
+  const [sseEvents, setSseEvents] = usePersistedToolState<SseEventItem[]>('ws', 'sseEvents', []);
   const [wsFilter, setWsFilter] = useState('');
   const [wsDir, setWsDir] = useState<'all' | 'sent' | 'received'>('all');
   const [sseFilter, setSseFilter] = useState('');
@@ -317,8 +319,8 @@ export function WsPage({ folderPath }: { folderPath: string }) {
           </div>
 
           {error && (
-            <div className="mb-3 rounded border border-rose-500/40 bg-rose-500/10 px-3 py-2 font-mono text-rose-300">
-              {error}
+            <div className="mb-3 overflow-hidden rounded border border-rose-500/40">
+              <ErrorGuideCallout error={error} />
             </div>
           )}
 

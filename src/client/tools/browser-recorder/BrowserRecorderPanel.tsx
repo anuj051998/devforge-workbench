@@ -158,13 +158,40 @@ export function BrowserRecorderPanel({ project }: { project: ProjectData }) {
     const calls = status?.calls ?? [];
     const q = filterText.trim().toLowerCase();
     if (!q) return calls;
-    return calls.filter(
-      (c) =>
+    return calls.filter((c) => {
+      if (
         c.url.toLowerCase().includes(q) ||
         c.method.toLowerCase().includes(q) ||
-        String(c.status).includes(q)
-    );
+        String(c.status).includes(q) ||
+        c.statusText.toLowerCase().includes(q) ||
+        c.resourceType.toLowerCase().includes(q) ||
+        c.requestBody.toLowerCase().includes(q) ||
+        c.responseBody.toLowerCase().includes(q) ||
+        (c.error?.toLowerCase().includes(q) ?? false)
+      ) {
+        return true;
+      }
+      for (const [k, v] of Object.entries(c.requestHeaders ?? {})) {
+        if (k.toLowerCase().includes(q) || String(v).toLowerCase().includes(q)) return true;
+      }
+      for (const [k, v] of Object.entries(c.responseHeaders ?? {})) {
+        if (k.toLowerCase().includes(q) || String(v).toLowerCase().includes(q)) return true;
+      }
+      return false;
+    });
   }, [status?.calls, filterText]);
+
+  const filteredWsFrames = useMemo(() => {
+    const frames = status?.wsFrames ?? [];
+    const q = filterText.trim().toLowerCase();
+    if (!q) return frames;
+    return frames.filter(
+      (f) =>
+        f.url.toLowerCase().includes(q) ||
+        f.direction.toLowerCase().includes(q) ||
+        f.payload.toLowerCase().includes(q)
+    );
+  }, [status?.wsFrames, filterText]);
 
   const selectedCall: RecordedCall | null = useMemo(
     () => filteredCalls.find((c) => c.id === selectedCallId) ?? filteredCalls[0] ?? null,
@@ -194,9 +221,9 @@ export function BrowserRecorderPanel({ project }: { project: ProjectData }) {
   );
 
   return (
-    <div className="flex flex-1 flex-col overflow-hidden bg-zinc-950 text-zinc-100">
+    <div className="flex flex-1 flex-col overflow-hidden bg-zinc-950 text-zinc-100 [html.light_&]:bg-slate-50 [html.light_&]:text-slate-900">
       {/* Top Control Bar */}
-      <div className="border-b border-zinc-800 bg-zinc-900/60 px-4 py-3">
+      <div className="border-b border-zinc-800 bg-zinc-900/60 px-4 py-3 [html.light_&]:border-slate-200 [html.light_&]:bg-white">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Chrome className="h-4 w-4 text-indigo-400" />
@@ -419,9 +446,19 @@ export function BrowserRecorderPanel({ project }: { project: ProjectData }) {
               type="text"
               value={filterText}
               onChange={(e) => setFilterText(e.target.value)}
-              placeholder="Filter URL / status..."
-              className="w-36 rounded border border-zinc-800 bg-zinc-900 py-1 pl-7 pr-2 text-xs text-zinc-200"
+              placeholder="Search URL, params, headers, body, response..."
+              className="w-60 rounded border border-zinc-800 bg-zinc-900 py-1 pl-7 pr-6 text-xs text-zinc-200"
             />
+            {filterText && (
+              <button
+                type="button"
+                onClick={() => setFilterText('')}
+                title="Clear filter"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-200"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
           </div>
           <button
             type="button"
@@ -516,12 +553,12 @@ export function BrowserRecorderPanel({ project }: { project: ProjectData }) {
         left={
           <div className="flex h-full flex-col overflow-y-auto bg-zinc-950">
             {viewTab === 'ws' ? (
-              (status?.wsFrames?.length ?? 0) === 0 ? (
+              filteredWsFrames.length === 0 ? (
                 <div className="flex flex-1 items-center justify-center p-6 text-center text-xs text-zinc-500">
-                  No WebSocket frames captured yet from the selected tab.
+                  No WebSocket frames match the current filter.
                 </div>
               ) : (
-                status!.wsFrames.map((f) => (
+                filteredWsFrames.map((f) => (
                   <div
                     key={f.id}
                     className="border-b border-zinc-900 px-3 py-2 text-xs"

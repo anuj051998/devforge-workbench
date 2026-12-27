@@ -16,7 +16,15 @@ export function registerTrafficAndContractRoutes(app: FastifyInstance): void {
           .send({ error: 'baseUrlA, baseUrlB, and requests[] are required' });
       }
       const { runShadowReplay } = await import('../shadowReplayService.js');
-      return runShadowReplay(body);
+      const result = await runShadowReplay(body);
+      const { toolHistoryService } = await import('../../services/ToolHistoryService.js');
+      void toolHistoryService.record(
+        'shadow-replay',
+        `${body.baseUrlA} vs ${body.baseUrlB} (${body.requests.length} reqs)`,
+        body,
+        result
+      );
+      return result;
     });
 
     scoped.post('/sequence/generate', async (req) => {
@@ -58,13 +66,21 @@ export function registerTrafficAndContractRoutes(app: FastifyInstance): void {
       }
       try {
         const { checkContractDrift } = await import('../contractGuardService.js');
-        return await checkContractDrift({
+        const result = await checkContractDrift({
           baselineJson: body.baselineJson,
           baselineStatus: body.baselineStatus,
           targetJson: body.targetJson,
           targetUrl: body.targetUrl,
           method: body.method,
         });
+        const { toolHistoryService } = await import('../../services/ToolHistoryService.js');
+        void toolHistoryService.record(
+          'contract-guard',
+          `${body.method ?? 'GET'} ${body.targetUrl ?? 'inline'}`,
+          body,
+          result
+        );
+        return result;
       } catch (err) {
         return reply.code(400).send({
           error: err instanceof Error ? err.message : 'Contract check failed',

@@ -7,7 +7,10 @@ import { JsonHighlight } from '../../components/JsonHighlight';
 import { KeyValueEditor } from '../../components/KeyValueEditor';
 import { ResizableSplit } from '../../components/ResizableSplit';
 import { AppCollapsible, AppSelect } from '../../components/shared/ui';
+import { ErrorGuideCallout } from '../../components/shared/ErrorGuideCallout';
+import { ToolHistoryDrawer } from '../../components/shared/ToolHistoryDrawer';
 import { useToast } from '../../components/ToastProvider';
+import { usePersistedToolState } from '../../state/toolStateStore';
 
 const GRPC_NONE = '__none__';
 
@@ -27,17 +30,17 @@ message HelloReply {
 }`;
 
 export function GrpcPage() {
-  const [target, setTarget] = useState('127.0.0.1:50051');
-  const [useTls, setUseTls] = useState(false);
-  const [protoPath, setProtoPath] = useState('');
-  const [protoContent, setProtoContent] = useState(SAMPLE_PROTO);
-  const [services, setServices] = useState<GrpcServiceInfo[]>([]);
-  const [selectedService, setSelectedService] = useState('');
-  const [selectedMethod, setSelectedMethod] = useState('');
-  const [payloadJson, setPayloadJson] = useState('{\n  "name": "DevForgeWorkbench"\n}');
-  const [metadata, setMetadata] = useState<KeyValuePair[]>([]);
+  const [target, setTarget] = usePersistedToolState('grpc', 'target', '127.0.0.1:50051');
+  const [useTls, setUseTls] = usePersistedToolState('grpc', 'useTls', false);
+  const [protoPath, setProtoPath] = usePersistedToolState('grpc', 'protoPath', '');
+  const [protoContent, setProtoContent] = usePersistedToolState('grpc', 'protoContent', SAMPLE_PROTO);
+  const [services, setServices] = usePersistedToolState<GrpcServiceInfo[]>('grpc', 'services', []);
+  const [selectedService, setSelectedService] = usePersistedToolState('grpc', 'selectedService', '');
+  const [selectedMethod, setSelectedMethod] = usePersistedToolState('grpc', 'selectedMethod', '');
+  const [payloadJson, setPayloadJson] = usePersistedToolState('grpc', 'payloadJson', '{\n  "name": "DevForgeWorkbench"\n}');
+  const [metadata, setMetadata] = usePersistedToolState<KeyValuePair[]>('grpc', 'metadata', []);
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<{ durationMs: number; response: unknown } | null>(null);
+  const [result, setResult] = usePersistedToolState<{ durationMs: number; response: unknown } | null>('grpc', 'result', null);
   const [error, setError] = useState('');
   const { notify } = useToast();
 
@@ -153,11 +156,23 @@ export function GrpcPage() {
           <Play className="h-3.5 w-3.5 fill-current" />
           {loading ? 'Calling...' : 'Invoke'}
         </button>
+        <ToolHistoryDrawer
+          tool="grpc"
+          onSelect={(item) => {
+            const req = item.request as { target?: string; serviceFullName?: string; methodName?: string; payloadJson?: string } | undefined;
+            const res = item.response as { durationMs: number; response: unknown } | undefined;
+            if (req?.target) setTarget(req.target);
+            if (req?.serviceFullName) setSelectedService(req.serviceFullName);
+            if (req?.methodName) setSelectedMethod(req.methodName);
+            if (req?.payloadJson) setPayloadJson(req.payloadJson);
+            if (res) setResult(res);
+          }}
+        />
       </div>
 
       {error && (
-        <div className="mb-3 rounded border border-rose-500/40 bg-rose-500/10 px-3 py-2 font-mono text-rose-300">
-          {error}
+        <div className="mb-3 overflow-hidden rounded border border-rose-500/40">
+          <ErrorGuideCallout error={error} />
         </div>
       )}
 

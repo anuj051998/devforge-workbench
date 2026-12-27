@@ -2,6 +2,7 @@ import { BookmarkPlus, Braces, Check, CheckCircle2, Code2, Copy, Download, GitCo
 import { useMemo, useState } from 'react';
 import type { ExecuteResponsePayload, SavedExample } from '../../shared/types';
 import { JsonHighlight } from './JsonHighlight';
+import { ErrorGuideCallout } from './shared/ErrorGuideCallout';
 import { LoadingSpinner } from './shared/LoadingSpinner';
 import { useToast } from './ToastProvider';
 
@@ -465,11 +466,7 @@ export function ResponseViewer({
       )}
 
       {/* Error banner if network error */}
-      {response.error && (
-        <div className="border-b border-rose-500/30 bg-rose-500/10 px-3 py-2 font-mono text-xs text-rose-300">
-          {response.error}
-        </div>
-      )}
+      {response.error && <ErrorGuideCallout error={response.error} />}
 
       {response.schemaErrors && response.schemaErrors.length > 0 && (
         <div className="border-b border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">

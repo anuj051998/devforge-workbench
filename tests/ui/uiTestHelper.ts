@@ -229,9 +229,12 @@ export function setupDomEnvironment() {
 }
 
 export async function flushPromises(ticks = 5) {
-  for (let i = 0; i < ticks; i++) {
-    await new Promise((r) => setTimeout(r, 10));
-  }
+  const { act } = await import('react');
+  await act(async () => {
+    for (let i = 0; i < ticks; i++) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
+  });
 }
 
 export const sampleProject = {

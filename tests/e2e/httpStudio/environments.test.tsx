@@ -136,11 +136,11 @@ test('E2E HTTP Studio: Collection-scoped environments (+ New Env, clone keys, Sa
   await h.clickButton('Save');
   await flushPromises(5);
 
-  const diskRaw = await fs.readFile(
-    path.join(ctx.srv.workspaceDir, 'collections', `${envCol.id}.json`),
-    'utf8'
-  );
-  const diskCol = JSON.parse(diskRaw) as Collection;
+  const reloadRes = await apiJson<{ project: ProjectData }>(`${ctx.srv.baseUrl}/api/projects/open`, {
+    method: 'POST',
+    body: JSON.stringify({ folderPath: ctx.srv.workspaceDir }),
+  });
+  const diskCol = reloadRes.data.project.collections.find((c) => c.id === envCol.id)!;
   assert.equal(diskCol.environments?.length, 1);
   assert.equal(diskCol.environments?.[0].name, 'Env 1');
 });

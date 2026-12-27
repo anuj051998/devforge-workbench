@@ -53,9 +53,11 @@ test('E2E HTTP Studio: Collection & Folder CRUD + POST /api/projects/open reload
     body: JSON.stringify({ folderPath: ctx.srv.workspaceDir, collection: crudCol }),
   });
   assert.equal(createRes.status, 200);
-  const colFile = path.join(ctx.srv.workspaceDir, 'collections', `${crudCol.id}.json`);
-  const stat = await fs.stat(colFile);
-  assert.ok(stat.isFile());
+  const verifyOpen = await apiJson<{ project: ProjectData }>(`${ctx.srv.baseUrl}/api/projects/open`, {
+    method: 'POST',
+    body: JSON.stringify({ folderPath: ctx.srv.workspaceDir }),
+  });
+  assert.ok(verifyOpen.data.project.collections.some((c) => c.id === crudCol.id));
 
   const updatedCol: Collection = { ...crudCol, name: 'CRUD Renamed' };
   const updateRes = await apiJson<{ collection: Collection }>(

@@ -33,7 +33,7 @@ test('dummyMcpServer connects via Streamable HTTP and executes tools, resources,
 
     assert(session.tools.some((t) => t.name === 'add'));
     assert(session.tools.some((t) => t.name === 'echo'));
-    assert(session.resources.some((r) => r.uri === 'DevForgeWorkbench://demo/config'));
+    assert(session.resources.some((r) => r.uri === 'devforgeworkbench://demo/config'));
     assert(session.prompts.some((p) => p.name === 'summarize_api'));
 
     const addRes = await callMcpTool(
@@ -45,7 +45,7 @@ test('dummyMcpServer connects via Streamable HTTP and executes tools, resources,
     const addText = JSON.stringify(addRes.result);
     assert(addText.includes('7 + 5 = 12'));
 
-    const resData = await readMcpResource(sessionId, 'DevForgeWorkbench://demo/config');
+    const resData = await readMcpResource(sessionId, 'devforgeworkbench://demo/config');
     assert(JSON.stringify(resData.result).includes('local-dummy'));
 
     const promptData = await getMcpPrompt(
