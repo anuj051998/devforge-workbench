@@ -4,54 +4,277 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>DevForge Workbench — Local-First API, Database &amp; Developer Workbench</title>
+    <meta name="description" content="DevForge Workbench is a fast, local-first API, WebSocket, gRPC, MCP, Database Table Designer, and Developer Tools workbench with optional Google Drive backup." />
     <link rel="icon" type="image/svg+xml" href="./logo.svg" />
     <style>
-      body { font-family: system-ui, -apple-system, sans-serif; background: #09090b; color: #f4f4f5; margin: 0; line-height: 1.6; }
-      .wrap { max-width: 820px; margin: 0 auto; padding: 48px 24px; }
-      .hero { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; }
-      .hero img { width: 56px; height: 56px; border-radius: 12px; }
-      h1 { font-size: 2rem; margin: 0; }
-      h2 { font-size: 1.25rem; margin-top: 32px; color: #a5b4fc; }
-      .card { background: #18181b; border: 1px solid #27272a; border-radius: 12px; padding: 20px; margin-top: 16px; }
-      a { color: #38bdf8; text-decoration: none; }
+      :root {
+        --bg: #09090b;
+        --surface: #111116;
+        --surface-2: #18181f;
+        --border: #272732;
+        --text: #f4f4f5;
+        --muted: #a1a1aa;
+        --indigo: #818cf8;
+        --sky: #38bdf8;
+        --emerald: #34d399;
+      }
+      * { box-sizing: border-box; }
+      body {
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        background: radial-gradient(circle at 18% 0%, rgba(99, 102, 241, 0.16), transparent 42%),
+                    radial-gradient(circle at 85% 12%, rgba(56, 189, 248, 0.12), transparent 36%),
+                    var(--bg);
+        color: var(--text);
+        margin: 0;
+        line-height: 1.6;
+      }
+      a { color: var(--sky); text-decoration: none; }
       a:hover { text-decoration: underline; }
-      footer { margin-top: 48px; padding-top: 20px; border-top: 1px solid #27272a; font-size: 0.9rem; color: #a1a1aa; display: flex; gap: 20px; flex-wrap: wrap; }
+      code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      header {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        backdrop-filter: blur(12px);
+        background: rgba(9, 9, 11, 0.82);
+        border-bottom: 1px solid var(--border);
+      }
+      .nav {
+        max-width: 1060px;
+        margin: 0 auto;
+        padding: 12px 24px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+      }
+      .brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-weight: 700; font-size: 1rem; }
+      .brand img { width: 32px; height: 32px; border-radius: 8px; }
+      .nav-links { display: flex; align-items: center; gap: 18px; font-size: 0.9rem; flex-wrap: wrap; }
+      .nav-links a { color: var(--muted); }
+      .nav-links a:hover { color: var(--text); text-decoration: none; }
+      .wrap { max-width: 1060px; margin: 0 auto; padding: 48px 24px 64px; }
+      .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+      .badge {
+        font-size: 0.78rem;
+        padding: 4px 10px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--muted);
+      }
+      .badge.accent { border-color: rgba(52, 211, 153, 0.35); background: rgba(52, 211, 153, 0.1); color: var(--emerald); }
+      .hero {
+        background: linear-gradient(145deg, rgba(30, 27, 75, 0.45), rgba(17, 17, 22, 0.9));
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        padding: 36px;
+        margin-bottom: 36px;
+      }
+      .hero-top { display: flex; align-items: center; gap: 18px; margin-bottom: 14px; }
+      .hero-top img { width: 64px; height: 64px; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,0.45); }
+      h1 { font-size: 2.25rem; line-height: 1.15; margin: 0; letter-spacing: -0.02em; }
+      .subtitle { font-size: 1.05rem; color: #d4d4d8; max-width: 780px; margin: 12px 0 22px; }
+      .cta-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 18px;
+        border-radius: 10px;
+        font-size: 0.9rem;
+        font-weight: 600;
+        border: 1px solid var(--border);
+        background: var(--surface-2);
+        color: var(--text);
+      }
+      .btn.primary { background: #4f46e5; border-color: #6366f1; color: #fff; }
+      .btn.primary:hover { background: #4338ca; text-decoration: none; }
+      .btn:hover { border-color: #52525b; text-decoration: none; }
+      .cmd {
+        display: inline-block;
+        background: #09090b;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 9px 14px;
+        font-size: 0.85rem;
+        color: var(--emerald);
+      }
+      h2 { font-size: 1.4rem; margin: 40px 0 14px; letter-spacing: -0.01em; }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+        gap: 16px;
+      }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 20px;
+      }
+      .card h3 { margin: 0 0 8px; font-size: 1.05rem; color: var(--indigo); }
+      .card p { margin: 0; font-size: 0.92rem; color: var(--muted); }
+      .card ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-size: 0.88rem; }
+      .card li { margin-bottom: 4px; }
+      .sync-box {
+        background: linear-gradient(135deg, rgba(14, 165, 233, 0.08), rgba(99, 102, 241, 0.08));
+        border: 1px solid rgba(56, 189, 248, 0.25);
+        border-radius: 14px;
+        padding: 24px;
+        margin-top: 20px;
+      }
+      footer {
+        margin-top: 56px;
+        padding-top: 24px;
+        border-top: 1px solid var(--border);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+        flex-wrap: wrap;
+        font-size: 0.9rem;
+        color: var(--muted);
+      }
+      .footer-links { display: flex; gap: 20px; flex-wrap: wrap; }
     </style>
   </head>
   <body>
-    <main class="wrap">
-      <div class="hero">
-        <img src="./logo.svg" alt="DevForge Workbench Logo" />
-        <div>
-          <h1>DevForge Workbench</h1>
-          <p style="margin:4px 0 0;color:#a1a1aa;">Local-First API, WebSocket, gRPC, MCP, Database &amp; Developer Tools Workbench</p>
+    <header>
+      <nav class="nav">
+        <a class="brand" href="./">
+          <img src="./logo.svg" alt="DevForge Workbench" />
+          <span>DevForge Workbench</span>
+        </a>
+        <div class="nav-links">
+          <a href="#features">Features</a>
+          <a href="#drive-sync">Google Drive Sync</a>
+          <a href="./privacy.html">Privacy Policy</a>
+          <a href="./terms.html">Terms of Service</a>
+          <a href="https://github.com/anuj051998/devforge-workbench">GitHub</a>
         </div>
-      </div>
+      </nav>
+    </header>
 
-      <div class="card">
-        <h2>Purpose of DevForge Workbench</h2>
-        <p>
-          <strong>DevForge Workbench</strong> is an open-source, local-first developer workbench that runs on your own machine.
-          It provides tools for testing REST/GraphQL/WebSocket/gRPC/MCP APIs, designing SQL database tables, comparing folders and diffs,
-          running local mock servers and SMTP/Service Bus emulators, inspecting local ports, and managing developer runbooks and checklists.
+    <main class="wrap">
+      <section class="hero">
+        <div class="badges">
+          <span class="badge accent">100% Local-First · SQLite Storage</span>
+          <span class="badge">38 Built-in Developer Tools</span>
+          <span class="badge">Optional Google Drive Sync (OAuth 2.0 + PKCE)</span>
+          <span class="badge">MIT Open Source</span>
+        </div>
+        <div class="hero-top">
+          <img src="./logo.svg" alt="DevForge Workbench Logo" />
+          <div>
+            <h1>DevForge Workbench</h1>
+            <p style="margin:4px 0 0;color:var(--muted);">Fast, local-first API, WebSocket, gRPC, MCP, Database &amp; Developer Tools Workbench</p>
+          </div>
+        </div>
+        <p class="subtitle">
+          <strong>DevForge Workbench</strong> is an all-in-one, local-first engineering workbench that runs directly on your machine.
+          Build and test REST, GraphQL, WebSocket, gRPC, and MCP APIs, design SQL database schemas visually, run local mock servers and
+          Service Bus / SMTP emulators, inspect local ports, and keep your workspace backed up to your own Google Drive.
         </p>
-      </div>
+        <div class="cta-row">
+          <a class="btn primary" href="https://github.com/anuj051998/devforge-workbench">View on GitHub</a>
+          <a class="btn" href="./privacy.html">Privacy Policy</a>
+          <a class="btn" href="./terms.html">Terms of Service</a>
+          <code class="cmd">npx devforge-workbench init &amp;&amp; node devforge.cjs start</code>
+        </div>
+      </section>
 
-      <div class="card">
-        <h2>How Google Drive Sync Is Used</h2>
-        <p>
-          All workspace data is stored locally on your machine in SQLite (<code>./devforge-data/devforge.db</code>).
-          If you optionally choose to click <strong>Sign in with Google</strong> inside <em>Settings &rarr; Google Drive Sync</em>,
-          DevForge Workbench uses Google OAuth 2.0 (with PKCE) to back up and restore your workspace snapshot
-          (<code>devforge-workbench-backup.json</code>) to your own private Google Drive <code>appDataFolder</code> and display your
-          profile name, email, and avatar in the local app header.
+      <h2 id="features">Core Capabilities (38 Unified Tools)</h2>
+      <section class="grid">
+        <div class="card">
+          <h3>API &amp; Protocol Studio</h3>
+          <p>Full-featured local API testing with zero cloud lock-in.</p>
+          <ul>
+            <li>HTTP / REST &amp; GraphQL with <code>{{var}}</code> environment resolution</li>
+            <li>WebSocket &amp; SSE live message streams</li>
+            <li>gRPC reflection &amp; MCP Server Studio</li>
+            <li>HAR &amp; cURL batch analyzer + HTTP Error Troubleshooter</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Visual Database Table Designer</h3>
+          <p>Interactive ER diagramming with live SQL generation.</p>
+          <ul>
+            <li>PostgreSQL, MySQL, MSSQL (SQL Server) &amp; SQLite dialects</li>
+            <li>Visual table nodes, field connector ports &amp; <code>1:1 / 1:N / N:M</code> links</li>
+            <li>Editable DDL with live SQL &rarr; Diagram sync</li>
+            <li>Auto-generated <code>JOIN</code>, CRUD &amp; Mermaid ER scripts</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Local Emulators &amp; Servers</h3>
+          <p>Test distributed integrations offline on localhost.</p>
+          <ul>
+            <li>Local Mock Server with dynamic route matching</li>
+            <li>Azure Service Bus AMQP 1.0 emulator (queues, topics, DLQ)</li>
+            <li>Local SMTP / Email Catcher with HTML/attachment preview</li>
+            <li>Local Port &amp; Process Inspector with TCP ping</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Automation, Flows &amp; Load Testing</h3>
+          <p>Chain multi-step API workflows and verify reliability.</p>
+          <ul>
+            <li>Visual API Flows &amp; Collection Runner</li>
+            <li>HTTP Load Tester with p95 latency &amp; throughput charts</li>
+            <li>Shadow Traffic Replay &amp; Contract Drift Guard</li>
+            <li>Scheduled Monitors &amp; Live Sequence Diagrams</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Files, JSON, Diff &amp; Data Tools</h3>
+          <p>Everyday developer utilities in one workspace.</p>
+          <ul>
+            <li>Folder Compare &amp; Deep JSON/Text Diff</li>
+            <li>JSON Preview, SQL/JSONPath Query &amp; JSON &harr; Code</li>
+            <li>Data Converter (JSON/CSV/YAML/MD/SQL) &amp; Code Formatter</li>
+            <li>Fake Data &amp; Seed Generator with saved templates</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Productivity &amp; Architecture</h3>
+          <p>Document systems and track release readiness locally.</p>
+          <ul>
+            <li>Draw.io-style Architecture Designer &amp; Mermaid Diagrams</li>
+            <li>Smart Dev Notes &amp; Runbooks with rich formatting</li>
+            <li>Release &amp; PR Checklist with item descriptions &amp; progress</li>
+            <li>Git Helper, Regex/Cron Lab, JWT Decoder &amp; DataTable views</li>
+          </ul>
+        </div>
+      </section>
+
+      <h2 id="drive-sync">Local Storage &amp; Optional Google Drive Sync</h2>
+      <section class="sync-box">
+        <p style="margin-top:0;">
+          By default, DevForge Workbench stores all workspace data strictly on your own computer in
+          <code>./devforge-data/devforge.db</code> (SQLite). No account is required.
         </p>
-      </div>
+        <p>
+          If you choose to enable <strong>Google Drive Sync</strong> under <em>Settings &rarr; Google Drive Sync</em>,
+          DevForge Workbench uses Google OAuth 2.0 (with PKCE) to:
+        </p>
+        <ul style="color:var(--muted);font-size:0.92rem;">
+          <li>Back up and restore your workspace snapshot (<code>devforge-workbench-backup.json</code>) in your own private Google Drive <code>appDataFolder</code>.</li>
+          <li>Display your signed-in Google name, email, and profile picture inside the local workbench header.</li>
+          <li>Store OAuth tokens only locally in <code>./devforge-data/devforge.db</code> — never on any third-party server.</li>
+        </ul>
+        <p style="margin-bottom:0;font-size:0.9rem;">
+          Read the full <a href="./privacy.html">Privacy Policy</a> and <a href="./terms.html">Terms of Service</a> for details on data handling and Google API Limited Use compliance.
+        </p>
+      </section>
 
       <footer>
-        <a href="./privacy.html">Privacy Policy</a>
-        <a href="./terms.html">Terms of Service</a>
-        <a href="https://github.com/anuj051998/devforge-workbench">GitHub Repository</a>
+        <span>&copy; 2026 DevForge Workbench · MIT License</span>
+        <div class="footer-links">
+          <a href="./privacy.html">Privacy Policy</a>
+          <a href="./terms.html">Terms of Service</a>
+          <a href="https://github.com/anuj051998/devforge-workbench">GitHub</a>
+        </div>
       </footer>
     </main>
   </body>
