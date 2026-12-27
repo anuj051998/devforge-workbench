@@ -30,7 +30,7 @@ test('UI: McpPage Built-in MCP Start, Connect, Tabs, and Stop buttons work end-t
   assert.ok(h.getContainer().textContent?.includes('/mcp RUNNING'));
   assert.ok(h.getFetchCalls().some((c) => c.url === '/api/mcp/builtin/start'));
 
-  await h.clickButton('Connect DevForgeWorkbench MCP');
+  await h.clickButton('Connect DFW MCP');
   assert.ok(h.getFetchCalls().some((c) => c.url === '/api/mcp/connect'));
   assert.ok(h.getContainer().textContent?.includes('echo'));
 
