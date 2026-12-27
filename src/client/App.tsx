@@ -1156,9 +1156,9 @@ export function App() {
                     type="button"
                     onClick={() => navigate('home')}
                     title="DevForge Home & About"
-                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-indigo-600 font-mono text-[11px] font-bold text-white shadow-sm hover:bg-indigo-500"
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md shadow-sm transition hover:opacity-90"
                   >
-                    DF
+                    <img src="/logo.svg" alt="DevForge" className="h-7 w-7 rounded-md" />
                   </button>
                 )}
 

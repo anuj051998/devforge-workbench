@@ -48,9 +48,12 @@ export function HomePage({ onNavigate }: { onNavigate: (route: string) => void }
             </span>
           </div>
 
-          <h1 className="mt-4 text-2xl font-bold tracking-tight text-white [html.light_&]:text-slate-900 sm:text-3xl">
-            DevForge Workbench
-          </h1>
+          <div className="mt-4 flex items-center gap-3">
+            <img src="/logo.svg" alt="DevForge Workbench Logo" className="h-11 w-11 shrink-0 rounded-xl shadow-md" />
+            <h1 className="text-2xl font-bold tracking-tight text-white [html.light_&]:text-slate-900 sm:text-3xl">
+              DevForge Workbench
+            </h1>
+          </div>
           <p className="mt-2 max-w-3xl text-sm leading-relaxed text-zinc-300 [html.light_&]:text-slate-600">
             A fast, zero-signin developer workbench for{' '}
             <strong className="text-white [html.light_&]:text-slate-900">REST, WebSocket, gRPC, MCP</strong>, local{' '}
