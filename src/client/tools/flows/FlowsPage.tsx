@@ -1,4 +1,4 @@
-﻿import {
+import {
   ArrowDown,
   ArrowUp,
   CheckCircle2,
@@ -39,6 +39,7 @@ import { KeyValueEditor } from '../../components/KeyValueEditor';
 import { ResponseViewer } from '../../components/ResponseViewer';
 import { methodColor } from '../../components/Sidebar';
 import { useToast } from '../../components/ToastProvider';
+import { setToolState, usePersistedToolState } from '../../state/toolStateStore';
 
 function makeDefaultStep(index: number, method: HttpMethod = 'GET', url = ''): FlowStep {
   return {
@@ -210,16 +211,16 @@ export function FlowsPage({
   onVisualizeFlow?: (flowId: string) => void;
 }) {
   const [flows, setFlows] = useState<ApiFlow[]>([]);
-  const [selectedFlowId, setSelectedFlowId] = useState<string | null>(null);
-  const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
-  const [inspectorTab, setInspectorTab] = useState<'request' | 'extract' | 'output' | 'vars'>('request');
-  const [reqTab, setReqTab] = useState<'params' | 'headers' | 'auth' | 'body' | 'tests'>('body');
+  const [selectedFlowId, setSelectedFlowId] = usePersistedToolState<string | null>('flows', 'selectedFlowId', null);
+  const [selectedStepId, setSelectedStepId] = usePersistedToolState<string | null>('flows', 'selectedStepId', null);
+  const [inspectorTab, setInspectorTab] = usePersistedToolState<'request' | 'extract' | 'output' | 'vars'>('flows', 'inspectorTab', 'request');
+  const [reqTab, setReqTab] = usePersistedToolState<'params' | 'headers' | 'auth' | 'body' | 'tests'>('flows', 'reqTab', 'body');
   const [flowFilter, setFlowFilter] = useState('');
-  const [running, setRunning] = useState(false);
-  const [runningFlowId, setRunningFlowId] = useState<string | null>(null);
-  const [runningStepIds, setRunningStepIds] = useState<string[]>([]);
-  const [runningStepLabel, setRunningStepLabel] = useState<string>('');
-  const [runResult, setRunResult] = useState<FlowRunResult | null>(null);
+  const [running, setRunning] = usePersistedToolState<boolean>('flows', 'running', false);
+  const [runningFlowId, setRunningFlowId] = usePersistedToolState<string | null>('flows', 'runningFlowId', null);
+  const [runningStepIds, setRunningStepIds] = usePersistedToolState<string[]>('flows', 'runningStepIds', []);
+  const [runningStepLabel, setRunningStepLabel] = usePersistedToolState<string>('flows', 'runningStepLabel', '');
+  const [runResult, setRunResult] = usePersistedToolState<FlowRunResult | null>('flows', 'runResult', null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const { notify } = useToast();
 
@@ -229,8 +230,10 @@ export function FlowsPage({
     api.getFlows(project.folderPath).then((res) => {
       if (res.flows.length > 0) {
         setFlows(res.flows);
-        setSelectedFlowId(res.flows[0].id);
-        setSelectedStepId(res.flows[0].steps[0]?.id ?? null);
+        if (!selectedFlowId || !res.flows.some((f) => f.id === selectedFlowId)) {
+          setSelectedFlowId(res.flows[0].id);
+          setSelectedStepId(res.flows[0].steps[0]?.id ?? null);
+        }
       } else {
         const starter = makeStarterFlow();
         setFlows([starter]);
@@ -284,11 +287,11 @@ export function FlowsPage({
   const handleRunFlow = async () => {
     if (!activeFlow) return;
     const flowToRun = activeFlow;
-    setRunning(true);
-    setRunningFlowId(flowToRun.id);
-    setRunningStepIds([]);
-    setRunningStepLabel('');
-    setRunResult({
+    setToolState('flows', 'running', true);
+    setToolState('flows', 'runningFlowId', flowToRun.id);
+    setToolState('flows', 'runningStepIds', []);
+    setToolState('flows', 'runningStepLabel', '');
+    setToolState<FlowRunResult | null>('flows', 'runResult', {
       flowId: flowToRun.id,
       flowName: flowToRun.name,
       ok: true,
@@ -299,13 +302,15 @@ export function FlowsPage({
       await api.saveFlows(project.folderPath, flows);
       await api.runFlowStream(project.folderPath, flowToRun, (ev) => {
         if (ev.type === 'step-start') {
-          setRunningStepIds((prev) =>
+          setToolState<string[]>('flows', 'runningStepIds', (prev) =>
             prev.includes(ev.stepId) ? prev : [...prev, ev.stepId]
           );
-          setRunningStepLabel(ev.name);
+          setToolState('flows', 'runningStepLabel', ev.name);
         } else if (ev.type === 'step-done') {
-          setRunningStepIds((prev) => prev.filter((id) => id !== ev.result.stepId));
-          setRunResult((prev) =>
+          setToolState<string[]>('flows', 'runningStepIds', (prev) =>
+            prev.filter((id) => id !== ev.result.stepId)
+          );
+          setToolState<FlowRunResult | null>('flows', 'runResult', (prev) =>
             prev
               ? {
                   ...prev,
@@ -314,9 +319,9 @@ export function FlowsPage({
               : prev
           );
         } else if (ev.type === 'flow-done') {
-          setRunResult(ev.result);
-          setRunningStepIds([]);
-          setRunningStepLabel('');
+          setToolState('flows', 'runResult', ev.result);
+          setToolState('flows', 'runningStepIds', []);
+          setToolState('flows', 'runningStepLabel', '');
           notify(
             ev.result.ok
               ? `Flow "${flowToRun.name}" passed (${ev.result.totalDurationMs}ms)`
@@ -330,10 +335,10 @@ export function FlowsPage({
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Flow execution failed', 'error');
     } finally {
-      setRunning(false);
-      setRunningFlowId(null);
-      setRunningStepIds([]);
-      setRunningStepLabel('');
+      setToolState('flows', 'running', false);
+      setToolState('flows', 'runningFlowId', null);
+      setToolState('flows', 'runningStepIds', []);
+      setToolState('flows', 'runningStepLabel', '');
     }
   };
 

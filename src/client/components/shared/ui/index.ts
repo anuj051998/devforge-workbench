@@ -21,6 +21,7 @@ export * from './Slider';
 export * from './Spinner';
 export * from './Switch';
 export * from './Table';
+export { DataTable, type DataTableColumn, type DataTableProps } from '../DataTable';
 export * from './Tabs';
 export * from './Textarea';
 export * from './Tooltip';

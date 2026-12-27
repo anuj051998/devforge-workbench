@@ -2,9 +2,12 @@ import {
   Activity,
   ArrowUpRight,
   Braces,
+  CheckSquare,
   Chrome,
   Code2,
+  Database,
   Eye,
+  FileCode2,
   FileText,
   FolderSearch,
   GitCompare,
@@ -14,15 +17,20 @@ import {
   Layers,
   LayoutGrid,
   Link2,
+  Mail,
   Maximize2,
   Minimize2,
+  Network,
   Palette,
   RefreshCw,
   Regex,
   ScrollText,
   Search,
   ShieldAlert,
+  Sparkles,
   Star,
+  StickyNote,
+  Table,
   Table2,
   Type,
   Workflow,
@@ -35,6 +43,10 @@ import { useContextProvider } from '../components/ContextMenuProvider';
 import { useToast } from '../components/ToastProvider';
 import { CollapsibleSidePanel } from '../components/shared/CollapsibleSidePanel';
 import { LoadingSpinner } from '../components/shared/LoadingSpinner';
+import {
+  buildShareableToolUrl,
+  hydrateToolStateFromHash,
+} from '../state/toolStateStore';
 import { UNIFIED_CATEGORIES, UNIFIED_TOOLS, usePinnedTools, type UnifiedToolDef } from '../toolRegistry';
 
 const DevToolboxModal = lazy(() =>
@@ -53,6 +65,26 @@ const BrowserRecorderPanel = lazy(() =>
 const DataFormatLab = lazy(() =>
   import('../tools/data-format').then((m) => ({
     default: m.DataFormatLab,
+  }))
+);
+const CodeFormatter = lazy(() =>
+  import('../tools/code-formatter').then((m) => ({
+    default: m.CodeFormatter,
+  }))
+);
+const SmtpCatcherPanel = lazy(() =>
+  import('../tools/smtp-catcher').then((m) => ({
+    default: m.SmtpCatcherPanel,
+  }))
+);
+const FakeDataGenerator = lazy(() =>
+  import('../tools/fake-data').then((m) => ({
+    default: m.FakeDataGenerator,
+  }))
+);
+const HarCurlAnalyzer = lazy(() =>
+  import('../tools/har-curl-analyzer').then((m) => ({
+    default: m.HarCurlAnalyzer,
   }))
 );
 const DeepDiffStudio = lazy(() =>
@@ -135,6 +167,26 @@ const GitHelperTool = lazy(() =>
     default: m.GitHelperTool,
   }))
 );
+const SmartNotesPanel = lazy(() =>
+  import('../tools/smart-notes').then((m) => ({
+    default: m.SmartNotesPanel,
+  }))
+);
+const ReleaseChecklistPanel = lazy(() =>
+  import('../tools/release-checklist').then((m) => ({
+    default: m.ReleaseChecklistPanel,
+  }))
+);
+const TableDesignerPanel = lazy(() =>
+  import('../tools/table-designer').then((m) => ({
+    default: m.TableDesignerPanel,
+  }))
+);
+const PortInspectorPanel = lazy(() =>
+  import('../tools/port-inspector').then((m) => ({
+    default: m.PortInspectorPanel,
+  }))
+);
 
 type ToolSidebarItemId =
   | WorkbenchTabId
@@ -148,6 +200,14 @@ type ToolSidebarItemId =
   | 'md-preview'
   | 'regex-cron'
   | 'data-format'
+  | 'code-formatter'
+  | 'smtp-catcher'
+  | 'fake-data'
+  | 'har-curl-analyzer'
+  | 'table-designer'
+  | 'smart-notes'
+  | 'release-checklist'
+  | 'port-inspector'
   | 'toolbox-jwt'
   | 'toolbox-conv';
 
@@ -260,9 +320,57 @@ const CATEGORIES: ToolCategory[] = [
       },
       {
         id: 'data-format',
-        label: 'CSV / JSON / MD / SQL',
-        desc: 'Table converters & SQL format',
+        label: 'Data Converter',
+        desc: 'Convert between JSON, CSV, MD Table, YAML & SQL',
         icon: Table2,
+      },
+      {
+        id: 'code-formatter',
+        label: 'Code & Data Formatter',
+        desc: 'Format & minify JSON, SQL, XML/HTML, CSS & YAML',
+        icon: Sparkles,
+      },
+      {
+        id: 'smtp-catcher',
+        label: 'SMTP / Email Catcher',
+        desc: 'Local SMTP server to capture & preview emails',
+        icon: Mail,
+      },
+      {
+        id: 'fake-data',
+        label: 'Fake Data & Seed Gen',
+        desc: 'Generate realistic JSON, CSV & SQL seed datasets',
+        icon: Database,
+      },
+      {
+        id: 'har-curl-analyzer',
+        label: 'HAR & cURL Analyzer',
+        desc: 'Inspect HAR waterfalls & parse batch cURL commands',
+        icon: FileCode2,
+      },
+      {
+        id: 'table-designer',
+        label: 'Database Table Designer',
+        desc: 'Design SQL tables, relationships, JOIN queries & ER diagrams',
+        icon: Table,
+      },
+      {
+        id: 'smart-notes',
+        label: 'Smart Dev Notes & Runbooks',
+        desc: 'Markdown notes, checklists, tags & runbooks',
+        icon: StickyNote,
+      },
+      {
+        id: 'release-checklist',
+        label: 'Release & PR Checklist',
+        desc: 'Workspace-scoped release checklists with priorities & progress',
+        icon: CheckSquare,
+      },
+      {
+        id: 'port-inspector',
+        label: 'Local Port & Process Inspector',
+        desc: 'Inspect active local ports/PIDs, ping TCP & stop processes',
+        icon: Network,
       },
       {
         id: 'svg-color-studio',
@@ -358,20 +466,39 @@ export function ToolsPage({
   );
 
   const getToolFromHash = useCallback((): ToolSidebarItemId | 'hub' => {
-    const h = window.location.hash.replace(/^#\/?/, '').toLowerCase();
-    if (h.startsWith('tools/')) {
-      const sub = h.slice('tools/'.length);
+    const raw = window.location.hash.replace(/^#\/?/, '').split('?')[0].toLowerCase();
+    if (raw.startsWith('tools/')) {
+      const sub = raw.slice('tools/'.length);
       if (validWorkbenchToolIds.has(sub)) return sub as ToolSidebarItemId;
     }
     return 'hub';
   }, [validWorkbenchToolIds]);
 
   const [selected, setSelected] = useState<ToolSidebarItemId | 'hub'>(() => {
+    hydrateToolStateFromHash();
     if (seed?.tab) {
       return seed.tab === 'toolbox' ? 'toolbox-jwt' : seed.tab;
     }
     return getToolFromHash();
   });
+
+  const [visitedTools, setVisitedTools] = useState<Set<ToolSidebarItemId>>(() =>
+    selected !== 'hub' ? new Set([selected]) : new Set()
+  );
+  useEffect(() => {
+    if (selected === 'hub') return;
+    setVisitedTools((prev) => {
+      const next = new Set(prev);
+      if (next.has(selected)) next.delete(selected);
+      next.add(selected);
+      while (next.size > 3) {
+        const oldest = next.values().next().value;
+        if (oldest !== undefined) next.delete(oldest);
+        else break;
+      }
+      return next;
+    });
+  }, [selected]);
 
   const activeToolMeta = useMemo(
     () => UNIFIED_TOOLS.find((i) => i.id === selected) ?? null,
@@ -411,11 +538,15 @@ export function ToolsPage({
 
   useEffect(() => {
     const onHash = () => {
+      const hydrated = hydrateToolStateFromHash();
+      if (hydrated?.hydrated) {
+        notify('Loaded shared tool data from link', 'success');
+      }
       setSelected(getToolFromHash());
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
-  }, [getToolFromHash]);
+  }, [getToolFromHash, notify]);
 
   useEffect(() => {
     if (seed?.tab) {
@@ -445,11 +576,16 @@ export function ToolsPage({
       .filter((cat) => cat.items.length > 0);
   }, [hubQuery, activeCategory]);
 
-  const copyShortcutUrl = (route: string) => {
+  const copyShortcutUrl = (route: string, toolId?: string) => {
     const clean = route.replace(/^#\/?/, '');
-    const url = `${window.location.origin}${window.location.pathname}#/${clean}`;
+    const url = toolId
+      ? buildShareableToolUrl(clean, toolId)
+      : `${window.location.origin}${window.location.pathname}#/${clean}`;
     void navigator.clipboard.writeText(url);
-    notify(`Copied shortcut URL: #/${clean}`, 'success');
+    notify(
+      toolId ? 'Copied shareable link with current tool data' : `Copied shortcut URL: #/${clean}`,
+      'success'
+    );
   };
 
   return (
@@ -477,8 +613,8 @@ export function ToolsPage({
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => copyShortcutUrl(activeToolMeta.route)}
-                data-tooltip="Copy direct shortcut URL"
+                onClick={() => copyShortcutUrl(activeToolMeta.route, activeToolMeta.id)}
+                data-tooltip="Copy shareable URL with current tool data"
                 className="flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-300 hover:bg-zinc-800"
               >
                 <Link2 className="h-3 w-3" />
@@ -691,69 +827,177 @@ export function ToolsPage({
           </div>
         )}
         <Suspense fallback={<LoadingSpinner label="Loading tool..." />}>
-        {selected === 'browser-recorder' && (
-          <BrowserRecorderPanel project={project} />
+        {visitedTools.has('browser-recorder') && (
+          <div className={selected === 'browser-recorder' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <BrowserRecorderPanel project={project} />
+          </div>
         )}
-        {selected === 'shadow-replay' && (
-          <ShadowReplayPanel
-            project={project}
-            onOpenDeepDiff={(leftText, rightText) => {
-              setDiffSeed({ left: leftText, right: rightText, key: Date.now() });
-              selectTool('diff');
-            }}
-          />
+        {visitedTools.has('shadow-replay') && (
+          <div className={selected === 'shadow-replay' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <ShadowReplayPanel
+              project={project}
+              onOpenDeepDiff={(leftText, rightText) => {
+                setDiffSeed({ left: leftText, right: rightText, key: Date.now() });
+                selectTool('diff');
+              }}
+            />
+          </div>
         )}
-        {selected === 'live-sequence' && <LiveSequencePanel project={project} />}
-        {selected === 'contract-guard' && <ContractGuardPanel />}
-        {selected === 'architecture-designer' && (
-          <ArchitectureDesigner project={project} />
+        {visitedTools.has('live-sequence') && (
+          <div className={selected === 'live-sequence' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <LiveSequencePanel project={project} />
+          </div>
         )}
-        {selected === 'service-bus-emulator' && <ServiceBusEmulator />}
-        {selected === 'diagrams' && (
-          <DiagramStudio
-            project={project}
-            initialFlowId={seed?.flowId}
-            seedKey={seed?.key}
-          />
+        {visitedTools.has('contract-guard') && (
+          <div className={selected === 'contract-guard' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <ContractGuardPanel />
+          </div>
         )}
-        {selected === 'md-preview' && <MarkdownPreviewPanel />}
-        {selected === 'json-preview' && <JsonPreviewPanel />}
-        {selected === 'json-query' && (
-          <JsonQueryPanel initialJson={seed?.jsonText} seedKey={seed?.key} />
+        {visitedTools.has('architecture-designer') && (
+          <div className={selected === 'architecture-designer' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <ArchitectureDesigner project={project} />
+          </div>
         )}
-        {selected === 'diff' && (
-          <DeepDiffStudio
-            initialLeft={diffSeed.left ?? seed?.diffLeft}
-            initialRight={diffSeed.right ?? seed?.diffRight}
-            seedKey={diffSeed.key ?? seed?.key}
-          />
+        {visitedTools.has('service-bus-emulator') && (
+          <div className={selected === 'service-bus-emulator' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <ServiceBusEmulator />
+          </div>
         )}
-        {selected === 'folder-compare' && (
-          <FolderComparePanel
-            defaultLeftPath={project.folderPath}
-            onOpenDeepDiff={(leftText, rightText) => {
-              setDiffSeed({ left: leftText, right: rightText, key: Date.now() });
-              selectTool('diff');
-            }}
-          />
+        {visitedTools.has('diagrams') && (
+          <div className={selected === 'diagrams' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <DiagramStudio
+              project={project}
+              initialFlowId={seed?.flowId}
+              seedKey={seed?.key}
+            />
+          </div>
         )}
-        {selected === 'json' && (
-          <JsonExplorer initialJson={seed?.jsonText} seedKey={seed?.key} />
+        {visitedTools.has('md-preview') && (
+          <div className={selected === 'md-preview' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <MarkdownPreviewPanel />
+          </div>
         )}
-        {selected === 'data-format' && <DataFormatLab />}
-        {selected === 'svg-color-studio' && <SvgColorStudio />}
-        {selected === 'text-transformer' && <TextTransformerLab />}
-        {selected === 'log-viewer' && <LogViewerPanel />}
-        {selected === 'git-helper' && <GitHelperTool />}
-        {selected === 'regex-cron' && <RegexCronLab />}
-        {(selected === 'toolbox' ||
-          selected === 'toolbox-jwt' ||
-          selected === 'toolbox-conv') && (
-          <DevToolboxModal
-            inline
-            activeRequest={activeRequest}
-            initialTab={selected === 'toolbox-conv' ? 'converters' : 'jwt'}
-          />
+        {visitedTools.has('json-preview') && (
+          <div className={selected === 'json-preview' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <JsonPreviewPanel />
+          </div>
+        )}
+        {visitedTools.has('json-query') && (
+          <div className={selected === 'json-query' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <JsonQueryPanel initialJson={seed?.jsonText} seedKey={seed?.key} />
+          </div>
+        )}
+        {visitedTools.has('diff') && (
+          <div className={selected === 'diff' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <DeepDiffStudio
+              initialLeft={diffSeed.left ?? seed?.diffLeft}
+              initialRight={diffSeed.right ?? seed?.diffRight}
+              seedKey={diffSeed.key ?? seed?.key}
+            />
+          </div>
+        )}
+        {visitedTools.has('folder-compare') && (
+          <div className={selected === 'folder-compare' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <FolderComparePanel
+              defaultLeftPath={project.folderPath}
+              onOpenDeepDiff={(leftText, rightText) => {
+                setDiffSeed({ left: leftText, right: rightText, key: Date.now() });
+                selectTool('diff');
+              }}
+            />
+          </div>
+        )}
+        {visitedTools.has('json') && (
+          <div className={selected === 'json' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <JsonExplorer initialJson={seed?.jsonText} seedKey={seed?.key} />
+          </div>
+        )}
+        {visitedTools.has('data-format') && (
+          <div className={selected === 'data-format' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <DataFormatLab />
+          </div>
+        )}
+        {visitedTools.has('code-formatter') && (
+          <div className={selected === 'code-formatter' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <CodeFormatter />
+          </div>
+        )}
+        {visitedTools.has('smtp-catcher') && (
+          <div className={selected === 'smtp-catcher' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <SmtpCatcherPanel />
+          </div>
+        )}
+        {visitedTools.has('fake-data') && (
+          <div className={selected === 'fake-data' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <FakeDataGenerator />
+          </div>
+        )}
+        {visitedTools.has('har-curl-analyzer') && (
+          <div className={selected === 'har-curl-analyzer' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <HarCurlAnalyzer project={project} />
+          </div>
+        )}
+        {visitedTools.has('table-designer') && (
+          <div className={selected === 'table-designer' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <TableDesignerPanel />
+          </div>
+        )}
+        {visitedTools.has('smart-notes') && (
+          <div className={selected === 'smart-notes' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <SmartNotesPanel />
+          </div>
+        )}
+        {visitedTools.has('release-checklist') && (
+          <div className={selected === 'release-checklist' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <ReleaseChecklistPanel />
+          </div>
+        )}
+        {visitedTools.has('port-inspector') && (
+          <div className={selected === 'port-inspector' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <PortInspectorPanel />
+          </div>
+        )}
+        {visitedTools.has('svg-color-studio') && (
+          <div className={selected === 'svg-color-studio' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <SvgColorStudio />
+          </div>
+        )}
+        {visitedTools.has('text-transformer') && (
+          <div className={selected === 'text-transformer' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <TextTransformerLab />
+          </div>
+        )}
+        {visitedTools.has('log-viewer') && (
+          <div className={selected === 'log-viewer' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <LogViewerPanel />
+          </div>
+        )}
+        {visitedTools.has('git-helper') && (
+          <div className={selected === 'git-helper' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <GitHelperTool />
+          </div>
+        )}
+        {visitedTools.has('regex-cron') && (
+          <div className={selected === 'regex-cron' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <RegexCronLab />
+          </div>
+        )}
+        {(visitedTools.has('toolbox') ||
+          visitedTools.has('toolbox-jwt') ||
+          visitedTools.has('toolbox-conv')) && (
+          <div
+            className={
+              selected === 'toolbox' || selected === 'toolbox-jwt' || selected === 'toolbox-conv'
+                ? 'flex flex-1 min-h-0 flex-col overflow-hidden'
+                : 'hidden'
+            }
+          >
+            <DevToolboxModal
+              inline
+              activeRequest={activeRequest}
+              initialTab={selected === 'toolbox-conv' ? 'converters' : 'jwt'}
+            />
+          </div>
         )}
         </Suspense>
       </div>

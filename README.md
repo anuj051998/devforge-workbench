@@ -1,8 +1,8 @@
 # DevForge Workbench (`devforge-workbench`)
 
-**Fast, local-first, zero-signin API, WebSocket, gRPC, MCP & Developer Tools Workbench.**
+**Fast, local-first API, WebSocket, gRPC, MCP, Database & Developer Tools Workbench.**
 
-DevForge Workbench runs 100% locally on your machine (great for air-gapped / VDI environments) with zero cloud sync or accounts required. All workspaces, collections, environments, flows, and diagrams are stored as plain JSON files right alongside the app in `./devforge-data/`.
+DevForge Workbench runs 100% locally on your machine (great for air-gapped / VDI environments) with **zero vendor lock-in**. All workspaces, collections, environments, flows, schemas, notes, checklists, and tool history are stored locally in SQLite (`./devforge-data/devforge.db`), with **optional Google Drive Sync** (OAuth 2.0 + PKCE with automatic background backup & restore).
 
 ---
 
@@ -51,11 +51,11 @@ node dist/devforge.cjs start
 
 ---
 
-## Data Storage (`./devforge-data/`)
+## Data Storage & Cloud Sync (`./devforge-data/`)
 
-DevForge stores its configuration and default workspace in `./devforge-data/` in your working directory:
-- `devforge-data/config.json` — Global settings, feature toggles, and remembered project folders.
-- `devforge-data/default-workspace/` — Active workspace (`project.json`, `collections/`, `environments/`, `flows.json`, `history.json`, `diagrams/`).
+DevForge stores all configuration, workspace data, and tool history locally in SQLite:
+- `devforge-data/devforge.db` — SQLite database storing global settings, workspaces, collections, environments, flows, monitors, history, cookies, diagrams, table schemas, smart notes, checklists, SMTP captures, and Service Bus messages.
+- **Optional Google Drive Sync** (`Settings → Google Drive Sync`): Sign in with your own Google account to automatically back up workspace snapshots in the background to your Google Drive (`appDataFolder`) and restore them anytime.
 
 ---
 
@@ -76,7 +76,7 @@ DevForge stores its configuration and default workspace in `./devforge-data/` in
 
 ### 2. Collections, Import & Non-Destructive **Fetch**
 - **Import (`Import` button)**: Supports **OpenAPI / Swagger** (JSON/YAML, URL or file), **Postman** Collections (`v2.0`/`v2.1`) & Environments, **Browser `.har`**, **Workspace Bundles**, and **cURL** commands.
-- **Remembered Import Source & Fetch**: When importing from an OpenAPI URL or entering a **Local File Path**, LocalPost remembers the source. Click **Fetch** in `CollectionEditor` at any time to pull newly added endpoints **without overwriting or deleting** your existing requests, headers, auth, or test scripts.
+- **Remembered Import Source & Fetch**: When importing from an OpenAPI URL or entering a **Local File Path**, DevForgeWorkbench remembers the source. Click **Fetch** in `CollectionEditor` at any time to pull newly added endpoints **without overwriting or deleting** your existing requests, headers, auth, or test scripts.
 - **Export**: Export any collection as **OpenAPI JSON**, **Typed TypeScript SDK** (`.sdk.ts`), **Node.js Stub Server** (`.server.mjs`), or **`.http` file** (`Export .http`).
 
 ### 3. API Flows (Visual Sequence Builder)
@@ -84,8 +84,8 @@ DevForge stores its configuration and default workspace in `./devforge-data/` in
 - Use **⚡ Auto-Wire from Collection** to automatically detect tokens/IDs produced by earlier responses and wire `{{variables}}` into subsequent steps.
 - Inspect every step's full `ResponseViewer` (body, preview, request/response headers, tests, and console logs) in the **Output** tab.
 
-### 4. MCP Studio & Built-in LocalPost Agent MCP
-- **Connect LocalPost MCP**: 1-click button in the MCP sidebar automatically enables the MCP feature if turned off and connects to the built-in server at `/mcp` (**23 tools** for AI agents).
+### 4. MCP Studio & Built-in DevForgeWorkbench Agent MCP
+- **Connect DevForgeWorkbench MCP**: 1-click button in the MCP sidebar automatically enables the MCP feature if turned off and connects to the built-in server at `/mcp` (**23 tools** for AI agents).
 - **External MCP Testing**: Connect to external `stdio`, `Streamable HTTP`, or legacy `SSE` MCP servers (including VM IPs with SSL verification disabled by default and an opt-in **Verify SSL certificates** toggle), auto-generate forms from tool JSON Schemas, inspect results with **`RichJsonViewer`** (Pretty, Tree, Search, and inline JSON Query), browse Resources/Prompts, view live logs, and load-test MCP tools.
 
 ### 5. Local Mock Server & Stateful CRUD Engine

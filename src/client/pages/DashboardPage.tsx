@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import type { CollectionBenchmarkResult, ProjectData } from '../../shared/types';
 import { api } from '../api';
 import { methodColor } from '../components/Sidebar';
+import { DataTable } from '../components/shared/DataTable';
 import { useToast } from '../components/ToastProvider';
 
 function formatBytes(bytes: number): string {
@@ -271,56 +272,50 @@ export function DashboardPage({ project }: { project: ProjectData }) {
               </div>
             </div>
 
-            {/* Detailed Endpoint Table */}
-            <div className="overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900/30">
-              <table className="w-full border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-zinc-800 bg-zinc-900/80 text-left text-zinc-400">
-                    <th className="px-3 py-2 font-medium">Method</th>
-                    <th className="px-3 py-2 font-medium">Endpoint</th>
-                    <th className="px-3 py-2 text-right font-medium">Calls</th>
-                    <th className="px-3 py-2 text-right font-medium">OK / Fail</th>
-                    <th className="px-3 py-2 text-right font-medium">Min</th>
-                    <th className="px-3 py-2 text-right font-medium">Avg</th>
-                    <th className="px-3 py-2 text-right font-medium">p95</th>
-                    <th className="px-3 py-2 text-right font-medium">Max</th>
-                    <th className="px-3 py-2 text-right font-medium">Avg Size</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sortedEndpoints.map((ep) => (
-                    <tr
-                      key={ep.requestId}
-                      className="border-b border-zinc-800/70 last:border-b-0 hover:bg-zinc-900/40"
-                    >
-                      <td className={`px-3 py-2 font-mono font-bold ${methodColor(ep.method)}`}>
-                        {ep.method}
-                      </td>
-                      <td className="px-3 py-2">
-                        <div className="font-medium text-zinc-200">{ep.name}</div>
-                        <div className="max-w-xs truncate font-mono text-[10px] text-zinc-500">
-                          {ep.url}
-                        </div>
-                      </td>
-                      <td className="px-3 py-2 text-right font-mono text-zinc-300">{ep.count}</td>
-                      <td className="px-3 py-2 text-right font-mono">
-                        <span className="text-emerald-400">{ep.successCount}</span> /{' '}
-                        <span className={ep.failCount > 0 ? 'text-rose-400' : 'text-zinc-500'}>
-                          {ep.failCount}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2 text-right font-mono text-zinc-400">{ep.minMs}ms</td>
-                      <td className="px-3 py-2 text-right font-mono text-zinc-200">{ep.avgMs}ms</td>
-                      <td className="px-3 py-2 text-right font-mono text-amber-400">{ep.p95Ms}ms</td>
-                      <td className="px-3 py-2 text-right font-mono text-zinc-400">{ep.maxMs}ms</td>
-                      <td className="px-3 py-2 text-right font-mono text-zinc-400">
-                        {formatBytes(ep.avgBytes)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            {/* Detailed Endpoint DataTable */}
+            <DataTable
+              data={sortedEndpoints}
+              defaultPageSize={25}
+              searchPlaceholder="Filter endpoints..."
+              getRowKey={(ep) => ep.requestId}
+              columns={[
+                {
+                  id: 'method',
+                  header: 'Method',
+                  accessor: (ep) => ep.method,
+                  cell: (ep) => <span className={`font-mono font-bold ${methodColor(ep.method)}`}>{ep.method}</span>,
+                },
+                {
+                  id: 'endpoint',
+                  header: 'Endpoint',
+                  accessor: (ep) => `${ep.name} ${ep.url}`,
+                  cell: (ep) => (
+                    <div>
+                      <div className="font-medium text-zinc-200 [html.light_&]:text-slate-900">{ep.name}</div>
+                      <div className="max-w-xs truncate font-mono text-[10px] text-zinc-500">{ep.url}</div>
+                    </div>
+                  ),
+                },
+                { id: 'calls', header: 'Calls', align: 'right', accessor: (ep) => ep.count, cell: (ep) => <span className="font-mono">{ep.count}</span> },
+                {
+                  id: 'okFail',
+                  header: 'OK / Fail',
+                  align: 'right',
+                  accessor: (ep) => ep.failCount,
+                  cell: (ep) => (
+                    <span className="font-mono">
+                      <span className="text-emerald-400">{ep.successCount}</span> /{' '}
+                      <span className={ep.failCount > 0 ? 'text-rose-400' : 'text-zinc-500'}>{ep.failCount}</span>
+                    </span>
+                  ),
+                },
+                { id: 'min', header: 'Min', align: 'right', accessor: (ep) => ep.minMs, cell: (ep) => <span className="font-mono text-zinc-400">{ep.minMs}ms</span> },
+                { id: 'avg', header: 'Avg', align: 'right', accessor: (ep) => ep.avgMs, cell: (ep) => <span className="font-mono">{ep.avgMs}ms</span> },
+                { id: 'p95', header: 'p95', align: 'right', accessor: (ep) => ep.p95Ms, cell: (ep) => <span className="font-mono text-amber-400">{ep.p95Ms}ms</span> },
+                { id: 'max', header: 'Max', align: 'right', accessor: (ep) => ep.maxMs, cell: (ep) => <span className="font-mono text-zinc-400">{ep.maxMs}ms</span> },
+                { id: 'size', header: 'Avg Size', align: 'right', accessor: (ep) => ep.avgBytes, cell: (ep) => <span className="font-mono text-zinc-400">{formatBytes(ep.avgBytes)}</span> },
+              ]}
+            />
           </>
         )}
       </div>

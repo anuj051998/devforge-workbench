@@ -3,6 +3,7 @@ import net from 'node:net';
 import rhea from 'rhea';
 import { pushConsoleLog } from './consoleLog.js';
 import { emitRealtime } from './realtimeBus.js';
+import { serviceBusRepository } from './repository/index.js';
 
 function sbLog(level: 'info' | 'warn' | 'error', summary: string, detail?: string): void {
   const line = detail ? `[ServiceBus] ${summary} — ${detail}` : `[ServiceBus] ${summary}`;
@@ -50,6 +51,61 @@ export interface ServiceBusEmulatorStatus {
   startedAt: string | null;
 }
 
+type SaslMechanism = {
+  outcome: boolean | undefined;
+  username: string;
+  start: () => void;
+};
+
+type SaslServerMechanisms = {
+  enable_anonymous: () => void;
+  enable_plain: (cb: (username: string, password: string) => boolean) => void;
+  [name: string]: unknown;
+};
+
+const AZURE_SB_BATCH_FORMAT = 0x80013700;
+
+function extractAmqpBodyText(rawBody: unknown): string {
+  if (rawBody === null || rawBody === undefined) return '';
+  if (typeof rawBody === 'string') return rawBody;
+  if (Buffer.isBuffer(rawBody)) return rawBody.toString('utf8');
+  if (rawBody instanceof Uint8Array) return Buffer.from(rawBody).toString('utf8');
+  if (Array.isArray(rawBody)) {
+    const allBinaryOrSection = rawBody.every(
+      (item) =>
+        Buffer.isBuffer(item) ||
+        item instanceof Uint8Array ||
+        (item && typeof item === 'object' && 'content' in item)
+    );
+    if (allBinaryOrSection) {
+      return rawBody.map((item) => extractAmqpBodyText(item)).join('');
+    }
+    return JSON.stringify(rawBody);
+  }
+  if (typeof rawBody === 'object' && 'content' in rawBody) {
+    return extractAmqpBodyText((rawBody as { content: unknown }).content);
+  }
+  return JSON.stringify(rawBody);
+}
+
+function extractBatchMessageBuffers(rawBody: unknown): Buffer[] {
+  const out: Buffer[] = [];
+  const collect = (val: unknown) => {
+    if (!val) return;
+    if (Buffer.isBuffer(val)) {
+      out.push(val);
+    } else if (val instanceof Uint8Array) {
+      out.push(Buffer.from(val));
+    } else if (Array.isArray(val)) {
+      for (const item of val) collect(item);
+    } else if (typeof val === 'object' && 'content' in val) {
+      collect((val as { content: unknown }).content);
+    }
+  };
+  collect(rawBody);
+  return out;
+}
+
 class ServiceBusEmulatorService {
   private server: net.Server | null = null;
   private running = false;
@@ -58,9 +114,41 @@ class ServiceBusEmulatorService {
   private totalReceived = 0;
   private entities = new Map<string, ServiceBusEntity>();
   private receiverLinks = new Map<string, Set<rhea.Sender>>();
+  private activeConnections = new Set<rhea.Connection>();
 
   constructor() {
+    this.hydrateFromDb();
     this.ensureEntity('orders-queue', 'queue');
+  }
+
+  private hydrateFromDb(): void {
+    try {
+      void serviceBusRepository.listEntities().then((entities) => {
+        for (const e of entities) {
+          if (!this.entities.has(e.name)) {
+            this.entities.set(e.name, {
+              name: e.name,
+              kind: e.kind,
+              createdAt: e.entityCreatedAt,
+              messages: [],
+            });
+          }
+        }
+        return serviceBusRepository.listMessages();
+      }).then((messages) => {
+        for (const msg of messages) {
+          const ent = this.ensureEntity(msg.entity);
+          if (!ent.messages.some((m) => m.id === msg.id)) {
+            ent.messages.push(msg);
+          }
+        }
+        this.totalReceived = Math.max(this.totalReceived, messages.length);
+      }).catch(() => {
+        // ignore hydration errors
+      });
+    } catch {
+      // ignore hydration errors
+    }
   }
 
   ensureEntity(name: string, kind: 'queue' | 'topic' = 'queue'): ServiceBusEntity {
@@ -74,6 +162,7 @@ class ServiceBusEmulatorService {
         messages: [],
       };
       this.entities.set(clean, ent);
+      void serviceBusRepository.saveEntity(ent.name, ent.kind, ent.createdAt);
     }
     return ent;
   }
@@ -88,6 +177,7 @@ class ServiceBusEmulatorService {
   deleteEntity(name: string): boolean {
     const deleted = this.entities.delete(name);
     if (deleted) {
+      void serviceBusRepository.deleteEntity(name);
       sbLog('info', `Deleted entity "${name}"`);
       this.broadcastUpdate('entity:deleted', { entity: name });
     }
@@ -138,6 +228,7 @@ class ServiceBusEmulatorService {
     ent.messages.unshift(record);
     if (ent.messages.length > 500) ent.messages.length = 500;
     this.totalReceived += 1;
+    void serviceBusRepository.saveMessage(record);
     sbLog('info', `Enqueued message to "${ent.name}" (${record.source})`, `id=${record.messageId}, size=${record.body.length}B`);
 
     this.dispatchToReceivers(ent.name, record);
@@ -151,6 +242,7 @@ class ServiceBusEmulatorService {
     if (!msg) return false;
     msg.state = 'deadletter';
     msg.deadLetterReason = reason;
+    void serviceBusRepository.saveMessage(msg);
     this.broadcastUpdate('message:updated', { entity: entityName });
     return true;
   }
@@ -161,6 +253,7 @@ class ServiceBusEmulatorService {
     if (!msg) return false;
     msg.state = 'active';
     msg.deadLetterReason = undefined;
+    void serviceBusRepository.saveMessage(msg);
     this.dispatchToReceivers(entityName, msg);
     this.broadcastUpdate('message:updated', { entity: entityName });
     return true;
@@ -172,6 +265,7 @@ class ServiceBusEmulatorService {
     const before = ent.messages.length;
     ent.messages = ent.messages.filter((m) => m.id !== id);
     if (ent.messages.length !== before) {
+      void serviceBusRepository.deleteMessage(id);
       this.broadcastUpdate('message:updated', { entity: entityName });
       return true;
     }
@@ -183,6 +277,7 @@ class ServiceBusEmulatorService {
     if (!ent) return 0;
     const count = ent.messages.length;
     ent.messages = [];
+    void serviceBusRepository.purgeEntityMessages(entityName);
     this.broadcastUpdate('entity:purged', { entity: entityName });
     return count;
   }
@@ -248,10 +343,10 @@ class ServiceBusEmulatorService {
     });
 
     // Enable ANONYMOUS, PLAIN, and Azure Service Bus MSSBCBS SASL mechanisms
-    const mechs = container.sasl_server_mechanisms as Record<string, (() => unknown) & { enable_anonymous?: () => void; enable_plain?: (cb: (u: string, p: string) => boolean) => void }>;
+    const mechs = container.sasl_server_mechanisms as unknown as SaslServerMechanisms;
     mechs.enable_anonymous?.();
     mechs.enable_plain?.(() => true);
-    mechs['MSSBCBS'] = () => ({
+    mechs['MSSBCBS'] = (): SaslMechanism => ({
       outcome: undefined as boolean | undefined,
       username: 'mssbcbs',
       start() {
@@ -262,8 +357,17 @@ class ServiceBusEmulatorService {
     const cbsSenders = new WeakMap<rhea.Connection, rhea.Sender>();
 
     container.on('connection_open', (ctx) => {
+      this.activeConnections.add(ctx.connection);
       sbLog('info', `AMQP connection opened`, `container=${ctx.connection.container_id || 'unknown'}`);
       ctx.connection.open();
+    });
+
+    container.on('connection_close', (ctx) => {
+      this.activeConnections.delete(ctx.connection);
+    });
+
+    container.on('disconnected', (ctx) => {
+      if (ctx.connection) this.activeConnections.delete(ctx.connection);
     });
 
     container.on('connection_error', (ctx) => {
@@ -321,6 +425,7 @@ class ServiceBusEmulatorService {
         if (cbsReplySender) {
           const wrapInt = (rhea.types as unknown as { wrap_int: (n: number) => unknown }).wrap_int;
           cbsReplySender.send({
+            body: msg,
             to: msg.reply_to,
             correlation_id: msg.message_id ?? msg.correlation_id,
             application_properties: {
@@ -333,28 +438,58 @@ class ServiceBusEmulatorService {
       }
 
       const entityName = targetAddr.replace(/^\/+/, '') || 'default-queue';
-      const rawBody = msg.body;
-      let bodyText = '';
-      if (Buffer.isBuffer(rawBody)) {
-        bodyText = rawBody.toString('utf8');
-      } else if (rawBody && typeof rawBody === 'object' && 'content' in rawBody && Buffer.isBuffer((rawBody as { content: unknown }).content)) {
-        bodyText = (rawBody as { content: Buffer }).content.toString('utf8');
-      } else if (typeof rawBody === 'string') {
-        bodyText = rawBody;
-      } else {
-        bodyText = JSON.stringify(rawBody ?? '');
+      const deliveryFormat = (ctx.delivery as unknown as { format?: number })?.format;
+
+      const recordSingleMessage = (amqpMsg: rhea.Message) => {
+        const bodyText = extractAmqpBodyText(amqpMsg.body);
+        const appProps =
+          amqpMsg.application_properties && typeof amqpMsg.application_properties === 'object'
+            ? { ...(amqpMsg.application_properties as Record<string, unknown>) }
+            : {};
+
+        this.pushMessage(entityName, {
+          body: bodyText,
+          contentType: amqpMsg.content_type || 'application/json',
+          messageId: amqpMsg.message_id !== undefined ? String(amqpMsg.message_id) : undefined,
+          correlationId:
+            amqpMsg.correlation_id !== undefined ? String(amqpMsg.correlation_id) : undefined,
+          sessionId: amqpMsg.group_id !== undefined ? String(amqpMsg.group_id) : undefined,
+          subject: amqpMsg.subject !== undefined ? String(amqpMsg.subject) : undefined,
+          applicationProperties: appProps,
+          source: 'amqp',
+        });
+      };
+
+      if (deliveryFormat === AZURE_SB_BATCH_FORMAT || Buffer.isBuffer(msg)) {
+        let batchMsg: rhea.Message = msg;
+        if (Buffer.isBuffer(msg)) {
+          try {
+            batchMsg = rhea.message.decode(msg) as any;
+          } catch {
+            // fall through
+          }
+        }
+        const buffers = extractBatchMessageBuffers(batchMsg?.body ?? msg);
+        if (buffers.length > 0) {
+          for (const buf of buffers) {
+            try {
+              const decoded = rhea.message.decode(buf);
+              recordSingleMessage(decoded as any);
+            } catch {
+              this.pushMessage(entityName, {
+                body: buf.toString('utf8'),
+                contentType: batchMsg?.content_type || 'application/octet-stream',
+                messageId: batchMsg?.message_id !== undefined ? String(batchMsg.message_id) : undefined,
+                source: 'amqp',
+              });
+            }
+          }
+          ctx.delivery.accept();
+          return;
+        }
       }
 
-      this.pushMessage(entityName, {
-        body: bodyText,
-        contentType: msg.content_type || 'application/json',
-        messageId: msg.message_id ? String(msg.message_id) : undefined,
-        correlationId: msg.correlation_id ? String(msg.correlation_id) : undefined,
-        sessionId: msg.group_id ? String(msg.group_id) : undefined,
-        subject: msg.subject,
-        applicationProperties: (msg.application_properties as Record<string, unknown>) ?? {},
-        source: 'amqp',
-      });
+      recordSingleMessage(msg);
       ctx.delivery.accept();
     });
 
@@ -384,9 +519,29 @@ class ServiceBusEmulatorService {
   }
 
   async stop(): Promise<ServiceBusEmulatorStatus> {
+    for (const conn of this.activeConnections) {
+      try {
+        conn.close();
+      } catch {
+        // ignore
+      }
+    }
+    this.activeConnections.clear();
     if (this.server) {
+      const srv = this.server as unknown as {
+        close: (cb: () => void) => void;
+        closeAllConnections?: () => void;
+      };
       await new Promise<void>((resolve) => {
-        this.server!.close(() => resolve());
+        const timer = setTimeout(() => {
+          srv.closeAllConnections?.();
+          resolve();
+        }, 250);
+        srv.close(() => {
+          clearTimeout(timer);
+          resolve();
+        });
+        srv.closeAllConnections?.();
       });
       this.server = null;
     }

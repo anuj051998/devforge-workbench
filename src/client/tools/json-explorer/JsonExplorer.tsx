@@ -1,5 +1,5 @@
-﻿import yaml from 'js-yaml';
-import { Braces, ChevronDown, ChevronRight, Copy, Search, Upload, Wand2 } from 'lucide-react';
+import yaml from 'js-yaml';
+import { ArrowLeftRight, Braces, ChevronDown, ChevronRight, Copy, Search, Upload, Wand2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   EditorFindReplaceBar,
@@ -8,6 +8,8 @@ import {
 import { JsonHighlight } from '../../components/JsonHighlight';
 import { ResizableSplit } from '../../components/ResizableSplit';
 import { useToast } from '../../components/ToastProvider';
+import { usePersistedToolState } from '../../state/toolStateStore';
+import { type CodeToJsonLang, convertCodeToJson } from './codeToJson';
 
 type CSharpAttrMode = 'system-text-json' | 'newtonsoft' | 'none';
 type CSharpNamingMode = 'pascal' | 'camel' | 'original';
@@ -503,10 +505,17 @@ export function JsonExplorer({
     if (initialJson) setInput(initialJson);
   }, [initialJson, seedKey]);
 
-  const [pathExpr, setPathExpr] = useState('$.items[*].sku');
-  const [viewMode, setViewMode] = useState<
+  const [direction, setDirection] = usePersistedToolState<'json-to-code' | 'code-to-json'>('json', 'direction', 'json-to-code');
+  const [codeInput, setCodeInput] = usePersistedToolState(
+    'json',
+    'codeInput',
+    `export interface UserProfile {\n  id: string;\n  name: string;\n  email: string;\n  isActive: boolean;\n  roles: string[];\n}`
+  );
+  const [codeLang, setCodeLang] = usePersistedToolState<CodeToJsonLang>('json', 'codeLang', 'auto');
+  const [pathExpr, setPathExpr] = usePersistedToolState('json', 'pathExpr', '$.items[*].sku');
+  const [viewMode, setViewMode] = usePersistedToolState<
     'csharp' | 'ts' | 'python' | 'go' | 'java' | 'sql' | 'yaml' | 'tree'
-  >('csharp');
+  >('json', 'viewMode', 'csharp');
   const [csOpts, setCsOpts] = useState<CSharpOptions>({
     rootName: 'RootObject',
     namespace: '',
@@ -571,79 +580,145 @@ export function JsonExplorer({
     return JSON.stringify(queryResult, null, 2);
   }, [parsed, viewMode, queryResult, csOpts]);
 
+  const codeToJsonResult = useMemo(() => {
+    if (direction !== 'code-to-json') {
+      return { json: '', detectedLang: 'ts' as const, error: null };
+    }
+    return convertCodeToJson(codeInput, codeLang);
+  }, [direction, codeInput, codeLang]);
+
   return (
-    <div className="flex flex-1 flex-col overflow-hidden bg-zinc-950">
+    <div className="flex flex-1 flex-col overflow-hidden bg-zinc-950 [html.light_&]:bg-slate-50">
       {/* Primary Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 px-4 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 px-4 py-2 [html.light_&]:border-slate-200 [html.light_&]:bg-white">
         <div className="flex items-center gap-2">
           <Braces className="h-4 w-4 text-sky-400" />
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-zinc-500" />
-            <input
-              type="text"
-              value={pathExpr}
-              onChange={(e) => setPathExpr(e.target.value)}
-              placeholder="JSONPath e.g. $.items[*].sku"
-              className="w-64 rounded border border-zinc-800 bg-zinc-900 py-1 pl-8 pr-2.5 font-mono text-xs text-zinc-100 focus:border-indigo-500 focus:outline-none"
-            />
+          <div className="flex rounded border border-zinc-800 bg-zinc-900 p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setDirection('json-to-code')}
+              className={`rounded px-2 py-0.5 font-medium ${
+                direction === 'json-to-code'
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              JSON → Code
+            </button>
+            <button
+              type="button"
+              onClick={() => setDirection('code-to-json')}
+              className={`rounded px-2 py-0.5 font-medium ${
+                direction === 'code-to-json'
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              Code → JSON
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              if (parsed !== null && parsed !== undefined) {
-                setInput(JSON.stringify(parsed, null, 2));
-              }
-            }}
-            className="flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300 hover:bg-zinc-800"
-          >
-            <Wand2 className="h-3.5 w-3.5 text-indigo-400" /> Format
-          </button>
-          <label className="flex cursor-pointer items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300 hover:bg-zinc-800">
-            <Upload className="h-3.5 w-3.5 text-sky-400" />
-            <span>Load</span>
-            <input
-              type="file"
-              accept=".json,.yaml,.yml,.txt"
-              className="hidden"
-              onChange={async (e) => {
-                const file = e.target.files?.[0];
-                if (file) setInput(await file.text());
-                e.target.value = '';
-              }}
-            />
-          </label>
+          {direction === 'json-to-code' ? (
+            <>
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-zinc-500" />
+                <input
+                  type="text"
+                  value={pathExpr}
+                  onChange={(e) => setPathExpr(e.target.value)}
+                  placeholder="JSONPath e.g. $.items[*].sku"
+                  className="w-56 rounded border border-zinc-800 bg-zinc-900 py-1 pl-8 pr-2.5 font-mono text-xs text-zinc-100 focus:border-indigo-500 focus:outline-none"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (parsed !== null && parsed !== undefined) {
+                    setInput(JSON.stringify(parsed, null, 2));
+                  }
+                }}
+                className="flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300 hover:bg-zinc-800"
+              >
+                <Wand2 className="h-3.5 w-3.5 text-indigo-400" /> Format
+              </button>
+              <label className="flex cursor-pointer items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300 hover:bg-zinc-800">
+                <Upload className="h-3.5 w-3.5 text-sky-400" />
+                <span>Load</span>
+                <input
+                  type="file"
+                  accept=".json,.yaml,.yml,.txt"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (file) setInput(await file.text());
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+            </>
+          ) : (
+            <>
+              <select
+                value={codeLang}
+                onChange={(e) => setCodeLang(e.target.value as CodeToJsonLang)}
+                className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200"
+              >
+                <option value="auto">Auto-Detect ({codeToJsonResult.detectedLang.toUpperCase()})</option>
+                <option value="ts">TypeScript</option>
+                <option value="csharp">C#</option>
+                <option value="python">Python (Pydantic)</option>
+                <option value="go">Go Struct</option>
+                <option value="java">Java POJO</option>
+                <option value="sql">SQL Table</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => {
+                  if (codeToJsonResult.json) {
+                    setInput(codeToJsonResult.json);
+                    setDirection('json-to-code');
+                    notify('Loaded generated JSON into JSON → Code', 'success');
+                  }
+                }}
+                className="flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300 hover:bg-zinc-800"
+              >
+                <ArrowLeftRight className="h-3.5 w-3.5 text-indigo-400" /> Use in JSON → Code
+              </button>
+            </>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          {(
-            [
-              ['csharp', 'C#'],
-              ['ts', 'TS'],
-              ['python', 'Python'],
-              ['go', 'Go'],
-              ['java', 'Java'],
-              ['sql', 'SQL'],
-              ['yaml', 'YAML'],
-              ['tree', 'Tree'],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setViewMode(id)}
-              className={`rounded px-2.5 py-1 text-xs font-medium ${
-                viewMode === id
-                  ? 'bg-indigo-600 text-white'
-                  : 'bg-zinc-900 text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+          {direction === 'json-to-code' &&
+            (
+              [
+                ['csharp', 'C#'],
+                ['ts', 'TS'],
+                ['python', 'Python'],
+                ['go', 'Go'],
+                ['java', 'Java'],
+                ['sql', 'SQL'],
+                ['yaml', 'YAML'],
+                ['tree', 'Tree'],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setViewMode(id)}
+                className={`rounded px-2.5 py-1 text-xs font-medium ${
+                  viewMode === id
+                    ? 'bg-indigo-600 text-white'
+                    : 'bg-zinc-900 text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
           <button
             type="button"
             onClick={() => {
-              navigator.clipboard.writeText(outputText);
+              const txt = direction === 'code-to-json' ? codeToJsonResult.json : outputText;
+              navigator.clipboard.writeText(txt);
               notify('Copied output', 'success');
             }}
             className="flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 hover:bg-zinc-800"
@@ -654,7 +729,7 @@ export function JsonExplorer({
       </div>
 
       {/* C# Options Bar */}
-      {viewMode === 'csharp' && (
+      {direction === 'json-to-code' && viewMode === 'csharp' && (
         <div className="flex flex-wrap items-center gap-3 border-b border-zinc-800/80 bg-zinc-900/40 px-4 py-2 text-xs text-zinc-300">
           <div className="flex items-center gap-1.5">
             <span className="text-[11px] text-zinc-500">Root:</span>
@@ -826,6 +901,38 @@ export function JsonExplorer({
       )}
 
       {/* Split Editor + Highlighted Output */}
+      {direction === 'code-to-json' ? (
+        <ResizableSplit
+          storageKey="lp-split-code-to-json"
+          left={
+            <div className="flex h-full flex-col overflow-hidden">
+              <div className="flex items-center justify-between bg-zinc-900/50 px-3 py-1.5 text-[11px] font-medium text-zinc-400">
+                <span>Input Code (TS / C# / Python / Go / Java / SQL)</span>
+                <span className="text-[10px] text-zinc-500">
+                  Detected: {codeToJsonResult.detectedLang.toUpperCase()}
+                </span>
+              </div>
+              <textarea
+                value={codeInput}
+                onChange={(e) => setCodeInput(e.target.value)}
+                spellCheck={false}
+                className="flex-1 resize-none bg-zinc-950 p-3 font-mono text-xs leading-relaxed text-zinc-100 focus:outline-none"
+              />
+            </div>
+          }
+          right={
+            <div className="flex h-full flex-col overflow-auto p-3">
+              {codeToJsonResult.error ? (
+                <div className="rounded border border-rose-500/40 bg-rose-500/10 p-3 font-mono text-xs text-rose-300">
+                  {codeToJsonResult.error}
+                </div>
+              ) : (
+                <JsonHighlight code={codeToJsonResult.json} fontSize={12} />
+              )}
+            </div>
+          }
+        />
+      ) : (
       <ResizableSplit
         storageKey="lp-split-json-explorer"
         left={
@@ -907,6 +1014,7 @@ export function JsonExplorer({
           </div>
         }
       />
+      )}
     </div>
   );
 }

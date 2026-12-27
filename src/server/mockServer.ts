@@ -3,7 +3,6 @@ import http from 'node:http';
 import vm from 'node:vm';
 import { faker } from '@faker-js/faker';
 import yaml from 'js-yaml';
-import yaml from 'js-yaml';
 import type {
   Collection,
   CollectionFolder,
@@ -93,7 +92,7 @@ async function handleStatefulCrud(
   const cors = {
     'Content-Type': 'application/json',
     'Access-Control-Allow-Origin': '*',
-    'X-LocalPost-Stateful-Mock': store.resource.name,
+    'X-DevForgeWorkbench-Stateful-Mock': store.resource.name,
   };
 
   if (reqMethod === 'GET' && !itemId) {
@@ -700,10 +699,10 @@ export function generateMocksFromOpenApi(rawText: string): {
       if (resourcePaths.has(rawPath.replace(/\/$/, '') || '/') && m.toLowerCase() === 'get') {
         const seedArr = Array.isArray(sample)
           ? [
-              ...sample,
-              synthesizeFromSchema(doc, (schema?.items as Record<string, unknown>) ?? schema),
-              synthesizeFromSchema(doc, (schema?.items as Record<string, unknown>) ?? schema),
-            ]
+            ...sample,
+            synthesizeFromSchema(doc, (schema?.items as Record<string, unknown>) ?? schema),
+            synthesizeFromSchema(doc, (schema?.items as Record<string, unknown>) ?? schema),
+          ]
           : [sample, synthesizeFromSchema(doc, schema), synthesizeFromSchema(doc, schema)];
         statefulResources.push({
           id: randomUUID(),

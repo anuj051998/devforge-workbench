@@ -1,4 +1,4 @@
-﻿import {
+import {
   Activity,
   BarChart3,
   CheckCircle2,
@@ -28,6 +28,7 @@ import {
   StatusDoughnutChart,
 } from '../../components/shared/Charts';
 import { ResponseViewer } from '../../components/ResponseViewer';
+import { DataTable } from '../../components/shared/DataTable';
 import { methodColor } from '../../components/Sidebar';
 import { exportReportAsPdf } from '../../utils/pdfExport';
 import { useToast } from '../../components/ToastProvider';
@@ -196,7 +197,7 @@ export function RunnerPage({ project }: { project: ProjectData }) {
   const reportRef = useRef<HTMLDivElement>(null);
   const { notify } = useToast();
 
-  const historyKey = `localpost:runner-history:${project.folderPath}`;
+  const historyKey = `DevForgeWorkbench:runner-history:${project.folderPath}`;
 
   useEffect(() => {
     try {
@@ -550,9 +551,8 @@ export function RunnerPage({ project }: { project: ProjectData }) {
       {(running || (progress.total > 0 && progress.completed > 0)) && (
         <div className="h-1 w-full bg-zinc-900">
           <div
-            className={`h-full transition-all duration-150 ${
-              running ? 'bg-emerald-500' : 'bg-indigo-500'
-            }`}
+            className={`h-full transition-all duration-150 ${running ? 'bg-emerald-500' : 'bg-indigo-500'
+              }`}
             style={{ width: `${running ? Math.max(4, pctDone) : 100}%` }}
           />
         </div>
@@ -689,7 +689,7 @@ export function RunnerPage({ project }: { project: ProjectData }) {
           <div className="mt-3 border-t border-zinc-800/80 pt-3">
             <div className="mb-1 flex items-center justify-between text-[11px] text-zinc-400">
               <span>Data-Driven Rows (optional JSON array — overrides iterations &amp; runs sequentially)</span>
-              <code className="text-zinc-500">CLI: node localpost.cjs run &lt;collection.json&gt;</code>
+              <code className="text-zinc-500">CLI: node DevForgeWorkbench.cjs run &lt;collection.json&gt;</code>
             </div>
             <textarea
               rows={2}
@@ -780,13 +780,12 @@ export function RunnerPage({ project }: { project: ProjectData }) {
                   Success Rate
                 </div>
                 <div
-                  className={`mt-1 font-mono text-lg font-bold ${
-                    stats.successRate >= 95
+                  className={`mt-1 font-mono text-lg font-bold ${stats.successRate >= 95
                       ? 'text-emerald-400'
                       : stats.successRate >= 80
                         ? 'text-amber-400'
                         : 'text-rose-400'
-                  }`}
+                    }`}
                 >
                   {stats.successRate}%
                 </div>
@@ -850,13 +849,12 @@ export function RunnerPage({ project }: { project: ProjectData }) {
                   Tests Passed
                 </div>
                 <div
-                  className={`mt-1 font-mono text-lg font-bold ${
-                    stats.totalTests === 0
+                  className={`mt-1 font-mono text-lg font-bold ${stats.totalTests === 0
                       ? 'text-zinc-500'
                       : stats.failedTests === 0
                         ? 'text-emerald-400'
                         : 'text-rose-400'
-                  }`}
+                    }`}
                 >
                   {stats.totalTests > 0
                     ? `${stats.passedTests}/${stats.totalTests}`
@@ -972,74 +970,47 @@ export function RunnerPage({ project }: { project: ProjectData }) {
                     </div>
                   )}
 
-                  {/* Full Stats Table */}
-                  <div className="overflow-x-auto rounded border border-zinc-800">
-                    <table className="w-full text-left text-[11px]">
-                      <thead className="border-b border-zinc-800 bg-zinc-950 text-zinc-400">
-                        <tr>
-                          <th className="px-3 py-2">Method</th>
-                          <th className="px-3 py-2">Endpoint</th>
-                          <th className="px-3 py-2 text-right">Calls</th>
-                          <th className="px-3 py-2 text-right">OK / Fail</th>
-                          <th className="px-3 py-2 text-right">Min</th>
-                          <th className="px-3 py-2 text-right">Avg</th>
-                          <th className="px-3 py-2 text-right">p95</th>
-                          <th className="px-3 py-2 text-right">Max</th>
-                          <th className="px-3 py-2 text-right">Avg Size</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-zinc-800/70">
-                        {sortedEndpoints.map((ep) => (
-                          <tr key={ep.requestId} className="hover:bg-zinc-900/50">
-                            <td
-                              className={`px-3 py-2 font-mono font-bold ${methodColor(
-                                ep.method
-                              )}`}
-                            >
-                              {ep.method}
-                            </td>
-                            <td className="max-w-xs px-3 py-2">
-                              <div className="truncate font-medium text-zinc-200">
-                                {ep.name}
-                              </div>
-                              <div className="truncate font-mono text-[10px] text-zinc-500">
-                                {ep.url}
-                              </div>
-                            </td>
-                            <td className="px-3 py-2 text-right font-mono text-zinc-300">
-                              {ep.count}
-                            </td>
-                            <td className="px-3 py-2 text-right font-mono">
-                              <span className="text-emerald-400">{ep.successCount}</span>
-                              <span className="text-zinc-600"> / </span>
-                              <span
-                                className={
-                                  ep.failCount > 0 ? 'text-rose-400' : 'text-zinc-500'
-                                }
-                              >
-                                {ep.failCount}
-                              </span>
-                            </td>
-                            <td className="px-3 py-2 text-right font-mono text-zinc-400">
-                              {ep.minMs}ms
-                            </td>
-                            <td className="px-3 py-2 text-right font-mono text-zinc-100">
-                              {ep.avgMs}ms
-                            </td>
-                            <td className="px-3 py-2 text-right font-mono text-amber-400">
-                              {ep.p95Ms}ms
-                            </td>
-                            <td className="px-3 py-2 text-right font-mono text-zinc-400">
-                              {ep.maxMs}ms
-                            </td>
-                            <td className="px-3 py-2 text-right font-mono text-zinc-400">
-                              {formatBytes(ep.avgBytes)}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  {/* Full Stats DataTable */}
+                  <DataTable
+                    data={sortedEndpoints}
+                    compact
+                    defaultPageSize={25}
+                    searchPlaceholder="Filter endpoints..."
+                    getRowKey={(ep) => ep.requestId}
+                    columns={[
+                      { id: 'method', header: 'Method', accessor: (ep) => ep.method, cell: (ep) => <span className={`font-mono font-bold ${methodColor(ep.method)}`}>{ep.method}</span> },
+                      {
+                        id: 'endpoint',
+                        header: 'Endpoint',
+                        accessor: (ep) => `${ep.name} ${ep.url}`,
+                        cell: (ep) => (
+                          <div className="max-w-xs">
+                            <div className="truncate font-medium text-zinc-200 [html.light_&]:text-slate-900">{ep.name}</div>
+                            <div className="truncate font-mono text-[10px] text-zinc-500">{ep.url}</div>
+                          </div>
+                        ),
+                      },
+                      { id: 'calls', header: 'Calls', align: 'right', accessor: (ep) => ep.count, cell: (ep) => <span className="font-mono">{ep.count}</span> },
+                      {
+                        id: 'okFail',
+                        header: 'OK / Fail',
+                        align: 'right',
+                        accessor: (ep) => ep.failCount,
+                        cell: (ep) => (
+                          <span className="font-mono">
+                            <span className="text-emerald-400">{ep.successCount}</span>
+                            <span className="text-zinc-600"> / </span>
+                            <span className={ep.failCount > 0 ? 'text-rose-400' : 'text-zinc-500'}>{ep.failCount}</span>
+                          </span>
+                        ),
+                      },
+                      { id: 'min', header: 'Min', align: 'right', accessor: (ep) => ep.minMs, cell: (ep) => <span className="font-mono text-zinc-400">{ep.minMs}ms</span> },
+                      { id: 'avg', header: 'Avg', align: 'right', accessor: (ep) => ep.avgMs, cell: (ep) => <span className="font-mono">{ep.avgMs}ms</span> },
+                      { id: 'p95', header: 'p95', align: 'right', accessor: (ep) => ep.p95Ms, cell: (ep) => <span className="font-mono text-amber-400">{ep.p95Ms}ms</span> },
+                      { id: 'max', header: 'Max', align: 'right', accessor: (ep) => ep.maxMs, cell: (ep) => <span className="font-mono text-zinc-400">{ep.maxMs}ms</span> },
+                      { id: 'avgBytes', header: 'Avg Size', align: 'right', accessor: (ep) => ep.avgBytes, cell: (ep) => <span className="font-mono text-zinc-400">{formatBytes(ep.avgBytes)}</span> },
+                    ]}
+                  />
                 </div>
               </div>
 
@@ -1105,11 +1076,10 @@ export function RunnerPage({ project }: { project: ProjectData }) {
                           key={k}
                           type="button"
                           onClick={() => setLogFilter(k)}
-                          className={`rounded px-2 py-1 text-[10px] font-medium ${
-                            logFilter === k
+                          className={`rounded px-2 py-1 text-[10px] font-medium ${logFilter === k
                               ? 'bg-indigo-600 text-white'
                               : 'bg-zinc-900 text-zinc-400 hover:text-zinc-200'
-                          }`}
+                            }`}
                         >
                           {label}
                         </button>
@@ -1158,11 +1128,10 @@ export function RunnerPage({ project }: { project: ProjectData }) {
                               </div>
                               <div className="flex shrink-0 items-center gap-2 font-mono text-[10px]">
                                 <span
-                                  className={`rounded px-1.5 py-0.5 font-semibold ${
-                                    ok
+                                  className={`rounded px-1.5 py-0.5 font-semibold ${ok
                                       ? 'bg-emerald-500/15 text-emerald-400'
                                       : 'bg-rose-500/15 text-rose-400'
-                                  }`}
+                                    }`}
                                 >
                                   {item.status || 'ERR'}
                                 </span>
@@ -1187,11 +1156,10 @@ export function RunnerPage({ project }: { project: ProjectData }) {
                                 {item.tests.map((t, ti) => (
                                   <span
                                     key={ti}
-                                    className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] ${
-                                      t.passed
+                                    className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] ${t.passed
                                         ? 'bg-emerald-500/10 text-emerald-300'
                                         : 'bg-rose-500/10 text-rose-300'
-                                    }`}
+                                      }`}
                                   >
                                     {t.passed ? (
                                       <CheckCircle2 className="h-3 w-3" />
@@ -1255,11 +1223,10 @@ export function RunnerPage({ project }: { project: ProjectData }) {
                 <div>
                   <div className="text-[10px] text-zinc-500">Status</div>
                   <div
-                    className={`mt-0.5 font-semibold ${
-                      inspectedItem.status >= 200 && inspectedItem.status < 400
+                    className={`mt-0.5 font-semibold ${inspectedItem.status >= 200 && inspectedItem.status < 400
                         ? 'text-emerald-400'
                         : 'text-rose-400'
-                    }`}
+                      }`}
                   >
                     {inspectedItem.status || 'ERR'}
                   </div>

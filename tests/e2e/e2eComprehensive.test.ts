@@ -1,4 +1,4 @@
-﻿import assert from 'node:assert/strict';
+import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import http from 'node:http';
@@ -183,7 +183,7 @@ test('E2E Aggressive Suite: full DevForge server API, Swagger/OpenAPI, Inheritan
             id: string;
             name: string;
             url: string;
-            body: { mode: string; formData?: Array<{ key: string; fieldType?: string }> };
+            body: { mode: string; formdata?: Array<{ key: string; type?: string }> };
           }>;
         }>;
       };
@@ -201,7 +201,7 @@ test('E2E Aggressive Suite: full DevForge server API, Swagger/OpenAPI, Inheritan
       .find((r) => r.url.includes('uploadImage'));
     assert.ok(uploadReq, 'Expected uploadImage request to be imported');
     assert.equal(uploadReq.body.mode, 'formdata');
-    assert.equal(uploadReq.body.formData?.find((f) => f.key === 'file')?.fieldType, 'file');
+    assert.equal(uploadReq.body.formdata?.find((f) => f.key === 'file')?.type, 'file');
 
     // 3. Project + Collection + Folder Header & Auth Inheritance + Faker Dynamic Vars
     await apiJson(`${baseUrl}/api/projects/meta`, {

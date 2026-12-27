@@ -70,7 +70,7 @@ interface DiffHunk {
   rightCount: number;
 }
 
-const RECENT_STORAGE_KEY = 'localpost.folderCompare.recent';
+const RECENT_STORAGE_KEY = 'DevForgeWorkbench.folderCompare.recent';
 const DEFAULT_IGNORE_LIST = ['.git', 'node_modules', 'dist', 'bin', 'obj', '.DS_Store'];
 
 function formatBytes(bytes?: number): string {
@@ -321,7 +321,7 @@ export function FolderComparePanel({
     () =>
       Boolean(
         fileDiff &&
-          leftDraft.replace(/\r\n/g, '\n') !== fileDiff.leftText.replace(/\r\n/g, '\n')
+        leftDraft.replace(/\r\n/g, '\n') !== fileDiff.leftText.replace(/\r\n/g, '\n')
       ),
     [fileDiff, leftDraft]
   );
@@ -329,7 +329,7 @@ export function FolderComparePanel({
     () =>
       Boolean(
         fileDiff &&
-          rightDraft.replace(/\r\n/g, '\n') !== fileDiff.rightText.replace(/\r\n/g, '\n')
+        rightDraft.replace(/\r\n/g, '\n') !== fileDiff.rightText.replace(/\r\n/g, '\n')
       ),
     [fileDiff, rightDraft]
   );
@@ -771,20 +771,20 @@ export function FolderComparePanel({
           },
           ...(onOpenDeepDiff && !entry.isDir && targets.length === 1
             ? [
-                {
-                  id: 'deep-diff',
-                  label: 'Open in Deep Diff',
-                  icon: GitCompare,
-                  onClick: async () => {
-                    const diff = await workbenchApi.readFolderFileDiff({
-                      leftPath: scanResult.leftPath,
-                      rightPath: scanResult.rightPath,
-                      relativePath: entry.relativePath,
-                    });
-                    onOpenDeepDiff(diff.leftText, diff.rightText);
-                  },
+              {
+                id: 'deep-diff',
+                label: 'Open in Deep Diff',
+                icon: GitCompare,
+                onClick: async () => {
+                  const diff = await workbenchApi.readFolderFileDiff({
+                    leftPath: scanResult.leftPath,
+                    rightPath: scanResult.rightPath,
+                    relativePath: entry.relativePath,
+                  });
+                  onOpenDeepDiff(diff.leftText, diff.rightText);
                 },
-              ]
+              },
+            ]
             : []),
         ],
       },
@@ -904,11 +904,10 @@ export function FolderComparePanel({
               type="button"
               onClick={() => setUseGitRef((v) => !v)}
               data-tooltip="Compare Working Tree against a Git branch/commit"
-              className={`flex items-center gap-1 rounded-md border px-2 py-1.5 text-xs transition ${
-                useGitRef
+              className={`flex items-center gap-1 rounded-md border px-2 py-1.5 text-xs transition ${useGitRef
                   ? 'border-indigo-500/60 bg-indigo-500/20 text-indigo-300'
                   : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
-              }`}
+                }`}
             >
               <GitBranch className="h-3.5 w-3.5" />
               <span>Git Ref</span>
@@ -1016,11 +1015,10 @@ export function FolderComparePanel({
             type="button"
             onClick={() => setShowFilters((v) => !v)}
             data-tooltip="Ignore & Include Filters"
-            className={`flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs ${
-              showFilters
+            className={`flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs ${showFilters
                 ? 'border-indigo-500/50 bg-indigo-500/20 text-indigo-300'
                 : 'border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
-            }`}
+              }`}
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
             Filters
@@ -1177,11 +1175,10 @@ export function FolderComparePanel({
                 key={key}
                 type="button"
                 onClick={() => setStatusFilter(key)}
-                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition ${
-                  statusFilter === key
+                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition ${statusFilter === key
                     ? 'border-indigo-500 bg-indigo-500/20 text-indigo-300'
                     : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
-                }`}
+                  }`}
               >
                 {label}
               </button>
@@ -1234,11 +1231,10 @@ export function FolderComparePanel({
                 type="button"
                 onClick={() => setViewMode('tree')}
                 data-tooltip="Tree View"
-                className={`px-2 py-1 text-xs ${
-                  viewMode === 'tree'
+                className={`px-2 py-1 text-xs ${viewMode === 'tree'
                     ? 'bg-indigo-600 text-white'
                     : 'text-zinc-400 hover:text-white'
-                }`}
+                  }`}
               >
                 <TreePine className="h-3.5 w-3.5" />
               </button>
@@ -1246,11 +1242,10 @@ export function FolderComparePanel({
                 type="button"
                 onClick={() => setViewMode('flat')}
                 data-tooltip="Flat List View"
-                className={`px-2 py-1 text-xs ${
-                  viewMode === 'flat'
+                className={`px-2 py-1 text-xs ${viewMode === 'flat'
                     ? 'bg-indigo-600 text-white'
                     : 'text-zinc-400 hover:text-white'
-                }`}
+                  }`}
               >
                 <List className="h-3.5 w-3.5" />
               </button>
@@ -1300,7 +1295,7 @@ export function FolderComparePanel({
           defaultRatio={38}
           minLeftPct={22}
           maxLeftPct={70}
-          storageKey="localpost.folderCompare.split"
+          storageKey="DevForgeWorkbench.folderCompare.split"
           left={
             <div className="flex h-full flex-col overflow-hidden bg-zinc-950">
               <div className="grid grid-cols-[24px_1fr_84px_72px_72px_72px] items-center gap-2 border-b border-zinc-800 bg-zinc-900/50 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
@@ -1341,11 +1336,10 @@ export function FolderComparePanel({
                             void loadFileDiff(entry.relativePath);
                           }
                         }}
-                        className={`grid cursor-pointer grid-cols-[24px_1fr_84px_72px_72px_72px] items-center gap-2 border-b border-zinc-900 px-3 py-1.5 text-xs transition ${
-                          isActive
+                        className={`grid cursor-pointer grid-cols-[24px_1fr_84px_72px_72px_72px] items-center gap-2 border-b border-zinc-900 px-3 py-1.5 text-xs transition ${isActive
                             ? 'bg-indigo-500/20 text-indigo-200'
                             : 'hover:bg-zinc-900/70'
-                        }`}
+                          }`}
                       >
                         <input
                           type="checkbox"
@@ -1476,11 +1470,10 @@ export function FolderComparePanel({
                           <button
                             type="button"
                             onClick={() => setIgnoreWhitespace((v) => !v)}
-                            className={`rounded border px-2 py-1 text-[11px] ${
-                              ignoreWhitespace
+                            className={`rounded border px-2 py-1 text-[11px] ${ignoreWhitespace
                                 ? 'border-indigo-500/50 bg-indigo-500/20 text-indigo-300'
                                 : 'border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
-                            }`}
+                              }`}
                           >
                             Ignore Spaces
                           </button>
@@ -1492,11 +1485,10 @@ export function FolderComparePanel({
                                 setEditMode(false);
                                 setDiffViewMode('split');
                               }}
-                              className={`px-2 py-1 text-[11px] ${
-                                !editMode && diffViewMode === 'split'
+                              className={`px-2 py-1 text-[11px] ${!editMode && diffViewMode === 'split'
                                   ? 'bg-indigo-600 text-white'
                                   : 'text-zinc-300'
-                              }`}
+                                }`}
                             >
                               Split
                             </button>
@@ -1506,22 +1498,20 @@ export function FolderComparePanel({
                                 setEditMode(false);
                                 setDiffViewMode('unified');
                               }}
-                              className={`px-2 py-1 text-[11px] ${
-                                !editMode && diffViewMode === 'unified'
+                              className={`px-2 py-1 text-[11px] ${!editMode && diffViewMode === 'unified'
                                   ? 'bg-indigo-600 text-white'
                                   : 'text-zinc-300'
-                              }`}
+                                }`}
                             >
                               Unified
                             </button>
                             <button
                               type="button"
                               onClick={() => setEditMode(true)}
-                              className={`flex items-center gap-1 px-2 py-1 text-[11px] ${
-                                editMode
+                              className={`flex items-center gap-1 px-2 py-1 text-[11px] ${editMode
                                   ? 'bg-indigo-600 text-white'
                                   : 'text-zinc-300'
-                              }`}
+                                }`}
                             >
                               <Edit3 className="h-3 w-3" />
                               Edit
@@ -1738,11 +1728,10 @@ export function FolderComparePanel({
 
                             <div className="grid grid-cols-2 border-b border-zinc-900/60">
                               <div
-                                className={`flex border-r border-zinc-800 px-2 py-0.5 ${
-                                  row.type === 'del' || row.type === 'replace'
+                                className={`flex border-r border-zinc-800 px-2 py-0.5 ${row.type === 'del' || row.type === 'replace'
                                     ? 'bg-rose-500/15 text-rose-200 [html.light_&]:text-rose-900'
                                     : 'text-zinc-200'
-                                }`}
+                                  }`}
                               >
                                 <span className="w-9 shrink-0 select-none text-right pr-2 text-zinc-600">
                                   {row.leftNo ?? ''}
@@ -1752,11 +1741,10 @@ export function FolderComparePanel({
                                 </span>
                               </div>
                               <div
-                                className={`flex px-2 py-0.5 ${
-                                  row.type === 'add' || row.type === 'replace'
+                                className={`flex px-2 py-0.5 ${row.type === 'add' || row.type === 'replace'
                                     ? 'bg-emerald-500/15 text-emerald-200 [html.light_&]:text-emerald-900'
                                     : 'text-zinc-200'
-                                }`}
+                                  }`}
                               >
                                 <span className="w-9 shrink-0 select-none text-right pr-2 text-zinc-600">
                                   {row.rightNo ?? ''}
@@ -1871,8 +1859,8 @@ export function FolderComparePanel({
                             item.action === 'delete'
                               ? 'text-rose-400'
                               : item.action === 'overwrite'
-                              ? 'text-amber-400'
-                              : 'text-emerald-400'
+                                ? 'text-amber-400'
+                                : 'text-emerald-400'
                           }
                         >
                           {item.action.toUpperCase()}

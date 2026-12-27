@@ -1,3 +1,4 @@
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 export interface ResizableSplitProps {
@@ -12,6 +13,7 @@ export interface ResizableSplitProps {
   rightClassName?: string;
   hideLeft?: boolean;
   hideRight?: boolean;
+  onToggleLeft?: () => void;
 }
 
 function clamp(val: number, min: number, max: number) {
@@ -30,6 +32,7 @@ export function ResizableSplit({
   rightClassName = '',
   hideLeft = false,
   hideRight = false,
+  onToggleLeft,
 }: ResizableSplitProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [ratio, setRatio] = useState<number>(() => {
@@ -108,6 +111,20 @@ export function ResizableSplit({
         </div>
       )}
 
+      {hideLeft && onToggleLeft && (
+        <div className="relative flex w-1.5 shrink-0 items-center justify-center border-r border-zinc-800 bg-zinc-900/50 [html.light_&]:border-slate-200 [html.light_&]:bg-slate-100">
+          <button
+            type="button"
+            onClick={onToggleLeft}
+            title="Expand sidebar"
+            aria-label="Expand sidebar"
+            className="absolute left-0 z-30 flex h-9 w-4 items-center justify-center rounded-r border border-l-0 border-zinc-700 bg-zinc-900 text-zinc-400 shadow hover:bg-indigo-600 hover:text-white [html.light_&]:border-slate-300 [html.light_&]:bg-white [html.light_&]:text-slate-600 [html.light_&]:hover:bg-indigo-600 [html.light_&]:hover:text-white"
+          >
+            <ChevronRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
       {showBoth && (
         <div
           role="separator"
@@ -130,14 +147,27 @@ export function ResizableSplit({
           }}
           title="Drag to resize panels (double-click to reset)"
           className={`group relative flex w-1.5 shrink-0 cursor-col-resize items-center justify-center transition-colors focus:outline-none ${
-            dragging ? 'bg-indigo-500' : 'bg-zinc-800/80 hover:bg-indigo-500/70'
+            dragging ? 'bg-indigo-500' : 'bg-zinc-800/80 hover:bg-indigo-500/70 [html.light_&]:bg-slate-200'
           }`}
         >
-          <div
-            className={`h-8 w-0.5 rounded-full transition-colors ${
-              dragging ? 'bg-white' : 'bg-zinc-600 group-hover:bg-white/90'
-            }`}
-          />
+          {onToggleLeft ? (
+            <button
+              type="button"
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={onToggleLeft}
+              title="Collapse sidebar"
+              aria-label="Collapse sidebar"
+              className="z-30 flex h-9 w-4 items-center justify-center rounded border border-zinc-700 bg-zinc-900 text-zinc-400 shadow hover:bg-indigo-600 hover:text-white [html.light_&]:border-slate-300 [html.light_&]:bg-white [html.light_&]:text-slate-600 [html.light_&]:hover:bg-indigo-600 [html.light_&]:hover:text-white"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </button>
+          ) : (
+            <div
+              className={`h-8 w-0.5 rounded-full transition-colors ${
+                dragging ? 'bg-white' : 'bg-zinc-600 group-hover:bg-white/90'
+              }`}
+            />
+          )}
         </div>
       )}
 

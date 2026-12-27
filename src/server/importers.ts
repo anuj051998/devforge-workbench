@@ -50,14 +50,14 @@ export function parsePostmanCollection(raw: unknown): Collection {
 
   const variables: KeyValuePair[] = Array.isArray(doc.variable)
     ? doc.variable.map((v: Record<string, unknown>) =>
-        kv(
-          String(v.key ?? ''),
-          String(v.value ?? ''),
-          v.disabled !== true,
-          undefined,
-          v.type === 'secret'
-        )
+      kv(
+        String(v.key ?? ''),
+        String(v.value ?? ''),
+        v.disabled !== true,
+        undefined,
+        v.type === 'secret'
       )
+    )
     : [];
 
   const { folders, requests } = parsePostmanItems(
@@ -113,13 +113,13 @@ function parsePostmanRequest(item: Record<string, unknown>): HttpRequestItem {
 
   const headers: KeyValuePair[] = Array.isArray(req.header)
     ? req.header.map((h: Record<string, unknown>) =>
-        kv(
-          String(h.key ?? ''),
-          String(h.value ?? ''),
-          h.disabled !== true,
-          h.description ? String(h.description) : undefined
-        )
+      kv(
+        String(h.key ?? ''),
+        String(h.value ?? ''),
+        h.disabled !== true,
+        h.description ? String(h.description) : undefined
       )
+    )
     : [];
 
   const auth = parsePostmanAuth(req.auth) ?? { type: 'inherit' };
@@ -127,22 +127,22 @@ function parsePostmanRequest(item: Record<string, unknown>): HttpRequestItem {
 
   const examples: SavedExample[] = Array.isArray(item.response)
     ? item.response.map((ex: Record<string, unknown>) => {
-        const exHeaders: Record<string, string> = {};
-        if (Array.isArray(ex.header)) {
-          for (const h of ex.header as Array<Record<string, unknown>>) {
-            if (h.key) exHeaders[String(h.key)] = String(h.value ?? '');
-          }
+      const exHeaders: Record<string, string> = {};
+      if (Array.isArray(ex.header)) {
+        for (const h of ex.header as Array<Record<string, unknown>>) {
+          if (h.key) exHeaders[String(h.key)] = String(h.value ?? '');
         }
-        return {
-          id: randomUUID(),
-          name: String(ex.name ?? 'Example'),
-          status: Number(ex.code ?? 200),
-          statusText: String(ex.status ?? 'OK'),
-          headers: exHeaders,
-          body: String(ex.body ?? ''),
-          createdAt: new Date().toISOString(),
-        };
-      })
+      }
+      return {
+        id: randomUUID(),
+        name: String(ex.name ?? 'Example'),
+        status: Number(ex.code ?? 200),
+        statusText: String(ex.status ?? 'OK'),
+        headers: exHeaders,
+        body: String(ex.body ?? ''),
+        createdAt: new Date().toISOString(),
+      };
+    })
     : [];
 
   return {
@@ -181,24 +181,24 @@ function parsePostmanUrl(rawUrl: unknown): {
 
   const params: KeyValuePair[] = Array.isArray(u.query)
     ? u.query.map((q: Record<string, unknown>) =>
-        kv(
-          String(q.key ?? ''),
-          String(q.value ?? ''),
-          q.disabled !== true,
-          q.description ? String(q.description) : undefined
-        )
+      kv(
+        String(q.key ?? ''),
+        String(q.value ?? ''),
+        q.disabled !== true,
+        q.description ? String(q.description) : undefined
       )
+    )
     : [];
 
   const pathParams: KeyValuePair[] = Array.isArray(u.variable)
     ? u.variable.map((v: Record<string, unknown>) =>
-        kv(
-          String(v.key ?? ''),
-          String(v.value ?? ''),
-          true,
-          v.description ? String(v.description) : undefined
-        )
+      kv(
+        String(v.key ?? ''),
+        String(v.value ?? ''),
+        true,
+        v.description ? String(v.description) : undefined
       )
+    )
     : [];
 
   return { url, params, pathParams };
@@ -383,7 +383,7 @@ export function parseOpenApiSpec(rawText: string, sourceUrl?: string): Collectio
       const queryParams: KeyValuePair[] = [];
       const pathParams: KeyValuePair[] = [];
       const headers: KeyValuePair[] = [];
-      const formDataFields: NonNullable<BodyConfig['formData']> = [];
+      const formDataFields: NonNullable<BodyConfig['formdata']> = [];
       let body: BodyConfig = { mode: 'none' };
 
       for (const p of opParams) {
@@ -420,7 +420,7 @@ export function parseOpenApiSpec(rawText: string, sourceUrl?: string): Collectio
             value: isFile ? '' : exampleVal,
             enabled: true,
             description: pDesc,
-            fieldType: isFile ? 'file' : 'text',
+            type: isFile ? 'file' : 'text'
           });
         }
       }
@@ -429,7 +429,7 @@ export function parseOpenApiSpec(rawText: string, sourceUrl?: string): Collectio
         const consumes = Array.isArray(op.consumes)
           ? (op.consumes as string[]).map((c) => c.toLowerCase())
           : [];
-        const hasFile = formDataFields.some((f) => f.fieldType === 'file');
+        const hasFile = formDataFields.some((f) => f.type === 'file');
         if (!hasFile && consumes.includes('application/x-www-form-urlencoded')) {
           body = {
             mode: 'urlencoded',
@@ -440,7 +440,7 @@ export function parseOpenApiSpec(rawText: string, sourceUrl?: string): Collectio
         } else {
           body = {
             mode: 'formdata',
-            formData: formDataFields,
+            formdata: formDataFields,
           };
         }
       }
@@ -469,7 +469,7 @@ export function parseOpenApiSpec(rawText: string, sourceUrl?: string): Collectio
           const props = (schemaObj?.properties as Record<string, Record<string, unknown>>) ?? {};
           body = {
             mode: 'formdata',
-            formData: Object.entries(props).map(([k, pSchema]) => ({
+            formdata: Object.entries(props).map(([k, pSchema]) => ({
               id: randomUUID(),
               key: k,
               value: '',
@@ -960,7 +960,7 @@ async function fetchTextSmart(targetUrl: string): Promise<{ ok: boolean; status:
           finalUrl: res.url || targetUrl,
         };
       } finally {
-        await agent.close().catch(() => {});
+        await agent.close().catch(() => { });
       }
     }
     throw err;

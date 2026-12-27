@@ -58,7 +58,7 @@ const TOOL_TECH_MAP: Record<string, ToolTechDetail> = {
   environments: {
     toolId: 'environments',
     packages: ['node:fs/promises', '@faker-js/faker (10.6.0)'],
-    howItWorks: 'Stores environment variables and secrets in local ./devforge-data/ JSON files and resolves {{var}} and dynamic faker placeholders at runtime.',
+    howItWorks: 'Stores environment variables and secrets in local SQLite (./devforge-data/devforge.db) and resolves {{var}} and dynamic faker placeholders at runtime.',
   },
   flows: {
     toolId: 'flows',

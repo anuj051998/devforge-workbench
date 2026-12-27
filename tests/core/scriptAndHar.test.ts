@@ -59,7 +59,7 @@ describe('scriptRunner CryptoJS & pm.sendRequest', () => {
 });
 
 describe('parseHarArchive', () => {
-  it('converts HAR log.entries into a LocalPost collection', () => {
+  it('converts HAR log.entries into a DevForgeWorkbench collection', () => {
     const har = JSON.stringify({
       log: {
         entries: [

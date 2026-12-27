@@ -30,6 +30,11 @@ import type {
 } from '../../../shared/types';
 import { api } from '../../api';
 import { CollapsibleSidePanel } from '../../components/shared/CollapsibleSidePanel';
+import {
+  buildUnifiedDiff,
+  computeJsonDiffEntries,
+  DiffViewer,
+} from '../../components/shared/DiffViewer';
 import { ScopedEnvManager } from '../../components/shared/ScopedEnvManager';
 import { LoadingSpinner } from '../../components/shared/LoadingSpinner';
 import { AppCollapsible, Checkbox, Input } from '../../components/shared/ui';
@@ -152,7 +157,7 @@ export function McpPage({
       .then((d: { folderEnvs?: McpFolderEnvs[] }) => {
         if (Array.isArray(d.folderEnvs)) setFolderEnvsList(d.folderEnvs);
       })
-      .catch(() => {});
+      .catch(() => { });
   }, [folderPath]);
 
   const persistFolderEnvs = useCallback(
@@ -223,8 +228,8 @@ export function McpPage({
   );
 
   useEffect(() => {
-    void api.getDummyMcpStatus().then(setDummyStatus).catch(() => {});
-    void api.getBuiltinMcpStatus().then((s) => setBuiltinMcpRunning(s.running)).catch(() => {});
+    void api.getDummyMcpStatus().then(setDummyStatus).catch(() => { });
+    void api.getBuiltinMcpStatus().then((s) => setBuiltinMcpRunning(s.running)).catch(() => { });
   }, []);
 
   useRealtimeEvent('mcp', (ev) => {
@@ -299,7 +304,7 @@ export function McpPage({
         setSelectedTool(firstTool);
         setToolArgsJson(
           activeProfile.savedToolArgs?.[firstTool.name] ??
-            seedArgsFromSchema(firstTool.inputSchema)
+          seedArgsFromSchema(firstTool.inputSchema)
         );
       } else {
         setSelectedTool(null);
@@ -332,12 +337,12 @@ export function McpPage({
         const updatedProfiles = profiles.map((p) =>
           p.id === activeProfile.id
             ? {
-                ...p,
-                savedToolArgs: {
-                  ...(p.savedToolArgs ?? {}),
-                  [selectedTool.name]: toolArgsJson,
-                },
-              }
+              ...p,
+              savedToolArgs: {
+                ...(p.savedToolArgs ?? {}),
+                [selectedTool.name]: toolArgsJson,
+              },
+            }
             : p
         );
         setProfiles(updatedProfiles);
@@ -440,11 +445,10 @@ export function McpPage({
         <div className="border-b border-zinc-800 p-2">
           <div className="flex flex-col gap-1.5 rounded-md border border-indigo-500/30 bg-indigo-500/5 p-2">
             <div className="flex items-center justify-between text-[11px]">
-              <span className="font-medium text-indigo-300">LocalPost Built-in MCP</span>
+              <span className="font-medium text-indigo-300">DFW Built-in MCP</span>
               <span
-                className={`font-mono text-[10px] ${
-                  builtinMcpRunning ? 'text-emerald-400' : 'text-zinc-400'
-                }`}
+                className={`font-mono text-[10px] ${builtinMcpRunning ? 'text-emerald-400' : 'text-zinc-400'
+                  }`}
               >
                 {builtinMcpRunning ? '/mcp RUNNING' : 'STOPPED'}
               </span>
@@ -462,10 +466,10 @@ export function McpPage({
                       setBuiltinMcpRunning(res.running);
                       if (
                         session &&
-                        (session.serverName === 'LocalPost Built-in MCP' ||
+                        (session.serverName === 'DevForgeWorkbench Built-in MCP' ||
                           activeProfile?.url?.endsWith('/mcp'))
                       ) {
-                        await api.disconnectMcp(session.sessionId).catch(() => {});
+                        await api.disconnectMcp(session.sessionId).catch(() => { });
                         setSession(null);
                       }
                       notify('Built-in MCP server stopped', 'info');
@@ -483,11 +487,10 @@ export function McpPage({
                     setBuiltinMcpBusy(false);
                   }
                 }}
-                className={`flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium disabled:opacity-50 ${
-                  builtinMcpRunning
-                    ? 'border border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20'
-                    : 'border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
-                }`}
+                className={`flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium disabled:opacity-50 ${builtinMcpRunning
+                  ? 'border border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20'
+                  : 'border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
+                  }`}
                 title={
                   builtinMcpRunning
                     ? 'Stop the built-in /mcp server to free resources'
@@ -533,13 +536,13 @@ export function McpPage({
                     let builtInProfile = profiles.find(
                       (p) =>
                         p.url === mcpUrl ||
-                        p.name === 'LocalPost Built-in MCP' ||
+                        p.name === 'DevForgeWorkbench Built-in MCP' ||
                         p.url?.endsWith('/mcp')
                     );
                     if (!builtInProfile) {
                       builtInProfile = {
                         id: crypto.randomUUID(),
-                        name: 'LocalPost Built-in MCP',
+                        name: 'DevForgeWorkbench Built-in MCP',
                         transport: 'http',
                         url: mcpUrl,
                         headers: [],
@@ -568,9 +571,9 @@ export function McpPage({
                     }
                     const logRes = await api.getMcpLogs(res.session.sessionId);
                     setLogs(logRes.logs);
-                    notify(`Connected to LocalPost MCP (${res.session.tools.length} tools)!`, 'success');
+                    notify(`Connected to DevForgeWorkbench MCP (${res.session.tools.length} tools)!`, 'success');
                   } catch (err) {
-                    const msg = err instanceof Error ? err.message : 'LocalPost MCP connection failed';
+                    const msg = err instanceof Error ? err.message : 'DevForgeWorkbench MCP connection failed';
                     setError(msg);
                     notify(msg, 'error');
                   } finally {
@@ -579,7 +582,7 @@ export function McpPage({
                 }}
                 className="flex-1 rounded bg-indigo-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-indigo-500"
               >
-                Connect LocalPost MCP
+                Connect DFW MCP
               </button>
               <button
                 type="button"
@@ -594,7 +597,7 @@ export function McpPage({
                     if (!demoProfile) {
                       demoProfile = {
                         id: crypto.randomUUID(),
-                        name: 'LocalPost Dummy MCP',
+                        name: 'DevForgeWorkbench Dummy MCP',
                         transport: 'http',
                         url: st.url,
                         headers: [],
@@ -713,43 +716,42 @@ export function McpPage({
                           },
                           ...(p.folderPath
                             ? [
-                                {
-                                  id: 'mcp-srv-root',
-                                  label: 'Move to Root',
-                                  onClick: () => {
-                                    const next = profiles.map((x) =>
-                                      x.id === p.id ? { ...x, folderPath: undefined } : x
-                                    );
-                                    setProfiles(next);
-                                    void api.saveMcpProfiles(folderPath, next);
-                                  },
+                              {
+                                id: 'mcp-srv-root',
+                                label: 'Move to Root',
+                                onClick: () => {
+                                  const next = profiles.map((x) =>
+                                    x.id === p.id ? { ...x, folderPath: undefined } : x
+                                  );
+                                  setProfiles(next);
+                                  void api.saveMcpProfiles(folderPath, next);
                                 },
-                              ]
+                              },
+                            ]
                             : []),
                           ...(profiles.length > 1
                             ? [
-                                {
-                                  id: 'mcp-srv-del',
-                                  label: 'Delete Server',
-                                  danger: true,
-                                  onClick: () => {
-                                    const next = profiles.filter((x) => x.id !== p.id);
-                                    setProfiles(next);
-                                    if (selectedId === p.id) setSelectedId(next[0]?.id ?? null);
-                                    void api.saveMcpProfiles(folderPath, next);
-                                  },
+                              {
+                                id: 'mcp-srv-del',
+                                label: 'Delete Server',
+                                danger: true,
+                                onClick: () => {
+                                  const next = profiles.filter((x) => x.id !== p.id);
+                                  setProfiles(next);
+                                  if (selectedId === p.id) setSelectedId(next[0]?.id ?? null);
+                                  void api.saveMcpProfiles(folderPath, next);
                                 },
-                              ]
+                              },
+                            ]
                             : []),
                         ],
                       },
                     ])
                   }
-                  className={`group mb-1 flex items-center justify-between rounded px-2 py-1.5 ${
-                    active
-                      ? 'bg-indigo-500/15 text-zinc-100 ring-1 ring-indigo-500/40'
-                      : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
-                  }`}
+                  className={`group mb-1 flex items-center justify-between rounded px-2 py-1.5 ${active
+                    ? 'bg-indigo-500/15 text-zinc-100 ring-1 ring-indigo-500/40'
+                    : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
+                    }`}
                 >
                   <button
                     type="button"
@@ -760,9 +762,8 @@ export function McpPage({
                     className="flex min-w-0 flex-1 items-center gap-2 text-left"
                   >
                     <span
-                      className={`h-2 w-2 shrink-0 rounded-full ${
-                        connected ? 'bg-emerald-400' : 'bg-zinc-600'
-                      }`}
+                      className={`h-2 w-2 shrink-0 rounded-full ${connected ? 'bg-emerald-400' : 'bg-zinc-600'
+                        }`}
                     />
                     <span className="truncate font-medium">{p.name}</span>
                     <span className="ml-auto rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase text-zinc-400">
@@ -837,7 +838,7 @@ export function McpPage({
                                   onClick: () => {
                                     const updatedProfiles = profiles.map((p) =>
                                       (p.folderPath ?? '').trim() === folder ||
-                                      (p.folderPath ?? '').trim().startsWith(`${folder}/`)
+                                        (p.folderPath ?? '').trim().startsWith(`${folder}/`)
                                         ? { ...p, folderPath: undefined }
                                         : p
                                     );
@@ -902,7 +903,7 @@ export function McpPage({
                           onClick={() => {
                             const updatedProfiles = profiles.map((p) =>
                               (p.folderPath ?? '').trim() === folder ||
-                              (p.folderPath ?? '').trim().startsWith(`${folder}/`)
+                                (p.folderPath ?? '').trim().startsWith(`${folder}/`)
                                 ? { ...p, folderPath: undefined }
                                 : p
                             );
@@ -1002,14 +1003,14 @@ export function McpPage({
                         const exists = folderEnvsList.some((fe) => fe.folderPath === targetFolder);
                         const next = exists
                           ? folderEnvsList.map((fe) =>
-                              fe.folderPath === targetFolder
-                                ? { ...fe, activeEnvironmentId: val }
-                                : fe
-                            )
+                            fe.folderPath === targetFolder
+                              ? { ...fe, activeEnvironmentId: val }
+                              : fe
+                          )
                           : [
-                              ...folderEnvsList,
-                              { folderPath: targetFolder, environments: [], activeEnvironmentId: val },
-                            ];
+                            ...folderEnvsList,
+                            { folderPath: targetFolder, environments: [], activeEnvironmentId: val },
+                          ];
                         void persistFolderEnvs(next);
                       }}
                       className="bg-transparent text-zinc-200 focus:outline-none"
@@ -1176,11 +1177,10 @@ export function McpPage({
                       setLogs(res.logs);
                     }
                   }}
-                  className={`border-b-2 px-3 py-2 font-medium ${
-                    tab === k
-                      ? 'border-indigo-500 text-zinc-100'
-                      : 'border-transparent text-zinc-500 hover:text-zinc-300'
-                  }`}
+                  className={`border-b-2 px-3 py-2 font-medium ${tab === k
+                    ? 'border-indigo-500 text-zinc-100'
+                    : 'border-transparent text-zinc-500 hover:text-zinc-300'
+                    }`}
                 >
                   {label}
                 </button>
@@ -1221,16 +1221,15 @@ export function McpPage({
                               setSelectedTool(t);
                               setToolArgsJson(
                                 activeProfile?.savedToolArgs?.[t.name] ??
-                                  seedArgsFromSchema(t.inputSchema)
+                                seedArgsFromSchema(t.inputSchema)
                               );
                               setToolResult(null);
                               setLtResult(null);
                             }}
-                            className={`mb-1 w-full rounded px-2.5 py-2 text-left ${
-                              selectedTool?.name === t.name
-                                ? 'bg-indigo-500/15 text-zinc-100 ring-1 ring-indigo-500/40'
-                                : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
-                            }`}
+                            className={`mb-1 w-full rounded px-2.5 py-2 text-left ${selectedTool?.name === t.name
+                              ? 'bg-indigo-500/15 text-zinc-100 ring-1 ring-indigo-500/40'
+                              : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
+                              }`}
                           >
                             <div className="font-mono font-semibold text-zinc-200">
                               {t.name}
@@ -1269,22 +1268,20 @@ export function McpPage({
                               <button
                                 type="button"
                                 onClick={() => setArgsMode('form')}
-                                className={`px-2 py-0.5 ${
-                                  argsMode === 'form'
-                                    ? 'bg-indigo-600 text-white'
-                                    : 'bg-zinc-900 text-zinc-400'
-                                }`}
+                                className={`px-2 py-0.5 ${argsMode === 'form'
+                                  ? 'bg-indigo-600 text-white'
+                                  : 'bg-zinc-900 text-zinc-400'
+                                  }`}
                               >
                                 Form (Schema)
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setArgsMode('raw')}
-                                className={`px-2 py-0.5 ${
-                                  argsMode === 'raw'
-                                    ? 'bg-indigo-600 text-white'
-                                    : 'bg-zinc-900 text-zinc-400'
-                                }`}
+                                className={`px-2 py-0.5 ${argsMode === 'raw'
+                                  ? 'bg-indigo-600 text-white'
+                                  : 'bg-zinc-900 text-zinc-400'
+                                  }`}
                               >
                                 Raw JSON
                               </button>
@@ -1300,11 +1297,6 @@ export function McpPage({
                             {runningTool ? 'Running...' : 'Run Tool'}
                           </button>
                         </div>
-                        {runningTool && (
-                          <div className="mb-2">
-                            <LoadingSpinner showTimer label={`Executing ${selectedTool.name}...`} />
-                          </div>
-                        )}
                         {argsMode === 'form' ? (
                           <SchemaForm
                             schema={selectedTool.inputSchema}
@@ -1320,44 +1312,52 @@ export function McpPage({
                           />
                         )}
                       </div>
+                      {runningTool && (
+                        <div className="mb-2">
+                          <LoadingSpinner showTimer label={`Executing ${selectedTool.name}...`} />
+                        </div>
+                      )}
 
-                      {/* Tool Load Test Strip */}
-                      <div className="flex flex-wrap items-center gap-2 rounded border border-zinc-800 bg-zinc-900/40 px-3 py-2">
-                        <Gauge className="h-3.5 w-3.5 text-amber-400" />
-                        <span className="font-medium text-zinc-300">Load Test Tool:</span>
-                        <label className="flex items-center gap-1 text-zinc-400">
-                          Concurrency
-                          <input
-                            type="number"
-                            min={1}
-                            max={50}
-                            value={ltConcurrency}
-                            onChange={(e) => setLtConcurrency(Number(e.target.value) || 1)}
-                            className="w-14 rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 font-mono text-zinc-100"
-                          />
-                        </label>
-                        <label className="flex items-center gap-1 text-zinc-400">
-                          Calls
-                          <input
-                            type="number"
-                            min={1}
-                            max={5000}
-                            value={ltCount}
-                            onChange={(e) => setLtCount(Number(e.target.value) || 1)}
-                            className="w-16 rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 font-mono text-zinc-100"
-                          />
-                        </label>
-                        <button
-                          type="button"
-                          disabled={ltRunning}
-                          onClick={handleLoadTestTool}
-                          className="ml-auto rounded bg-amber-600 px-3 py-1 font-semibold text-white hover:bg-amber-500 disabled:opacity-50"
-                        >
-                          {ltRunning ? 'Testing...' : 'Run Load Test'}
-                        </button>
-                      </div>
 
-                      {ltResult && (
+                      {!runningTool &&
+                        /* Tool Load Test Strip */
+                        <div className="flex flex-wrap items-center gap-2 rounded border border-zinc-800 bg-zinc-900/40 px-3 py-2">
+                          <Gauge className="h-3.5 w-3.5 text-amber-400" />
+                          <span className="font-medium text-zinc-300">Load Test Tool:</span>
+                          <label className="flex items-center gap-1 text-zinc-400">
+                            Concurrency
+                            <input
+                              type="number"
+                              min={1}
+                              max={50}
+                              value={ltConcurrency}
+                              onChange={(e) => setLtConcurrency(Number(e.target.value) || 1)}
+                              className="w-14 rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 font-mono text-zinc-100"
+                            />
+                          </label>
+                          <label className="flex items-center gap-1 text-zinc-400">
+                            Calls
+                            <input
+                              type="number"
+                              min={1}
+                              max={5000}
+                              value={ltCount}
+                              onChange={(e) => setLtCount(Number(e.target.value) || 1)}
+                              className="w-16 rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 font-mono text-zinc-100"
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            disabled={ltRunning}
+                            onClick={handleLoadTestTool}
+                            className="ml-auto rounded bg-amber-600 px-3 py-1 font-semibold text-white hover:bg-amber-500 disabled:opacity-50"
+                          >
+                            {ltRunning ? 'Testing...' : 'Run Load Test'}
+                          </button>
+                        </div>
+                      }
+
+                      {ltResult && !runningTool && (
                         <div className="rounded border border-zinc-800 bg-zinc-900/60 p-2.5 font-mono text-[11px] text-zinc-200">
                           {ltResult.succeeded}/{ltResult.totalRequests} OK ·{' '}
                           <span className="text-indigo-400">{ltResult.rps} calls/s</span> · avg{' '}
@@ -1367,7 +1367,7 @@ export function McpPage({
                         </div>
                       )}
 
-                      {toolResult && (
+                      {toolResult && !runningTool && !ltRunning && (
                         <div>
                           <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-zinc-400">
                             <span>Result ({toolResult.durationMs} ms)</span>
@@ -1392,11 +1392,10 @@ export function McpPage({
                                 <button
                                   type="button"
                                   onClick={() => setShowCompare((v) => !v)}
-                                  className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] transition ${
-                                    showCompare
-                                      ? 'border-indigo-500/50 bg-indigo-500/20 text-indigo-300'
-                                      : 'border-zinc-800 bg-zinc-900 text-zinc-200 hover:bg-zinc-800'
-                                  }`}
+                                  className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] transition ${showCompare
+                                    ? 'border-indigo-500/50 bg-indigo-500/20 text-indigo-300'
+                                    : 'border-zinc-800 bg-zinc-900 text-zinc-200 hover:bg-zinc-800'
+                                    }`}
                                 >
                                   <GitCompare className="h-3 w-3" />
                                   {showCompare ? 'Hide Compare' : `Compare vs ${pinnedBaseline.toolName}`}
@@ -1405,24 +1404,115 @@ export function McpPage({
                             </div>
                           </div>
 
-                          {showCompare && pinnedBaseline ? (
-                            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-                              <div className="rounded border border-amber-500/30 bg-zinc-900/40 p-2">
-                                <div className="mb-1 flex items-center justify-between text-[11px] font-semibold text-amber-300">
-                                  <span>Baseline: {pinnedBaseline.serverName} / {pinnedBaseline.toolName}</span>
-                                  <span>{pinnedBaseline.durationMs} ms</span>
+                          {showCompare && pinnedBaseline ? (() => {
+                            const currentPayload = unwrapMcpPayload(toolResult.result);
+                            const jsonDiffs = computeJsonDiffEntries(pinnedBaseline.payload, currentPayload);
+                            const leftText =
+                              typeof pinnedBaseline.payload === 'string'
+                                ? pinnedBaseline.payload
+                                : JSON.stringify(pinnedBaseline.payload ?? null, null, 2);
+                            const rightText =
+                              typeof currentPayload === 'string'
+                                ? currentPayload
+                                : JSON.stringify(currentPayload ?? null, null, 2);
+                            const unifiedDiff = buildUnifiedDiff(
+                              leftText,
+                              rightText,
+                              `${pinnedBaseline.toolName}-vs-${selectedTool.name}.json`
+                            );
+                            const deltaMs = toolResult.durationMs - pinnedBaseline.durationMs;
+                            const changedCount = jsonDiffs.filter((d) => d.kind === 'changed').length;
+                            const addedCount = jsonDiffs.filter((d) => d.kind === 'added').length;
+                            const removedCount = jsonDiffs.filter((d) => d.kind === 'removed').length;
+
+                            return (
+                              <div className="space-y-2.5">
+                                <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-zinc-800 bg-zinc-900/50 px-2.5 py-1.5 text-[11px]">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="font-semibold text-amber-300">
+                                      Baseline: {pinnedBaseline.serverName} / {pinnedBaseline.toolName} ({pinnedBaseline.durationMs} ms)
+                                    </span>
+                                    <span className="text-zinc-500">vs</span>
+                                    <span className="font-semibold text-indigo-300">
+                                      Current: {session.serverName} / {selectedTool.name} ({toolResult.durationMs} ms)
+                                    </span>
+                                    <span
+                                      className={`font-mono ${deltaMs > 0 ? 'text-rose-400' : deltaMs < 0 ? 'text-emerald-400' : 'text-zinc-400'
+                                        }`}
+                                    >
+                                      ({deltaMs >= 0 ? `+${deltaMs}` : deltaMs} ms)
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-1.5 font-mono text-[10px]">
+                                    {unifiedDiff === '' ? (
+                                      <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-emerald-300">
+                                        Identical
+                                      </span>
+                                    ) : (
+                                      <>
+                                        {changedCount > 0 && (
+                                          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-300">
+                                            ~{changedCount} changed
+                                          </span>
+                                        )}
+                                        {addedCount > 0 && (
+                                          <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-emerald-300">
+                                            +{addedCount} added
+                                          </span>
+                                        )}
+                                        {removedCount > 0 && (
+                                          <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-rose-300">
+                                            -{removedCount} removed
+                                          </span>
+                                        )}
+                                      </>
+                                    )}
+                                  </div>
                                 </div>
-                                <RichJsonViewer data={pinnedBaseline.payload} maxHeightClass="max-h-80" />
+
+                                {jsonDiffs.length > 0 && (
+                                  <div className="max-h-40 overflow-auto rounded border border-zinc-800 bg-zinc-950/70 p-2 font-mono text-[11px]">
+                                    <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                                      Exact Field Differences ({jsonDiffs.length})
+                                    </div>
+                                    <div className="space-y-1">
+                                      {jsonDiffs.map((entry, idx) => (
+                                        <div key={`${entry.path}-${idx}`} className="flex flex-wrap items-baseline gap-1.5">
+                                          <span
+                                            className={`rounded px-1 text-[10px] uppercase ${entry.kind === 'added'
+                                              ? 'bg-emerald-500/15 text-emerald-300'
+                                              : entry.kind === 'removed'
+                                                ? 'bg-rose-500/15 text-rose-300'
+                                                : 'bg-amber-500/15 text-amber-300'
+                                              }`}
+                                          >
+                                            {entry.kind}
+                                          </span>
+                                          <span className="font-semibold text-zinc-200">{entry.path}</span>
+                                          {entry.kind !== 'added' && (
+                                            <span className="text-rose-300 line-through">
+                                              {JSON.stringify(entry.before)}
+                                            </span>
+                                          )}
+                                          {entry.kind === 'changed' && <span className="text-zinc-500">→</span>}
+                                          {entry.kind !== 'removed' && (
+                                            <span className="text-emerald-300">
+                                              {JSON.stringify(entry.after)}
+                                            </span>
+                                          )}
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
+
+                                <DiffViewer
+                                  diffText={unifiedDiff}
+                                  emptyMessage="No differences — payloads are identical."
+                                />
                               </div>
-                              <div className="rounded border border-indigo-500/30 bg-zinc-900/40 p-2">
-                                <div className="mb-1 flex items-center justify-between text-[11px] font-semibold text-indigo-300">
-                                  <span>Current: {session.serverName} / {selectedTool.name}</span>
-                                  <span>{toolResult.durationMs} ms</span>
-                                </div>
-                                <RichJsonViewer data={unwrapMcpPayload(toolResult.result)} maxHeightClass="max-h-80" />
-                              </div>
-                            </div>
-                          ) : (
+                            );
+                          })() : (
                             <RichJsonViewer
                               data={unwrapMcpPayload(toolResult.result)}
                               maxHeightClass="max-h-96"
@@ -1684,8 +1774,8 @@ export function McpPage({
                     const exists = folderEnvsList.some((fe) => fe.folderPath === editingEnvFolder);
                     const next = exists
                       ? folderEnvsList.map((fe) =>
-                          fe.folderPath === editingEnvFolder ? updated : fe
-                        )
+                        fe.folderPath === editingEnvFolder ? updated : fe
+                      )
                       : [...folderEnvsList, updated];
                     void persistFolderEnvs(next);
                   }}

@@ -1,4 +1,4 @@
-﻿import { Download, Gauge, Play, ShieldAlert, Square, Zap } from 'lucide-react';
+import { Download, Gauge, Play, ShieldAlert, Square, Zap } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   CollectionFolder,
@@ -15,6 +15,7 @@ import {
 } from '../../components/shared/Charts';
 import { ResizableSplit } from '../../components/ResizableSplit';
 import { RichJsonViewer } from '../../components/RichJsonViewer';
+import { ToolHistoryDrawer } from '../../components/shared/ToolHistoryDrawer';
 import { exportReportAsPdf } from '../../utils/pdfExport';
 import { useToast } from '../../components/ToastProvider';
 import { useRealtimeEvent, useRealtimeLiveLease } from '../../realtime';
@@ -536,6 +537,7 @@ export function LoadTestPage({
                 Run Load Test
               </button>
             )}
+            <ToolHistoryDrawer tool="load-test" />
           </div>
         </div>
 

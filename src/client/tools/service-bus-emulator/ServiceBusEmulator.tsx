@@ -603,13 +603,37 @@ await sender.SendMessageAsync(message);`;
                   <span className="text-zinc-500">SessionId: </span>
                   <span className="font-mono text-zinc-200">{selectedMsg.sessionId || '—'}</span>
                 </div>
+                <div>
+                  <span className="text-zinc-500">Source: </span>
+                  <span className="font-mono uppercase text-zinc-200">{selectedMsg.source}</span>
+                </div>
+                <div>
+                  <span className="text-zinc-500">Enqueued: </span>
+                  <span className="font-mono text-zinc-200">
+                    {new Date(selectedMsg.enqueuedAt).toLocaleString()}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-zinc-500">Deliveries: </span>
+                  <span className="font-mono text-zinc-200">{selectedMsg.deliveryCount}</span>
+                </div>
+                {selectedMsg.deadLetterReason && (
+                  <div className="col-span-3">
+                    <span className="text-amber-400">Dead-Letter Reason: </span>
+                    <span className="font-mono text-amber-200">{selectedMsg.deadLetterReason}</span>
+                  </div>
+                )}
               </div>
 
               <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
                 Payload Body
               </div>
               <pre className="flex-1 overflow-auto rounded-md border border-zinc-800 bg-zinc-900/60 p-3 font-mono text-xs text-emerald-300">
-                {tryPrettyJson(selectedMsg.body)}
+                {selectedMsg.body ? (
+                  tryPrettyJson(selectedMsg.body)
+                ) : (
+                  <span className="italic text-zinc-500">(empty body)</span>
+                )}
               </pre>
 
               <div className="mb-1.5 mt-3 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">

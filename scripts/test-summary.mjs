@@ -5,11 +5,11 @@ import { existsSync } from 'node:fs';
 const args = process.argv.slice(2);
 const filter = args.find((a) => !a.startsWith('-'));
 
-let patterns = ['tests/*/*.test.ts', 'tests/*/*.test.tsx'];
+let patterns = ['tests/*/*.test.ts', 'tests/*/*.test.tsx', 'tests/e2e/*/*.test.ts', 'tests/e2e/*/*.test.tsx'];
 if (filter) {
   const dir = `tests/${filter}`;
   if (existsSync(dir)) {
-    patterns = [`tests/${filter}/*.test.ts`, `tests/${filter}/*.test.tsx`];
+    patterns = [`tests/${filter}/*.test.ts`, `tests/${filter}/*.test.tsx`, `tests/${filter}/*/*.test.ts`, `tests/${filter}/*/*.test.tsx`];
   } else {
     patterns = [filter];
   }

@@ -97,7 +97,7 @@ export async function connectMcpServer(
 ): Promise<McpSessionInfo> {
   const sessionId = randomUUID();
   const client = new Client(
-    { name: 'LocalPost', version: '0.1.0' },
+    { name: 'DevForgeWorkbench', version: '0.1.0' },
     { capabilities: {} }
   );
 
@@ -205,8 +205,8 @@ export async function connectMcpServer(
         await client.connect(sseTransport);
         pushLog(session, 'info', `Connected via SSE (${rawUrl})`);
       } catch (sseErr) {
-        await client.close().catch(() => {});
-        await dispatcher.destroy().catch(() => {});
+        await client.close().catch(() => { });
+        await dispatcher.destroy().catch(() => { });
         const sseMsg = formatMcpError(sseErr);
         throw new Error(`MCP HTTP connection failed — Streamable HTTP: ${streamMsg} | SSE: ${sseMsg}`);
       }

@@ -1,4 +1,4 @@
-﻿import {
+import {
   AlertTriangle,
   CheckCircle2,
   Download,
@@ -8,6 +8,7 @@
   XCircle,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { DataTable } from '../../components/shared/DataTable';
 import type {
   Collection,
   CollectionFolder,
@@ -22,7 +23,9 @@ import type {
 } from '../../../shared/workbenchTypes';
 import { JsonHighlight } from '../../components/JsonHighlight';
 import { ResizableSplit } from '../../components/ResizableSplit';
+import { ToolHistoryDrawer } from '../../components/shared/ToolHistoryDrawer';
 import { useToast } from '../../components/ToastProvider';
+import { usePersistedToolState } from '../../state/toolStateStore';
 import { workbenchApi } from '../workbench/workbenchApi';
 
 function flattenCollectionRequests(col: Collection): HttpRequestItem[] {
@@ -72,15 +75,17 @@ export function ShadowReplayPanel({
   );
   const [proxyRequests, setProxyRequests] = useState<ShadowReplayRequestItem[]>([]);
 
-  const [labelA, setLabelA] = useState('Baseline (UAT)');
-  const [baseUrlA, setBaseUrlA] = useState('http://127.0.0.1:4311');
-  const [authA, setAuthA] = useState('');
+  const [labelA, setLabelA] = usePersistedToolState('shadow-replay', 'labelA', 'Baseline (UAT)');
+  const [baseUrlA, setBaseUrlA] = usePersistedToolState('shadow-replay', 'baseUrlA', 'http://127.0.0.1:4311');
+  const [authA, setAuthA] = usePersistedToolState('shadow-replay', 'authA', '');
 
-  const [labelB, setLabelB] = useState('Shadow (Local)');
-  const [baseUrlB, setBaseUrlB] = useState('http://127.0.0.1:4311');
-  const [authB, setAuthB] = useState('');
+  const [labelB, setLabelB] = usePersistedToolState('shadow-replay', 'labelB', 'Shadow (Local)');
+  const [baseUrlB, setBaseUrlB] = usePersistedToolState('shadow-replay', 'baseUrlB', 'http://127.0.0.1:4311');
+  const [authB, setAuthB] = usePersistedToolState('shadow-replay', 'authB', '');
 
-  const [ignoreFields, setIgnoreFields] = useState(
+  const [ignoreFields, setIgnoreFields] = usePersistedToolState(
+    'shadow-replay',
+    'ignoreFields',
     'timestamp, createdAt, updatedAt, requestId, traceId'
   );
 
@@ -239,6 +244,7 @@ export function ShadowReplayPanel({
           <span className="rounded bg-zinc-900 px-2 py-0.5 text-[10px] text-zinc-400">
             {activeRequests.length} request(s)
           </span>
+          <ToolHistoryDrawer tool="shadow-replay" />
         </div>
 
         <div className="flex items-center gap-2">
@@ -580,43 +586,33 @@ export function ShadowReplayPanel({
                 </div>
 
                 {selectedResult.diffs.length > 0 ? (
-                  <div className="overflow-hidden rounded-lg border border-zinc-800">
-                    <table className="w-full text-left font-mono text-[11px]">
-                      <thead className="bg-zinc-900 text-zinc-400">
-                        <tr>
-                          <th className="px-3 py-1.5">Path</th>
-                          <th className="px-3 py-1.5">Kind</th>
-                          <th className="px-3 py-1.5">{labelA}</th>
-                          <th className="px-3 py-1.5">{labelB}</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-zinc-800/70">
-                        {selectedResult.diffs.map((d, i) => (
-                          <tr key={i} className="bg-zinc-950">
-                            <td className="px-3 py-1.5 text-indigo-300">{d.path}</td>
-                            <td className="px-3 py-1.5">
-                              <span
-                                className={`rounded px-1.5 py-0.5 text-[10px] ${
-                                  d.kind === 'missing_in_shadow' ||
-                                  d.kind === 'type_mismatch'
-                                    ? 'bg-rose-500/15 text-rose-400'
-                                    : 'bg-amber-500/15 text-amber-300'
-                                }`}
-                              >
-                                {d.kind}
-                              </span>
-                            </td>
-                            <td className="max-w-xs truncate px-3 py-1.5 text-zinc-300">
-                              {JSON.stringify(d.leftVal)}
-                            </td>
-                            <td className="max-w-xs truncate px-3 py-1.5 text-zinc-300">
-                              {JSON.stringify(d.rightVal)}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <DataTable
+                    data={selectedResult.diffs}
+                    compact
+                    defaultPageSize={25}
+                    searchPlaceholder="Filter diffs..."
+                    columns={[
+                      { id: 'path', header: 'Path', accessor: (d) => d.path, cell: (d) => <span className="font-mono text-indigo-300 [html.light_&]:text-indigo-700">{d.path}</span> },
+                      {
+                        id: 'kind',
+                        header: 'Kind',
+                        accessor: (d) => d.kind,
+                        cell: (d) => (
+                          <span
+                            className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
+                              d.kind === 'missing_in_shadow' || d.kind === 'type_mismatch'
+                                ? 'bg-rose-500/15 text-rose-400'
+                                : 'bg-amber-500/15 text-amber-300'
+                            }`}
+                          >
+                            {d.kind}
+                          </span>
+                        ),
+                      },
+                      { id: 'leftVal', header: labelA, accessor: (d) => JSON.stringify(d.leftVal), cell: (d) => <span className="block max-w-xs truncate font-mono">{JSON.stringify(d.leftVal)}</span> },
+                      { id: 'rightVal', header: labelB, accessor: (d) => JSON.stringify(d.rightVal), cell: (d) => <span className="block max-w-xs truncate font-mono">{JSON.stringify(d.rightVal)}</span> },
+                    ]}
+                  />
                 ) : (
                   <div className="rounded border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
                     Exact parity: no structural or value differences detected.

@@ -6,6 +6,7 @@ import {
 } from '../../components/EditorFindReplaceBar';
 import { ResizableSplit } from '../../components/ResizableSplit';
 import { useToast } from '../../components/ToastProvider';
+import { usePersistedToolState } from '../../state/toolStateStore';
 
 type DiffMode = 'json' | 'text' | 'env';
 
@@ -142,15 +143,19 @@ export function DeepDiffStudio({
   seedKey?: number;
 }) {
   const { notify } = useToast();
-  const [mode, setMode] = useState<DiffMode>('json');
-  const [ignoreKeyOrder, setIgnoreKeyOrder] = useState(true);
-  const [ignoreDynamic, setIgnoreDynamic] = useState(false);
-  const [onlyChanges, setOnlyChanges] = useState(false);
-  const [left, setLeft] = useState(
+  const [mode, setMode] = usePersistedToolState<DiffMode>('diff', 'mode', 'json');
+  const [ignoreKeyOrder, setIgnoreKeyOrder] = usePersistedToolState('diff', 'ignoreKeyOrder', true);
+  const [ignoreDynamic, setIgnoreDynamic] = usePersistedToolState('diff', 'ignoreDynamic', false);
+  const [onlyChanges, setOnlyChanges] = usePersistedToolState('diff', 'onlyChanges', false);
+  const [left, setLeft] = usePersistedToolState(
+    'diff',
+    'left',
     initialLeft ||
       '{\n  "id": "101",\n  "user": { "role": "admin", "name": "Alice" },\n  "active": true\n}'
   );
-  const [right, setRight] = useState(
+  const [right, setRight] = usePersistedToolState(
+    'diff',
+    'right',
     initialRight ||
       '{\n  "user": { "name": "Alice", "role": "editor" },\n  "active": true,\n  "id": "999",\n  "region": "ap-south-1"\n}'
   );
@@ -160,15 +165,28 @@ export function DeepDiffStudio({
     if (initialRight !== undefined) setRight(initialRight);
   }, [initialLeft, initialRight, seedKey]);
 
-  const { rows, parseError, stats } = useMemo(() => {
+  const { rows, leftValidation, rightValidation, parseError, stats } = useMemo(() => {
     let normLeft = left;
     let normRight = right;
     let err: string | null = null;
+    let leftVal: { valid: boolean; error?: string } = { valid: true };
+    let rightVal: { valid: boolean; error?: string } = { valid: true };
 
     if (mode === 'json') {
+      let lObj: unknown;
+      let rObj: unknown;
       try {
-        const lObj = JSON.parse(left);
-        const rObj = JSON.parse(right);
+        lObj = JSON.parse(left);
+      } catch (e) {
+        leftVal = { valid: false, error: e instanceof Error ? e.message : 'Invalid JSON' };
+      }
+      try {
+        rObj = JSON.parse(right);
+      } catch (e) {
+        rightVal = { valid: false, error: e instanceof Error ? e.message : 'Invalid JSON' };
+      }
+
+      if (leftVal.valid && rightVal.valid) {
         normLeft = JSON.stringify(
           ignoreKeyOrder ? canonicalizeJson(lObj, ignoreDynamic) : lObj,
           null,
@@ -179,8 +197,13 @@ export function DeepDiffStudio({
           null,
           2
         );
-      } catch (e) {
-        err = e instanceof Error ? e.message : 'Invalid JSON';
+      } else {
+        err = [
+          !leftVal.valid ? `Left: ${leftVal.error}` : null,
+          !rightVal.valid ? `Right: ${rightVal.error}` : null,
+        ]
+          .filter(Boolean)
+          .join(' | ');
       }
     } else if (mode === 'env') {
       const sortEnv = (txt: string) =>
@@ -200,6 +223,8 @@ export function DeepDiffStudio({
     const unchanged = diffRows.filter((r) => r.type === 'same').length;
     return {
       rows: onlyChanges ? diffRows.filter((r) => r.type !== 'same') : diffRows,
+      leftValidation: leftVal,
+      rightValidation: rightVal,
       parseError: err,
       stats: { added, removed, unchanged },
     };
@@ -211,11 +236,11 @@ export function DeepDiffStudio({
   const rightFind = useEditorFindShortcut(rightRef);
 
   return (
-    <div className="flex flex-1 flex-col overflow-hidden bg-zinc-950">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 px-4 py-2.5">
+    <div className="flex flex-1 flex-col overflow-hidden bg-zinc-950 [html.light_&]:bg-slate-50">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 px-4 py-2.5 [html.light_&]:border-slate-200 [html.light_&]:bg-white">
         <div className="flex items-center gap-2">
           <GitCompare className="h-4 w-4 text-amber-400" />
-          <span className="text-xs font-semibold text-zinc-200">Mode:</span>
+          <span className="text-xs font-semibold text-zinc-200 [html.light_&]:text-slate-800">Mode:</span>
           {(['json', 'env', 'text'] as const).map((m) => (
             <button
               key={m}
@@ -320,7 +345,20 @@ export function DeepDiffStudio({
         left={
           <div className="flex h-full flex-col" onKeyDown={leftFind.onFindKeyDown}>
             <div className="flex items-center justify-between bg-zinc-900/50 px-3 py-1 text-[11px] font-medium text-zinc-400">
-              <span>Left (Baseline / UAT)</span>
+              <div className="flex items-center gap-2">
+                <span>Left (Baseline / UAT)</span>
+                {mode === 'json' && (
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                      leftValidation.valid
+                        ? 'bg-emerald-500/15 text-emerald-400'
+                        : 'bg-rose-500/15 text-rose-400'
+                    }`}
+                  >
+                    {leftValidation.valid ? 'Valid JSON' : 'Invalid JSON'}
+                  </span>
+                )}
+              </div>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -359,14 +397,32 @@ export function DeepDiffStudio({
               value={left}
               onChange={(e) => setLeft(e.target.value)}
               spellCheck={false}
-              className="flex-1 resize-none bg-zinc-950 p-3 font-mono text-xs text-zinc-200 focus:outline-none"
+              className="flex-1 resize-none bg-zinc-950 p-3 font-mono text-xs text-zinc-200 focus:outline-none [html.light_&]:bg-white [html.light_&]:text-slate-900"
             />
+            {mode === 'json' && !leftValidation.valid && (
+              <div className="border-t border-rose-500/30 bg-rose-500/10 px-3 py-1 font-mono text-[11px] text-rose-300">
+                {leftValidation.error}
+              </div>
+            )}
           </div>
         }
         right={
           <div className="flex h-full flex-col" onKeyDown={rightFind.onFindKeyDown}>
           <div className="flex items-center justify-between bg-zinc-900/50 px-3 py-1 text-[11px] font-medium text-zinc-400">
-            <span>Right (Target / Prod)</span>
+            <div className="flex items-center gap-2">
+              <span>Right (Target / Prod)</span>
+              {mode === 'json' && (
+                <span
+                  className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                    rightValidation.valid
+                      ? 'bg-emerald-500/15 text-emerald-400'
+                      : 'bg-rose-500/15 text-rose-400'
+                  }`}
+                >
+                  {rightValidation.valid ? 'Valid JSON' : 'Invalid JSON'}
+                </span>
+              )}
+            </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -405,8 +461,13 @@ export function DeepDiffStudio({
             value={right}
             onChange={(e) => setRight(e.target.value)}
             spellCheck={false}
-            className="flex-1 resize-none bg-zinc-950 p-3 font-mono text-xs text-zinc-200 focus:outline-none"
+            className="flex-1 resize-none bg-zinc-950 p-3 font-mono text-xs text-zinc-200 focus:outline-none [html.light_&]:bg-white [html.light_&]:text-slate-900"
           />
+          {mode === 'json' && !rightValidation.valid && (
+            <div className="border-t border-rose-500/30 bg-rose-500/10 px-3 py-1 font-mono text-[11px] text-rose-300">
+              {rightValidation.error}
+            </div>
+          )}
           </div>
         }
       />

@@ -41,16 +41,19 @@ export function HomePage({ onNavigate }: { onNavigate: (route: string) => void }
             </span>
             <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 font-medium text-emerald-300 [html.light_&]:border-emerald-200 [html.light_&]:bg-emerald-100 [html.light_&]:text-emerald-700">
               <ShieldCheck className="h-3 w-3" />
-              100% Local-First · Zero Sign-In
+              100% Local-First · Optional Google Drive Sync
             </span>
             <span className="rounded-full border border-zinc-700 bg-zinc-900 px-2.5 py-0.5 font-mono text-zinc-300 [html.light_&]:border-slate-300 [html.light_&]:bg-white [html.light_&]:text-slate-700">
               {UNIFIED_TOOLS.length} Built-in Tools
             </span>
           </div>
 
-          <h1 className="mt-4 text-2xl font-bold tracking-tight text-white [html.light_&]:text-slate-900 sm:text-3xl">
-            DevForge Workbench
-          </h1>
+          <div className="mt-4 flex items-center gap-3">
+            <img src="/logo.svg" alt="DevForge Workbench Logo" className="h-11 w-11 shrink-0 rounded-xl shadow-md" />
+            <h1 className="text-2xl font-bold tracking-tight text-white [html.light_&]:text-slate-900 sm:text-3xl">
+              DevForge Workbench
+            </h1>
+          </div>
           <p className="mt-2 max-w-3xl text-sm leading-relaxed text-zinc-300 [html.light_&]:text-slate-600">
             A fast, zero-signin developer workbench for{' '}
             <strong className="text-white [html.light_&]:text-slate-900">REST, WebSocket, gRPC, MCP</strong>, local{' '}
@@ -112,7 +115,7 @@ export function HomePage({ onNavigate }: { onNavigate: (route: string) => void }
               icon: Zap,
               color: 'text-amber-400',
               title: 'Zero Cloud Lock-In',
-              desc: 'No accounts, no telemetry, no CORS headaches. All workspaces live in local ./devforge-data/ JSON.',
+              desc: 'No vendor lock-in, no telemetry, no CORS headaches. All workspaces live in local SQLite (./devforge-data/devforge.db) with optional Google Drive sync.',
             },
             {
               icon: Cpu,

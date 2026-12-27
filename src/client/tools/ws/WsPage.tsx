@@ -1,31 +1,33 @@
-﻿import { Plug, Radio, Send, Square, Trash2 } from 'lucide-react';
+import { Plug, Radio, Send, Square, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { KeyValuePair, SseEventItem, WsMessage } from '../../../shared/types';
 import { api } from '../../api';
 import { JsonHighlight } from '../../components/JsonHighlight';
 import { KeyValueEditor } from '../../components/KeyValueEditor';
+import { ErrorGuideCallout } from '../../components/shared/ErrorGuideCallout';
 import { useToast } from '../../components/ToastProvider';
 import { realtimeClient, useRealtimeEvent, useRealtimeLiveLease } from '../../realtime';
+import { usePersistedToolState } from '../../state/toolStateStore';
 
 export function WsPage({ folderPath }: { folderPath: string }) {
-  const [protocol, setProtocol] = useState<'ws' | 'sse'>('ws');
+  const [protocol, setProtocol] = usePersistedToolState<'ws' | 'sse'>('ws', 'protocol', 'ws');
 
   // WebSocket state
-  const [url, setUrl] = useState('wss://echo.websocket.org');
-  const [headers, setHeaders] = useState<KeyValuePair[]>([]);
-  const [sessionId, setSessionId] = useState<string | null>(null);
-  const [status, setStatus] = useState<string>('closed');
-  const [messages, setMessages] = useState<WsMessage[]>([]);
-  const [draft, setDraft] = useState('{\n  "hello": "localpost",\n  "id": "{{$guid}}"\n}');
+  const [url, setUrl] = usePersistedToolState('ws', 'url', 'wss://echo.websocket.org');
+  const [headers, setHeaders] = usePersistedToolState<KeyValuePair[]>('ws', 'headers', []);
+  const [sessionId, setSessionId] = usePersistedToolState<string | null>('ws', 'sessionId', null);
+  const [status, setStatus] = usePersistedToolState<string>('ws', 'status', 'closed');
+  const [messages, setMessages] = usePersistedToolState<WsMessage[]>('ws', 'messages', []);
+  const [draft, setDraft] = usePersistedToolState('ws', 'draft', '{\n  "hello": "DevForgeWorkbench",\n  "id": "{{$guid}}"\n}');
   const [error, setError] = useState('');
   const { notify } = useToast();
 
   // SSE state
-  const [sseUrl, setSseUrl] = useState('https://sse.dev/test');
-  const [sseHeaders, setSseHeaders] = useState<KeyValuePair[]>([]);
-  const [sseSessionId, setSseSessionId] = useState<string | null>(null);
-  const [sseStatus, setSseStatus] = useState<string>('closed');
-  const [sseEvents, setSseEvents] = useState<SseEventItem[]>([]);
+  const [sseUrl, setSseUrl] = usePersistedToolState('ws', 'sseUrl', 'https://sse.dev/test');
+  const [sseHeaders, setSseHeaders] = usePersistedToolState<KeyValuePair[]>('ws', 'sseHeaders', []);
+  const [sseSessionId, setSseSessionId] = usePersistedToolState<string | null>('ws', 'sseSessionId', null);
+  const [sseStatus, setSseStatus] = usePersistedToolState<string>('ws', 'sseStatus', 'closed');
+  const [sseEvents, setSseEvents] = usePersistedToolState<SseEventItem[]>('ws', 'sseEvents', []);
   const [wsFilter, setWsFilter] = useState('');
   const [wsDir, setWsDir] = useState<'all' | 'sent' | 'received'>('all');
   const [sseFilter, setSseFilter] = useState('');
@@ -149,11 +151,10 @@ export function WsPage({ folderPath }: { folderPath: string }) {
         <button
           type="button"
           onClick={() => setProtocol('ws')}
-          className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 font-semibold ${
-            protocol === 'ws'
+          className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 font-semibold ${protocol === 'ws'
               ? 'bg-indigo-600 text-white'
               : 'bg-zinc-900 text-zinc-400 hover:text-zinc-200'
-          }`}
+            }`}
         >
           <Plug className="h-3.5 w-3.5" />
           WebSocket
@@ -161,11 +162,10 @@ export function WsPage({ folderPath }: { folderPath: string }) {
         <button
           type="button"
           onClick={() => setProtocol('sse')}
-          className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 font-semibold ${
-            protocol === 'sse'
+          className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 font-semibold ${protocol === 'sse'
               ? 'bg-indigo-600 text-white'
               : 'bg-zinc-900 text-zinc-400 hover:text-zinc-200'
-          }`}
+            }`}
         >
           <Radio className="h-3.5 w-3.5" />
           Server-Sent Events (SSE)
@@ -186,11 +186,10 @@ export function WsPage({ folderPath }: { folderPath: string }) {
               className="flex-1 rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
             />
             <span
-              className={`rounded border px-2.5 py-1.5 font-mono uppercase ${
-                sseStatus === 'open'
+              className={`rounded border px-2.5 py-1.5 font-mono uppercase ${sseStatus === 'open'
                   ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
                   : 'border-zinc-800 bg-zinc-900 text-zinc-400'
-              }`}
+                }`}
             >
               {sseStatus}
             </span>
@@ -261,172 +260,171 @@ export function WsPage({ folderPath }: { folderPath: string }) {
                       ev.event.toLowerCase().includes(sseFilter.trim().toLowerCase())
                   )
                   .map((ev) => (
-                  <div
-                    key={ev.id}
-                    className="mb-1.5 rounded border border-zinc-800/70 bg-zinc-950/60 px-2.5 py-1.5"
-                  >
-                    <div className="mb-0.5 flex items-center gap-2 text-[10px]">
-                      <span className="font-bold text-emerald-400">{ev.event}</span>
-                      {ev.eventId && <span className="text-zinc-500">id:{ev.eventId}</span>}
-                      <span className="text-zinc-600">{ev.timestamp.slice(11, 23)}</span>
+                    <div
+                      key={ev.id}
+                      className="mb-1.5 rounded border border-zinc-800/70 bg-zinc-950/60 px-2.5 py-1.5"
+                    >
+                      <div className="mb-0.5 flex items-center gap-2 text-[10px]">
+                        <span className="font-bold text-emerald-400">{ev.event}</span>
+                        {ev.eventId && <span className="text-zinc-500">id:{ev.eventId}</span>}
+                        <span className="text-zinc-600">{ev.timestamp.slice(11, 23)}</span>
+                      </div>
+                      <WsPayload data={ev.data} />
                     </div>
-                    <WsPayload data={ev.data} />
-                  </div>
-                ))
+                  ))
               )}
             </div>
           </div>
         </>
       ) : (
         <>
-      <div className="mb-3 flex items-center gap-2">
-        <span className="rounded bg-violet-500/15 px-2 py-1 font-mono font-bold text-violet-400">
-          WS
-        </span>
-        <input
-          type="text"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          placeholder="ws://localhost:8080 or wss://..."
-          className="flex-1 rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
-        />
-        <span
-          className={`rounded border px-2.5 py-1.5 font-mono uppercase ${
-            status === 'open'
-              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
-              : 'border-zinc-800 bg-zinc-900 text-zinc-400'
-          }`}
-        >
-          {status}
-        </span>
-        {status !== 'open' ? (
-          <button
-            type="button"
-            onClick={handleConnect}
-            className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-500"
-          >
-            <Plug className="h-3.5 w-3.5" />
-            Connect
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={handleDisconnect}
-            className="inline-flex items-center gap-1.5 rounded-md bg-rose-600 px-4 py-2 font-semibold text-white hover:bg-rose-500"
-          >
-            <Square className="h-3.5 w-3.5 fill-current" />
-            Disconnect
-          </button>
-        )}
-      </div>
-
-      {error && (
-        <div className="mb-3 rounded border border-rose-500/40 bg-rose-500/10 px-3 py-2 font-mono text-rose-300">
-          {error}
-        </div>
-      )}
-
-      <details className="mb-3 rounded border border-zinc-800 bg-zinc-900/30 p-2">
-        <summary className="cursor-pointer font-medium text-zinc-400">
-          Handshake Headers ({headers.length})
-        </summary>
-        <div className="mt-2">
-          <KeyValueEditor items={headers} onChange={setHeaders} />
-        </div>
-      </details>
-
-      <div className="mb-3 flex flex-col gap-2">
-        <div className="flex items-center justify-between">
-          <span className="font-medium text-zinc-400">
-            Message Payload (supports {'{{VARS}}'} & dynamic mocks)
-          </span>
-          <button
-            type="button"
-            disabled={status !== 'open'}
-            onClick={handleSend}
-            className="inline-flex items-center gap-1.5 rounded bg-emerald-600 px-3 py-1 font-semibold text-white hover:bg-emerald-500 disabled:opacity-40"
-          >
-            <Send className="h-3 w-3" />
-            Send Message
-          </button>
-        </div>
-        <textarea
-          rows={4}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          className="w-full rounded-md border border-zinc-800 bg-zinc-900/70 p-2.5 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
-        />
-      </div>
-
-      <div className="flex flex-1 flex-col overflow-hidden rounded-md border border-zinc-800 bg-zinc-900/30">
-        <div className="flex items-center justify-between gap-2 border-b border-zinc-800 px-3 py-1.5">
-          <span className="font-medium text-zinc-400">
-            Message Stream ({messages.length})
-          </span>
-          <div className="flex items-center gap-2">
-            <select
-              value={wsDir}
-              onChange={(e) => setWsDir(e.target.value as 'all' | 'sent' | 'received')}
-              className="rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300"
-            >
-              <option value="all">All</option>
-              <option value="sent">Sent</option>
-              <option value="received">Received</option>
-            </select>
+          <div className="mb-3 flex items-center gap-2">
+            <span className="rounded bg-violet-500/15 px-2 py-1 font-mono font-bold text-violet-400">
+              WS
+            </span>
             <input
               type="text"
-              value={wsFilter}
-              onChange={(e) => setWsFilter(e.target.value)}
-              placeholder="Filter messages..."
-              className="w-36 rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-200"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder="ws://localhost:8080 or wss://..."
+              className="flex-1 rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
             />
-            <button
-              type="button"
-              onClick={() => setMessages([])}
-              className="inline-flex items-center gap-1 text-zinc-500 hover:text-zinc-200"
+            <span
+              className={`rounded border px-2.5 py-1.5 font-mono uppercase ${status === 'open'
+                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
+                  : 'border-zinc-800 bg-zinc-900 text-zinc-400'
+                }`}
             >
-              <Trash2 className="h-3 w-3" />
-              Clear
-            </button>
-          </div>
-        </div>
-        <div className="flex-1 overflow-y-auto p-2.5 font-mono text-[11px]">
-          {messages.length === 0 ? (
-            <div className="py-8 text-center text-zinc-600">
-              Connect to a WebSocket endpoint to see live messages.
-            </div>
-          ) : (
-            messages
-              .filter((m) => {
-                if (wsDir !== 'all' && m.direction !== wsDir) return false;
-                if (!wsFilter.trim()) return true;
-                return m.data.toLowerCase().includes(wsFilter.trim().toLowerCase());
-              })
-              .map((m) => (
-              <div
-                key={m.id}
-                className="mb-1.5 rounded border border-zinc-800/70 bg-zinc-950/60 px-2.5 py-1.5"
+              {status}
+            </span>
+            {status !== 'open' ? (
+              <button
+                type="button"
+                onClick={handleConnect}
+                className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-4 py-2 font-semibold text-white hover:bg-indigo-500"
               >
-                <div className="mb-0.5 flex items-center gap-2 text-[10px]">
-                  <span
-                    className={
-                      m.direction === 'sent'
-                        ? 'font-bold text-indigo-400'
-                        : m.direction === 'received'
-                          ? 'font-bold text-emerald-400'
-                          : 'text-zinc-500'
-                    }
-                  >
-                    {m.direction.toUpperCase()}
-                  </span>
-                  <span className="text-zinc-600">{m.timestamp.slice(11, 23)}</span>
-                </div>
-                <WsPayload data={m.data} />
-              </div>
-            ))
+                <Plug className="h-3.5 w-3.5" />
+                Connect
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleDisconnect}
+                className="inline-flex items-center gap-1.5 rounded-md bg-rose-600 px-4 py-2 font-semibold text-white hover:bg-rose-500"
+              >
+                <Square className="h-3.5 w-3.5 fill-current" />
+                Disconnect
+              </button>
+            )}
+          </div>
+
+          {error && (
+            <div className="mb-3 overflow-hidden rounded border border-rose-500/40">
+              <ErrorGuideCallout error={error} />
+            </div>
           )}
-        </div>
-      </div>
+
+          <details className="mb-3 rounded border border-zinc-800 bg-zinc-900/30 p-2">
+            <summary className="cursor-pointer font-medium text-zinc-400">
+              Handshake Headers ({headers.length})
+            </summary>
+            <div className="mt-2">
+              <KeyValueEditor items={headers} onChange={setHeaders} />
+            </div>
+          </details>
+
+          <div className="mb-3 flex flex-col gap-2">
+            <div className="flex items-center justify-between">
+              <span className="font-medium text-zinc-400">
+                Message Payload (supports {'{{VARS}}'} & dynamic mocks)
+              </span>
+              <button
+                type="button"
+                disabled={status !== 'open'}
+                onClick={handleSend}
+                className="inline-flex items-center gap-1.5 rounded bg-emerald-600 px-3 py-1 font-semibold text-white hover:bg-emerald-500 disabled:opacity-40"
+              >
+                <Send className="h-3 w-3" />
+                Send Message
+              </button>
+            </div>
+            <textarea
+              rows={4}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              className="w-full rounded-md border border-zinc-800 bg-zinc-900/70 p-2.5 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
+            />
+          </div>
+
+          <div className="flex flex-1 flex-col overflow-hidden rounded-md border border-zinc-800 bg-zinc-900/30">
+            <div className="flex items-center justify-between gap-2 border-b border-zinc-800 px-3 py-1.5">
+              <span className="font-medium text-zinc-400">
+                Message Stream ({messages.length})
+              </span>
+              <div className="flex items-center gap-2">
+                <select
+                  value={wsDir}
+                  onChange={(e) => setWsDir(e.target.value as 'all' | 'sent' | 'received')}
+                  className="rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300"
+                >
+                  <option value="all">All</option>
+                  <option value="sent">Sent</option>
+                  <option value="received">Received</option>
+                </select>
+                <input
+                  type="text"
+                  value={wsFilter}
+                  onChange={(e) => setWsFilter(e.target.value)}
+                  placeholder="Filter messages..."
+                  className="w-36 rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-200"
+                />
+                <button
+                  type="button"
+                  onClick={() => setMessages([])}
+                  className="inline-flex items-center gap-1 text-zinc-500 hover:text-zinc-200"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  Clear
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 overflow-y-auto p-2.5 font-mono text-[11px]">
+              {messages.length === 0 ? (
+                <div className="py-8 text-center text-zinc-600">
+                  Connect to a WebSocket endpoint to see live messages.
+                </div>
+              ) : (
+                messages
+                  .filter((m) => {
+                    if (wsDir !== 'all' && m.direction !== wsDir) return false;
+                    if (!wsFilter.trim()) return true;
+                    return m.data.toLowerCase().includes(wsFilter.trim().toLowerCase());
+                  })
+                  .map((m) => (
+                    <div
+                      key={m.id}
+                      className="mb-1.5 rounded border border-zinc-800/70 bg-zinc-950/60 px-2.5 py-1.5"
+                    >
+                      <div className="mb-0.5 flex items-center gap-2 text-[10px]">
+                        <span
+                          className={
+                            m.direction === 'sent'
+                              ? 'font-bold text-indigo-400'
+                              : m.direction === 'received'
+                                ? 'font-bold text-emerald-400'
+                                : 'text-zinc-500'
+                          }
+                        >
+                          {m.direction.toUpperCase()}
+                        </span>
+                        <span className="text-zinc-600">{m.timestamp.slice(11, 23)}</span>
+                      </div>
+                      <WsPayload data={m.data} />
+                    </div>
+                  ))
+              )}
+            </div>
+          </div>
         </>
       )}
     </div>
