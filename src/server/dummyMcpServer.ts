@@ -76,7 +76,7 @@ function createDemoMcpServer(): McpServer {
 
   server.registerResource(
     'demo-readme',
-    'DevForgeWorkbench://demo/readme',
+    'devforgeworkbench://demo/readme',
     {
       title: 'Dummy MCP Readme',
       description: 'Documentation for the built-in DevForgeWorkbench Dummy MCP server',
