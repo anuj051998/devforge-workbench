@@ -15,6 +15,7 @@ import {
   type ProjectExecutionContext,
   resolveProjectContext,
 } from '../pipelines/index.js';
+import { resolveEffectiveRequest } from '../requestInheritance.js';
 import { validateJsonSchema } from '../schemaValidator.js';
 import { runScriptAsync } from '../scriptRunner.js';
 import { projectService } from './ProjectService.js';
@@ -52,16 +53,21 @@ export class HttpStudioService {
         await resolveProjectContext(c);
       })
       .use('pre-request-scripts', async (c) => {
-        for (const script of [
-          c.project!.preRequestScript,
-          c.collection?.preRequestScript,
-          c.payload.request.preRequestScript,
-        ]) {
+        const resolved = resolveEffectiveRequest({
+          project: c.project,
+          collection: c.collection,
+          folderAuth: c.payload.folderAuth,
+          request: c.payload.request,
+        });
+        c.effectiveRequest = resolved.effectiveRequest;
+        c.inheritedAuth = resolved.inheritedAuth;
+
+        for (const script of resolved.preRequestScripts) {
           const resPre = await runScriptAsync({
             code: script,
             phase: 'pre',
             vars: c.vars!,
-            request: c.payload.request,
+            request: c.effectiveRequest,
           });
           Object.assign(c.vars!, resPre.envUpdates);
           Object.assign(c.preUpdates, resPre.envUpdates);
@@ -69,45 +75,16 @@ export class HttpStudioService {
         }
       })
       .use('merge-headers-and-auth', (c) => {
-        const folderChain: CollectionFolder[] = [];
-        if (c.collection) {
-          const walkChain = (folders: CollectionFolder[]): boolean => {
-            for (const f of folders) {
-              if (f.requests.some((r) => r.id === c.payload.request.id)) {
-                folderChain.push(f);
-                return true;
-              }
-              if (walkChain(f.folders)) {
-                folderChain.unshift(f);
-                return true;
-              }
-            }
-            return false;
-          };
-          walkChain(c.collection.folders);
+        if (!c.effectiveRequest) {
+          const resolved = resolveEffectiveRequest({
+            project: c.project,
+            collection: c.collection,
+            folderAuth: c.payload.folderAuth,
+            request: c.payload.request,
+          });
+          c.effectiveRequest = resolved.effectiveRequest;
+          c.inheritedAuth = resolved.inheritedAuth;
         }
-        const folderHeaders = folderChain.flatMap((f) => f.headers ?? []);
-        c.effectiveRequest = {
-          ...c.payload.request,
-          headers: [
-            ...(c.project!.headers ?? []),
-            ...(c.collection?.headers ?? []),
-            ...folderHeaders,
-            ...(c.payload.request.headers ?? []),
-          ],
-        };
-        const folderChainAuth = [...folderChain]
-          .reverse()
-          .find((f) => f.auth && f.auth.type !== 'inherit')?.auth;
-
-        c.inheritedAuth =
-          c.payload.folderAuth && c.payload.folderAuth.type !== 'inherit'
-            ? c.payload.folderAuth
-            : folderChainAuth
-              ? folderChainAuth
-              : c.collection?.auth && c.collection.auth.type !== 'inherit'
-                ? c.collection.auth
-                : c.project!.auth;
       })
       .use('execute-http', async (c) => {
         c.response = await executeHttpRequest(

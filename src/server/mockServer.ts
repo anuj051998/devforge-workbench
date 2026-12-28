@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import http from 'node:http';
-import vm from 'node:vm';
+import { runInQuickJsSandbox } from './scriptSandbox.js';
 import { faker } from '@faker-js/faker';
 import yaml from 'js-yaml';
 import type {
@@ -444,39 +444,63 @@ export async function startMockServer(
         headers: finalHeaders,
         body: finalBody,
       };
-      const sandbox = {
-        req: {
-          method: reqMethod,
-          path: reqPath,
-          params,
-          query,
-          headers: req.headers,
-          body: parsedBody,
-          rawBody,
-        },
-        res: sandboxRes,
-        db: mockDb,
-        resetDb,
-        uuid: () => randomUUID(),
-        assert: (cond: unknown, message = 'Validation failed') => {
-          if (!cond) {
-            rejected = { status: 400, message };
-            throw new Error(message);
-          }
-        },
-        reject: (status = 400, message = 'Request rejected') => {
-          rejected = { status, message };
-          throw new Error(message);
-        },
-      };
 
       try {
-        vm.runInNewContext(matched.validationScript, sandbox, { timeout: 500 });
-        finalStatus = sandboxRes.status;
+        let committedRes: { status?: number; headers?: Record<string, string>; body?: unknown } = sandboxRes;
+        await runInQuickJsSandbox({
+          code: `${matched.validationScript}\n;__host_commit(res, db);`,
+          timeoutMs: 800,
+          globalsJson: {
+            req: {
+              method: reqMethod,
+              path: reqPath,
+              params,
+              query,
+              headers: req.headers,
+              body: parsedBody,
+              rawBody,
+            },
+            res: sandboxRes,
+            db: mockDb,
+          },
+          preludeCode: `
+            globalThis.uuid = () => __host_uuid();
+            globalThis.resetDb = () => { globalThis.db = {}; __host_reset_db(); };
+            globalThis.assert = (cond, message = 'Validation failed') => {
+              if (!cond) { __host_reject(400, String(message)); throw new Error(String(message)); }
+            };
+            globalThis.reject = (status = 400, message = 'Request rejected') => {
+              __host_reject(Number(status) || 400, String(message));
+              throw new Error(String(message));
+            };
+          `,
+          hostFns: {
+            __host_uuid: () => randomUUID(),
+            __host_reset_db: () => {
+              resetDb();
+            },
+            __host_reject: (status, message) => {
+              rejected = { status: Number(status) || 400, message: String(message) };
+            },
+            __host_commit: (nextRes, nextDb) => {
+              if (nextRes && typeof nextRes === 'object') {
+                committedRes = nextRes as typeof committedRes;
+              }
+              if (nextDb && typeof nextDb === 'object') {
+                for (const k of Object.keys(mockDb)) delete mockDb[k];
+                Object.assign(mockDb, nextDb);
+              }
+            },
+          },
+        });
+        finalStatus = typeof committedRes.status === 'number' ? committedRes.status : finalStatus;
+        if (committedRes.headers && typeof committedRes.headers === 'object') {
+          Object.assign(finalHeaders, committedRes.headers);
+        }
         finalBody =
-          typeof sandboxRes.body === 'string'
-            ? sandboxRes.body
-            : JSON.stringify(sandboxRes.body, null, 2);
+          typeof committedRes.body === 'string'
+            ? committedRes.body
+            : JSON.stringify(committedRes.body, null, 2);
       } catch (err) {
         const errStatus = (rejected as { status: number } | null)?.status ?? 400;
         const errMsg =

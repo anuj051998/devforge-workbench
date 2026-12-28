@@ -5,9 +5,11 @@ import type {
   CollectionRunItemResult,
   CollectionRunResult,
   HttpRequestItem,
+  ProjectData,
   ProjectSettings,
 } from '../shared/types.js';
 import { executeHttpRequest } from './httpRunner.js';
+import { resolveEffectiveRequest } from './requestInheritance.js';
 import { runScriptAsync } from './scriptRunner.js';
 
 function collectRequests(
@@ -17,7 +19,8 @@ function collectRequests(
   const list: Array<{ req: HttpRequestItem; auth?: AuthConfig }> = [];
 
   const walkFolder = (folder: CollectionFolder, parentAuth?: AuthConfig) => {
-    const auth = folder.auth ?? parentAuth;
+    const auth =
+      folder.auth && folder.auth.type !== 'inherit' ? folder.auth : parentAuth;
     for (const r of folder.requests) list.push({ req: r, auth });
     for (const sub of folder.folders) walkFolder(sub, auth);
   };
@@ -28,7 +31,7 @@ function collectRequests(
       parentAuth?: AuthConfig
     ): boolean => {
       for (const f of folders) {
-        const auth = f.auth ?? parentAuth;
+        const auth = f.auth && f.auth.type !== 'inherit' ? f.auth : parentAuth;
         if (f.id === folderId) {
           walkFolder(f, parentAuth);
           return true;
@@ -48,11 +51,13 @@ function collectRequests(
 
 export async function runCollection(options: {
   collection: Collection;
+  project?: ProjectData;
   folderId?: string;
   vars: Record<string, string>;
   settings: ProjectSettings;
   iterations?: number;
   delayMs?: number;
+  bail?: boolean;
   dataRows?: Array<Record<string, string>>;
   signal?: AbortSignal;
   onItem?: (
@@ -85,28 +90,50 @@ export async function runCollection(options: {
 
     for (const { req, auth } of targets) {
       if (options.signal?.aborted) break;
-      const pre = await runScriptAsync({
-        code: req.preRequestScript,
-        phase: 'pre',
-        vars: iterVars,
+      const resolved = resolveEffectiveRequest({
+        project: options.project,
+        collection: options.collection,
+        folderAuth: auth,
         request: req,
       });
-      Object.assign(iterVars, pre.envUpdates);
-      Object.assign(workingVars, pre.envUpdates);
 
-      const res = await executeHttpRequest(req, iterVars, options.settings, auth);
+      const allPreLogs: string[] = [];
+      for (const script of resolved.preRequestScripts) {
+        const pre = await runScriptAsync({
+          code: script,
+          phase: 'pre',
+          vars: iterVars,
+          request: resolved.effectiveRequest,
+        });
+        Object.assign(iterVars, pre.envUpdates);
+        Object.assign(workingVars, pre.envUpdates);
+        allPreLogs.push(...pre.logs);
+      }
 
-      const post = await runScriptAsync({
-        code: req.postResponseScript,
-        phase: 'post',
-        vars: iterVars,
-        request: req,
-        response: res,
-      });
-      Object.assign(iterVars, post.envUpdates);
-      Object.assign(workingVars, post.envUpdates);
+      const res = await executeHttpRequest(
+        resolved.effectiveRequest,
+        iterVars,
+        options.settings,
+        resolved.inheritedAuth
+      );
 
-      for (const t of post.tests) {
+      const allPostTests: CollectionRunItemResult['tests'] = [];
+      const allPostLogs: string[] = [];
+      for (const script of resolved.postResponseScripts) {
+        const post = await runScriptAsync({
+          code: script,
+          phase: 'post',
+          vars: iterVars,
+          request: resolved.effectiveRequest,
+          response: res,
+        });
+        Object.assign(iterVars, post.envUpdates);
+        Object.assign(workingVars, post.envUpdates);
+        allPostTests.push(...post.tests);
+        allPostLogs.push(...post.logs);
+      }
+
+      for (const t of allPostTests) {
         totalTests++;
         if (t.passed) passedTests++;
         else failedTests++;
@@ -121,12 +148,12 @@ export async function runCollection(options: {
         status: res.status,
         durationMs: res.durationMs,
         sizeBytes: res.sizeBytes,
-        tests: post.tests,
+        tests: allPostTests,
         error: res.error,
         response: {
           ...res,
-          testResults: post.tests,
-          scriptLogs: [...(pre.logs ?? []), ...(post.logs ?? [])],
+          testResults: allPostTests,
+          scriptLogs: [...allPreLogs, ...allPostLogs],
         },
       };
       items.push(item);
@@ -136,6 +163,10 @@ export async function runCollection(options: {
         totalJobs,
         Math.round(performance.now() - startAll)
       );
+
+      if (options.bail && (res.status === 0 || Boolean(res.error) || allPostTests.some((t) => !t.passed))) {
+        break;
+      }
 
       if (delayMs > 0 && !options.signal?.aborted) {
         await new Promise((r) => setTimeout(r, delayMs));

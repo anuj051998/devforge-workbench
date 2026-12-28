@@ -61,6 +61,7 @@ import { ResizableSplit } from './components/ResizableSplit';
 const ResponseViewer = lazy(() =>
   import('./components/ResponseViewer').then((m) => ({ default: m.ResponseViewer }))
 );
+import { ClipboardDetector } from './components/ClipboardDetector';
 import { GlobalRichTooltip } from './components/shared/GlobalRichTooltip';
 import { LoadingSpinner } from './components/shared/LoadingSpinner';
 import { AppSelect, Button, Input } from './components/shared/ui';
@@ -922,10 +923,19 @@ export function App() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
         if (page === 'http') {
-          e.preventDefault();
           void handleSaveTab();
+        } else {
+          const saveEv = new CustomEvent('devforge:save', { cancelable: true });
+          window.dispatchEvent(saveEv);
+          if (!saveEv.defaultPrevented && page !== 'environments') {
+            if (document.activeElement instanceof HTMLElement) {
+              document.activeElement.blur();
+            }
+            notify('Saved', 'success');
+          }
         }
       } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
         e.preventDefault();
@@ -2820,6 +2830,12 @@ export function App() {
           </div>
         )}
       </div>
+      <ClipboardDetector
+        onOpenTool={(tab, value) => {
+          setToolsSeed({ tab, jsonText: value, key: Date.now() });
+          navigate('tools');
+        }}
+      />
       <GlobalRichTooltip />
     </ContextMenuProvider>
   );

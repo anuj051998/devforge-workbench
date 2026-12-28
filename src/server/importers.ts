@@ -37,6 +37,34 @@ function kv(key: string, value: string, enabled = true, description?: string, se
 // 1. Postman Collection v2.0 / v2.1 & Environment Importer
 // ============================================================================
 
+function parsePostmanEvents(events: unknown): {
+  preRequestScript?: string;
+  postResponseScript?: string;
+} {
+  if (!Array.isArray(events)) return {};
+  const preParts: string[] = [];
+  const postParts: string[] = [];
+  for (const ev of events) {
+    if (!ev || typeof ev !== 'object') continue;
+    const e = ev as Record<string, unknown>;
+    const listen = String(e.listen ?? '').toLowerCase();
+    const script = e.script as Record<string, unknown> | undefined;
+    const exec = script?.exec;
+    const code = Array.isArray(exec)
+      ? exec.map(String).join('\n')
+      : typeof exec === 'string'
+        ? exec
+        : '';
+    if (!code.trim()) continue;
+    if (listen === 'prerequest') preParts.push(code);
+    else if (listen === 'test') postParts.push(code);
+  }
+  return {
+    preRequestScript: preParts.length > 0 ? preParts.join('\n\n') : undefined,
+    postResponseScript: postParts.length > 0 ? postParts.join('\n\n') : undefined,
+  };
+}
+
 export function parsePostmanCollection(raw: unknown): Collection {
   const doc = typeof raw === 'string' ? JSON.parse(raw) : (raw as Record<string, unknown>);
   if (!doc || typeof doc !== 'object') {
@@ -47,6 +75,7 @@ export function parsePostmanCollection(raw: unknown): Collection {
   const name = String(info.name ?? 'Imported Postman Collection');
   const description = info.description ? String(info.description) : undefined;
   const auth = parsePostmanAuth(doc.auth);
+  const colScripts = parsePostmanEvents(doc.event);
 
   const variables: KeyValuePair[] = Array.isArray(doc.variable)
     ? doc.variable.map((v: Record<string, unknown>) =>
@@ -69,6 +98,8 @@ export function parsePostmanCollection(raw: unknown): Collection {
     name,
     description,
     auth,
+    preRequestScript: colScripts.preRequestScript,
+    postResponseScript: colScripts.postResponseScript,
     variables,
     folders,
     requests,
@@ -124,6 +155,7 @@ function parsePostmanRequest(item: Record<string, unknown>): HttpRequestItem {
 
   const auth = parsePostmanAuth(req.auth) ?? { type: 'inherit' };
   const body = parsePostmanBody(req.body);
+  const itemScripts = parsePostmanEvents(item.event);
 
   const examples: SavedExample[] = Array.isArray(item.response)
     ? item.response.map((ex: Record<string, unknown>) => {
@@ -156,6 +188,8 @@ function parsePostmanRequest(item: Record<string, unknown>): HttpRequestItem {
     headers,
     auth,
     body,
+    preRequestScript: itemScripts.preRequestScript,
+    postResponseScript: itemScripts.postResponseScript,
     examples: examples.length > 0 ? examples : undefined,
     description: req.description ? String(req.description) : undefined,
   };
@@ -280,6 +314,20 @@ function parsePostmanBody(rawBody: unknown): BodyConfig {
       formdata: b.formdata.map((item: Record<string, unknown>) =>
         kv(String(item.key ?? ''), String(item.value ?? ''), item.disabled !== true)
       ),
+    };
+  }
+
+  if (mode === 'graphql' && b.graphql && typeof b.graphql === 'object') {
+    const g = b.graphql as Record<string, unknown>;
+    return {
+      mode: 'graphql',
+      graphqlQuery: String(g.query ?? ''),
+      graphqlVariables:
+        typeof g.variables === 'string'
+          ? g.variables
+          : g.variables
+            ? JSON.stringify(g.variables, null, 2)
+            : '',
     };
   }
 

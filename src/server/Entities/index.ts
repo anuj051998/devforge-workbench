@@ -25,3 +25,4 @@ export type {
   TableColumnDef,
   TableRelationDef,
 } from './TableSchemaEntity.js';
+export type { WebhookBinEntity, WebhookCaptureEntity } from './WebhookEntity.js';

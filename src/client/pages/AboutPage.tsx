@@ -62,7 +62,7 @@ const TOOL_TECH_MAP: Record<string, ToolTechDetail> = {
   },
   flows: {
     toolId: 'flows',
-    packages: ['undici (7.3.0)', 'node:vm'],
+    packages: ['undici (7.3.0)', 'quickjs-emscripten'],
     howItWorks: 'Chains multi-step API requests with JSONPath extraction, conditional branching, delays, loops, and failure-stop rules.',
   },
   runner: {

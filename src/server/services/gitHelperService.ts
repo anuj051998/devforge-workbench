@@ -115,6 +115,17 @@ function resolveGitRoot(repoPath?: string): string {
   return runGit(cwd, ['rev-parse', '--show-toplevel']).stdout.trim();
 }
 
+function resolveSafeRepoFile(repoRoot: string, filePath: string): string {
+  if (!filePath.trim()) throw new Error('filePath is required');
+  const absRoot = path.resolve(repoRoot);
+  const absFile = path.resolve(absRoot, filePath);
+  const rel = path.relative(absRoot, absFile);
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
+    throw new Error(`Access denied: filePath escapes repository root (${filePath})`);
+  }
+  return absFile;
+}
+
 export function openGitRepo(repoPath?: string): GitRepoSnapshot & { savedRepos: string[] } {
   const repoRoot = resolveGitRoot(repoPath);
   const savedRepos = saveGitRepoToHistory(repoRoot);
@@ -210,7 +221,7 @@ export function getFileDiff(repoPath: string, filePath: string, staged = false, 
   const repoRoot = resolveGitRoot(repoPath);
   if (!filePath.trim()) throw new Error('filePath is required');
   if (untracked) {
-    const abs = path.resolve(repoRoot, filePath);
+    const abs = resolveSafeRepoFile(repoRoot, filePath);
     if (!existsSync(abs)) return '';
     const content = readFileSync(abs, 'utf8');
     const lines = content.split(/\r?\n/).slice(0, 300).map((l) => `+${l}`).join('\n');
@@ -379,7 +390,7 @@ export function revertCommit(repoPath: string, hash: string) {
 
 export function readConflictFile(repoPath: string, filePath: string): { content: string } {
   const repoRoot = resolveGitRoot(repoPath);
-  const abs = path.resolve(repoRoot, filePath);
+  const abs = resolveSafeRepoFile(repoRoot, filePath);
   if (!existsSync(abs)) throw new Error(`File not found: ${filePath}`);
   return { content: readFileSync(abs, 'utf8') };
 }
@@ -391,7 +402,7 @@ export function resolveConflictFile(
   customContent?: string
 ) {
   const repoRoot = resolveGitRoot(repoPath);
-  const abs = path.resolve(repoRoot, filePath);
+  const abs = resolveSafeRepoFile(repoRoot, filePath);
   if (!existsSync(abs)) throw new Error(`File not found: ${filePath}`);
   if (resolution === 'custom' && typeof customContent === 'string') {
     writeFileSync(abs, customContent, 'utf8');

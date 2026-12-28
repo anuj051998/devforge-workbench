@@ -8,6 +8,12 @@ export type WorkbenchTabId =
   | 'text-transformer'
   | 'log-viewer'
   | 'git-helper'
+  | 'har-curl-analyzer'
+  | 'webhook-catcher'
+  | 'image-compressor'
+  | 'qr-studio'
+  | 'toolbox-jwt'
+  | 'toolbox-conv'
   | 'toolbox';
 
 export interface JsonQueryResult {
@@ -225,4 +231,32 @@ export interface FolderSyncPlanResponse {
     overwrite: number;
     delete: number;
   };
+}
+
+export interface WebhookBin {
+  id: string;
+  name: string;
+  slug: string;
+  description?: string;
+  statusCode: number;
+  responseHeaders: Record<string, string>;
+  responseBody: string;
+  secret?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface WebhookCapture {
+  id: string;
+  binId: string;
+  method: string;
+  path: string;
+  query: Record<string, string>;
+  headers: Record<string, string>;
+  body: string;
+  contentType: string;
+  sizeBytes: number;
+  ip: string;
+  hmacValid?: boolean;
+  receivedAt: string;
 }

@@ -90,3 +90,35 @@ describe('parseHarArchive', () => {
     assert.equal(col.requests[0].headers.length, 1);
   });
 });
+
+describe('QuickJS WASM sandbox isolation', () => {
+  it('blocks URL.constructor / pm.test.constructor escapes and infinite loops', async () => {
+    const req = dummyReq;
+
+    const escapeRes = await runScriptAsync({
+      phase: 'pre',
+      vars: {},
+      request: req,
+      code: `console.log(URL.constructor('return process.version')());`,
+    });
+    assert.ok(!escapeRes.logs.some((l) => l.includes(process.version)));
+    assert.ok(escapeRes.logs.some((l) => l.includes('[pre:error]')));
+
+    const pmEscape = await runScriptAsync({
+      phase: 'pre',
+      vars: {},
+      request: req,
+      code: `console.log(pm.test.constructor('return process.version')());`,
+    });
+    assert.ok(!pmEscape.logs.some((l) => l.includes(process.version)));
+    assert.ok(pmEscape.logs.some((l) => l.includes('[pre:error]')));
+
+    const loopRes = await runScriptAsync({
+      phase: 'pre',
+      vars: {},
+      request: req,
+      code: `while (true) {}`,
+    });
+    assert.ok(loopRes.logs.some((l) => l.includes('[pre:error]')));
+  });
+});

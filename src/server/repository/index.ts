@@ -28,3 +28,9 @@ export { SmartNoteRepository, smartNoteRepository } from './SmartNoteRepository.
 export { ChecklistRepository, checklistRepository } from './ChecklistRepository.js';
 export { TableSchemaRepository, tableSchemaRepository } from './TableSchemaRepository.js';
 export { DriveSyncRepository, driveSyncRepository } from './DriveSyncRepository.js';
+export {
+  WebhookBinRepository,
+  WebhookCaptureRepository,
+  webhookBinRepository,
+  webhookCaptureRepository,
+} from './WebhookRepository.js';

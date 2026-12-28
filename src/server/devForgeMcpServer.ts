@@ -4,12 +4,14 @@ import * as z from 'zod';
 import type {
   ApiFlow,
   Collection,
+  CollectionFolder,
   FlowStep,
   HttpMethod,
   HttpRequestItem,
   MockRouteConfig,
 } from '../shared/types.js';
 import { runCollection } from './collectionRunner.js';
+import { resolveEffectiveRequest } from './requestInheritance.js';
 import { checkContractDrift } from './controllers/contractGuardService.js';
 import {
   buildAutoWiredFlowFromTraffic,
@@ -243,9 +245,26 @@ export function createDevForgeMcpServer(): McpServer {
       let reqItem: HttpRequestItem | undefined;
 
       if (targetCol && args.requestId) {
-        reqItem = targetCol.requests.find((r) => r.id === args.requestId);
+        const findInFolders = (folders: CollectionFolder[]): HttpRequestItem | undefined => {
+          for (const f of folders) {
+            const direct = f.requests.find((r) => r.id === args.requestId);
+            if (direct) return direct;
+            const nested = findInFolders(f.folders);
+            if (nested) return nested;
+          }
+          return undefined;
+        };
+        reqItem =
+          targetCol.requests.find((r) => r.id === args.requestId) ??
+          findInFolders(targetCol.folders);
+        if (!reqItem) {
+          throw new Error('Request not found');
+        }
       }
       if (!reqItem) {
+        if (args.collectionId && args.requestId) {
+          throw new Error('Request not found');
+        }
         if (!args.url) {
           throw new Error('Provide either (collectionId + requestId) or url');
         }
@@ -273,31 +292,47 @@ export function createDevForgeMcpServer(): McpServer {
         [...(project.variables ?? []), ...(activeEnv?.variables ?? [])],
         [...(targetCol?.variables ?? []), ...(colEnv?.variables ?? [])]
       );
-      const pre = await runScriptAsync({
-        code: reqItem.preRequestScript,
-        phase: 'pre',
-        vars,
+      const resolved = resolveEffectiveRequest({
+        project,
+        collection: targetCol,
         request: reqItem,
       });
-      Object.assign(vars, pre.envUpdates);
+
+      const allPreLogs: string[] = [];
+      for (const script of resolved.preRequestScripts) {
+        const pre = await runScriptAsync({
+          code: script,
+          phase: 'pre',
+          vars,
+          request: resolved.effectiveRequest,
+        });
+        Object.assign(vars, pre.envUpdates);
+        allPreLogs.push(...pre.logs);
+      }
 
       const res = await executeHttpRequest(
-        reqItem,
+        resolved.effectiveRequest,
         vars,
         project.settings,
-        targetCol?.auth,
+        resolved.inheritedAuth,
         config.settings,
         project.folderPath
       );
 
-      const post = await runScriptAsync({
-        code: reqItem.postResponseScript,
-        phase: 'post',
-        vars,
-        request: reqItem,
-        response: res,
-      });
-      const tests = [...post.tests];
+      const allPostLogs: string[] = [];
+      const tests: Array<{ name: string; passed: boolean; error?: string }> = [];
+      for (const script of resolved.postResponseScripts) {
+        const post = await runScriptAsync({
+          code: script,
+          phase: 'post',
+          vars,
+          request: resolved.effectiveRequest,
+          response: res,
+        });
+        Object.assign(vars, post.envUpdates);
+        allPostLogs.push(...post.logs);
+        tests.push(...post.tests);
+      }
 
       if (reqItem.responseSchema?.trim() && res.body.trim()) {
         try {
@@ -318,7 +353,7 @@ export function createDevForgeMcpServer(): McpServer {
       }
 
       res.testResults = tests;
-      res.scriptLogs = [...pre.logs, ...post.logs];
+      res.scriptLogs = [...allPreLogs, ...allPostLogs];
       return okText(res);
     }
   );
@@ -346,6 +381,7 @@ export function createDevForgeMcpServer(): McpServer {
       );
       const result = await runCollection({
         collection: col,
+        project,
         folderId,
         vars,
         settings: project.settings,

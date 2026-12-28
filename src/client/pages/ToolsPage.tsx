@@ -12,6 +12,7 @@ import {
   FolderSearch,
   GitCompare,
   GitCompareArrows,
+  ImageDown,
   Inbox,
   KeyRound,
   Layers,
@@ -22,6 +23,7 @@ import {
   Minimize2,
   Network,
   Palette,
+  QrCode,
   RefreshCw,
   Regex,
   ScrollText,
@@ -33,6 +35,7 @@ import {
   Table,
   Table2,
   Type,
+  Webhook,
   Workflow,
 } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
@@ -75,6 +78,11 @@ const CodeFormatter = lazy(() =>
 const SmtpCatcherPanel = lazy(() =>
   import('../tools/smtp-catcher').then((m) => ({
     default: m.SmtpCatcherPanel,
+  }))
+);
+const WebhookCatcherPanel = lazy(() =>
+  import('../tools/webhook-catcher').then((m) => ({
+    default: m.WebhookCatcherPanel,
   }))
 );
 const FakeDataGenerator = lazy(() =>
@@ -152,6 +160,16 @@ const SvgColorStudio = lazy(() =>
     default: m.SvgColorStudio,
   }))
 );
+const ImageCompressorPanel = lazy(() =>
+  import('../tools/image-compressor').then((m) => ({
+    default: m.ImageCompressorPanel,
+  }))
+);
+const QrStudioPanel = lazy(() =>
+  import('../tools/qr-studio').then((m) => ({
+    default: m.QrStudioPanel,
+  }))
+);
 const TextTransformerLab = lazy(() =>
   import('../tools/text-transformer').then((m) => ({
     default: m.TextTransformerLab,
@@ -202,6 +220,7 @@ type ToolSidebarItemId =
   | 'data-format'
   | 'code-formatter'
   | 'smtp-catcher'
+  | 'webhook-catcher'
   | 'fake-data'
   | 'har-curl-analyzer'
   | 'table-designer'
@@ -337,6 +356,12 @@ const CATEGORIES: ToolCategory[] = [
         icon: Mail,
       },
       {
+        id: 'webhook-catcher',
+        label: 'Webhook & Callback Catcher',
+        desc: 'Local RequestBin endpoints with HMAC verification & replay',
+        icon: Webhook,
+      },
+      {
         id: 'fake-data',
         label: 'Fake Data & Seed Gen',
         desc: 'Generate realistic JSON, CSV & SQL seed datasets',
@@ -379,6 +404,12 @@ const CATEGORIES: ToolCategory[] = [
         icon: Palette,
       },
       {
+        id: 'image-compressor',
+        label: 'Image Size Reducer',
+        desc: 'Compress & resize PNG, JPEG, WebP images locally in browser',
+        icon: ImageDown,
+      },
+      {
         id: 'text-transformer',
         label: 'Text & Case Transformer',
         desc: 'Dedupe, sort, case convert, SQL IN & extractors',
@@ -418,6 +449,12 @@ const CATEGORIES: ToolCategory[] = [
         label: 'Quick Converters',
         desc: 'Base64, URL, UUID & Epoch',
         icon: RefreshCw,
+      },
+      {
+        id: 'qr-studio',
+        label: 'QR Code Studio',
+        desc: 'Generate PNG/SVG QR codes & decode QR images locally',
+        icon: QrCode,
       },
     ],
   },
@@ -927,6 +964,11 @@ export function ToolsPage({
             <SmtpCatcherPanel />
           </div>
         )}
+        {visitedTools.has('webhook-catcher') && (
+          <div className={selected === 'webhook-catcher' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <WebhookCatcherPanel />
+          </div>
+        )}
         {visitedTools.has('fake-data') && (
           <div className={selected === 'fake-data' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
             <FakeDataGenerator />
@@ -959,7 +1001,20 @@ export function ToolsPage({
         )}
         {visitedTools.has('svg-color-studio') && (
           <div className={selected === 'svg-color-studio' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
-            <SvgColorStudio />
+            <SvgColorStudio
+              seedSvg={seed?.tab === 'svg-color-studio' ? seed.jsonText : undefined}
+              seedKey={seed?.key}
+            />
+          </div>
+        )}
+        {visitedTools.has('image-compressor') && (
+          <div className={selected === 'image-compressor' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <ImageCompressorPanel />
+          </div>
+        )}
+        {visitedTools.has('qr-studio') && (
+          <div className={selected === 'qr-studio' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <QrStudioPanel />
           </div>
         )}
         {visitedTools.has('text-transformer') && (
@@ -996,6 +1051,8 @@ export function ToolsPage({
               inline
               activeRequest={activeRequest}
               initialTab={selected === 'toolbox-conv' ? 'converters' : 'jwt'}
+              seedJwt={seed?.tab === 'toolbox' || seed?.tab === 'toolbox-jwt' ? seed.jsonText : undefined}
+              seedKey={seed?.key}
             />
           </div>
         )}

@@ -1,6 +1,7 @@
 import { Cpu, Search, Send } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { CollectionFolder, FeatureToggles, HttpRequestItem, ProjectData } from '../../shared/types';
+import { UNIFIED_TOOLS } from '../toolRegistry';
 import { Dialog, DialogContent, ScrollArea } from './shared/ui';
 import { methodColor } from './Sidebar';
 
@@ -8,8 +9,10 @@ interface PaletteItem {
   id: string;
   label: string;
   sub: string;
-  kind: 'page' | 'request';
+  keywords?: string;
+  kind: 'page' | 'request' | 'tool';
   method?: HttpRequestItem['method'];
+  icon?: React.ComponentType<{ className?: string }>;
   onPick: () => void;
 }
 
@@ -70,6 +73,27 @@ export function CommandPalette({
     ];
     const list: PaletteItem[] = allPages.filter((p) => p.enabled);
 
+    for (const tool of UNIFIED_TOOLS) {
+      if (
+        tool.featureKey &&
+        f &&
+        (f as unknown as Record<string, boolean | undefined>)[tool.featureKey] === false
+      ) {
+        continue;
+      }
+      list.push({
+        id: `tool-${tool.id}`,
+        label: tool.label,
+        sub: `${tool.category} — ${tool.desc}`,
+        keywords: `${tool.id} ${tool.railLabel} ${tool.route} ${(tool.keywords ?? []).join(' ')}`,
+        kind: 'tool',
+        icon: tool.icon,
+        onPick: () => {
+          window.location.hash = `#/${tool.route}`;
+        },
+      });
+    }
+
     const walk = (prefix: string, colId: string, folder: CollectionFolder) => {
       for (const r of folder.requests) {
         list.push({
@@ -108,12 +132,12 @@ export function CommandPalette({
   }, [project, onNavigate, onSelectRequest]);
 
   const lower = query.trim().toLowerCase();
-  const filtered = lower
-    ? items.filter(
-        (i) =>
-          i.label.toLowerCase().includes(lower) ||
-          i.sub.toLowerCase().includes(lower)
-      )
+  const tokens = lower ? lower.split(/\s+/).filter(Boolean) : [];
+  const filtered = tokens.length > 0
+    ? items.filter((i) => {
+        const haystack = `${i.label} ${i.sub} ${i.keywords ?? ''}`.toLowerCase();
+        return tokens.every((tok) => haystack.includes(tok));
+      })
     : items.slice(0, 15);
 
   return (
@@ -148,6 +172,8 @@ export function CommandPalette({
                   <span className={`w-12 shrink-0 font-mono text-[10px] font-bold ${methodColor(item.method)}`}>
                     {item.method}
                   </span>
+                ) : item.kind === 'tool' && item.icon ? (
+                  <item.icon className="h-3.5 w-3.5 shrink-0 text-indigo-400" />
                 ) : item.id === 'p-mcp' ? (
                   <Cpu className="h-3.5 w-3.5 shrink-0 text-indigo-400" />
                 ) : (

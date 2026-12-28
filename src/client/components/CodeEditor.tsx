@@ -171,11 +171,22 @@ function buildVarExtension(varsRef: React.MutableRefObject<Record<string, string
               : hasVal
                 ? vars[varName]
                 : 'Not defined in active Project, Collection, or Env';
-            dom.innerHTML = `<div class="cm-lp-tip-head"><span>{{${varName}}}</span><span class="cm-lp-tip-badge ${
-              isDyn ? 'dyn' : hasVal ? 'ok' : 'err'
-            }">${badge}</span></div><div class="cm-lp-tip-body"></div>`;
-            const bodyEl = dom.querySelector('.cm-lp-tip-body');
-            if (bodyEl) bodyEl.textContent = desc;
+            const headEl = document.createElement('div');
+            headEl.className = 'cm-lp-tip-head';
+            const nameSpan = document.createElement('span');
+            nameSpan.textContent = `{{${varName}}}`;
+            const badgeSpan = document.createElement('span');
+            badgeSpan.className = `cm-lp-tip-badge ${isDyn ? 'dyn' : hasVal ? 'ok' : 'err'}`;
+            badgeSpan.textContent = badge;
+            headEl.appendChild(nameSpan);
+            headEl.appendChild(badgeSpan);
+
+            const bodyEl = document.createElement('div');
+            bodyEl.className = 'cm-lp-tip-body';
+            bodyEl.textContent = desc;
+
+            dom.appendChild(headEl);
+            dom.appendChild(bodyEl);
             return { dom };
           },
         };

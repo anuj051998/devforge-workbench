@@ -9,7 +9,7 @@ import {
   parsePostmanCollection,
   parsePostmanEnvironment,
 } from '../../src/server/importers.js';
-import { runScript } from '../../src/server/scriptRunner.js';
+import { runScriptAsync } from '../../src/server/scriptRunner.js';
 import { applyPathParams, buildVariableMap, interpolateString } from '../../src/server/variables.js';
 
 test('variable interpolation & dynamic mocks', () => {
@@ -66,9 +66,9 @@ test('importers: cURL, Postman, and OpenAPI', () => {
   assert.equal(oaCol.folders[0]?.requests[0]?.url, '{{baseUrl}}/pets');
 });
 
-test('scriptRunner executes pm.test and pm.environment.set', () => {
+test('scriptRunner executes pm.test and pm.environment.set', async () => {
   const req = parseCurlCommand('curl https://example.com');
-  const res = runScript({
+  const res = await runScriptAsync({
     code: `
       pm.environment.set("userId", "99");
       pm.test("status 200", () => pm.expect(pm.response.code).to.equal(200));
