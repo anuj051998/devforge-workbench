@@ -26,3 +26,5 @@ export type {
   TableRelationDef,
 } from './TableSchemaEntity.js';
 export type { WebhookBinEntity, WebhookCaptureEntity } from './WebhookEntity.js';
+export type { JsonToSqlEntity } from './JsonToSqlEntity.js';
+export type { StackTraceAnalyzerEntity } from './StackTraceAnalyzerEntity.js';

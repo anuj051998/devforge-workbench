@@ -34,3 +34,5 @@ export {
   webhookBinRepository,
   webhookCaptureRepository,
 } from './WebhookRepository.js';
+export { JsonToSqlRepository, jsonToSqlRepository } from './JsonToSqlRepository.js';
+export { StackTraceAnalyzerRepository, stackTraceAnalyzerRepository } from './StackTraceAnalyzerRepository.js';

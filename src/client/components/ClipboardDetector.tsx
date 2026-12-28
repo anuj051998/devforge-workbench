@@ -1,111 +1,7 @@
-import { Braces, Clock, FileCode2, KeyRound, Palette, Sparkles, X } from 'lucide-react';
+import { Braces, Bug, Clock, FileCode2, KeyRound, Sparkles, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { WorkbenchTabId } from '../../shared/workbenchTypes';
-
-export interface DetectedClipboardItem {
-  kind: 'jwt' | 'svg' | 'curl' | 'json' | 'timestamp' | 'color';
-  label: string;
-  previewText?: string;
-  actionLabel: string;
-  tab: WorkbenchTabId;
-  value: string;
-  svgDataUri?: string;
-  colorHex?: string;
-}
-
-const JWT_RE = /^(?:Bearer\s+)?(eyJ[A-Za-z0-9_-]{4,}\.eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]*)$/i;
-const SVG_RE = /^\s*(?:<\?xml[^>]*>\s*)?(<svg\b[\s\S]*<\/svg>)\s*$/i;
-const CURL_RE = /^\s*curl\s+(?:-|https?:\/\/)/i;
-const HEX_COLOR_RE = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
-const EPOCH_RE = /^(\d{10}|\d{13})$/;
-
-export function detectClipboardPayload(raw: string): DetectedClipboardItem | null {
-  const trimmed = raw.trim();
-  if (!trimmed || trimmed.length < 4 || trimmed.length > 250_000) return null;
-
-  if (HEX_COLOR_RE.test(trimmed)) {
-    return {
-      kind: 'color',
-      label: 'HEX Color in clipboard',
-      previewText: trimmed.toUpperCase(),
-      actionLabel: 'Check Contrast',
-      tab: 'svg-color-studio',
-      value: trimmed,
-      colorHex: trimmed,
-    };
-  }
-
-  if (EPOCH_RE.test(trimmed)) {
-    const num = Number(trimmed);
-    const ms = trimmed.length === 10 ? num * 1000 : num;
-    // Reasonable range: 1990-01-01 to 2100-01-01
-    if (ms >= 631152000000 && ms <= 4102444800000) {
-      const iso = new Date(ms).toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
-      return {
-        kind: 'timestamp',
-        label: 'Unix timestamp in clipboard',
-        previewText: iso,
-        actionLabel: 'Convert',
-        tab: 'toolbox-conv',
-        value: trimmed,
-      };
-    }
-  }
-
-  const jwtMatch = trimmed.match(JWT_RE);
-  if (jwtMatch) {
-    return {
-      kind: 'jwt',
-      label: 'JWT token in clipboard',
-      actionLabel: 'Decode JWT',
-      tab: 'toolbox-jwt',
-      value: jwtMatch[1],
-    };
-  }
-
-  const svgMatch = trimmed.match(SVG_RE);
-  if (svgMatch) {
-    const svg = svgMatch[1];
-    return {
-      kind: 'svg',
-      label: 'SVG icon in clipboard',
-      actionLabel: 'Open SVG Studio',
-      tab: 'svg-color-studio',
-      value: svg,
-      svgDataUri: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`,
-    };
-  }
-
-  if (CURL_RE.test(trimmed)) {
-    return {
-      kind: 'curl',
-      label: 'cURL command in clipboard',
-      actionLabel: 'Analyze cURL',
-      tab: 'har-curl-analyzer',
-      value: trimmed,
-    };
-  }
-
-  if (
-    (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
-    (trimmed.startsWith('[') && trimmed.endsWith(']'))
-  ) {
-    try {
-      JSON.parse(trimmed);
-      return {
-        kind: 'json',
-        label: 'JSON payload in clipboard',
-        actionLabel: 'Open JSON Tool',
-        tab: 'json',
-        value: trimmed,
-      };
-    } catch {
-      // not valid JSON
-    }
-  }
-
-  return null;
-}
+import { detectClipboardPayload, type DetectedClipboardItem } from './clipboardDetectorUtils';
 
 export function ClipboardDetector({
   onOpenTool,
@@ -177,6 +73,10 @@ export function ClipboardDetector({
       ) : detected.kind === 'timestamp' ? (
         <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-sky-500/15 text-sky-400">
           <Clock className="h-4 w-4" />
+        </div>
+      ) : detected.kind === 'stack' ? (
+        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-rose-500/15 text-rose-400">
+          <Bug className="h-4 w-4" />
         </div>
       ) : detected.kind === 'curl' ? (
         <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-indigo-500/15 text-indigo-400">

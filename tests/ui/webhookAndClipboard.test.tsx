@@ -8,7 +8,7 @@ const h = createTestHarness(env);
 
 const { ToastProvider } = await import('../../src/client/components/ToastProvider.js');
 const { ContextMenuProvider } = await import('../../src/client/components/ContextMenuProvider.js');
-const { detectClipboardPayload } = await import('../../src/client/components/ClipboardDetector.js');
+const { detectClipboardPayload } = await import('../../src/client/components/clipboardDetectorUtils.js');
 const { CommandPalette } = await import('../../src/client/components/CommandPalette.js');
 const { ImageCompressorPanel } = await import('../../src/client/tools/image-compressor/index.js');
 const { QrStudioPanel } = await import('../../src/client/tools/qr-studio/index.js');

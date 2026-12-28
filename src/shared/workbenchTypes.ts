@@ -14,6 +14,8 @@ export type WorkbenchTabId =
   | 'qr-studio'
   | 'toolbox-jwt'
   | 'toolbox-conv'
+  | 'json-to-sql'
+  | 'stack-trace-analyzer'
   | 'toolbox';
 
 export interface JsonQueryResult {

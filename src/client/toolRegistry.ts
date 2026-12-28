@@ -1,6 +1,7 @@
 import {
   Activity,
   Braces,
+  Bug,
   CheckSquare,
   Chrome,
   Code2,
@@ -45,6 +46,7 @@ export type UnifiedToolCategory =
   | 'API & Protocols'
   | 'Automation & Testing'
   | 'Servers, Mocks & Cloud'
+  | 'SQL & Database'
   | 'Architecture & Docs'
   | 'JSON & Data'
   | 'Files, Diff & Git'
@@ -66,6 +68,7 @@ export const UNIFIED_CATEGORIES: UnifiedToolCategory[] = [
   'API & Protocols',
   'Automation & Testing',
   'Servers, Mocks & Cloud',
+  'SQL & Database',
   'JSON & Data',
   'Files, Diff & Git',
   'Architecture & Docs',
@@ -295,7 +298,7 @@ export const UNIFIED_TOOLS: UnifiedToolDef[] = [
   },
   {
     id: 'json',
-    label: 'JSON → Code',
+    label: 'JSON \u2192 Code',
     railLabel: 'CodeGen',
     desc: 'Generate C#, TS, Python, Go, Java, SQL & YAML',
     category: 'JSON & Data',
@@ -356,7 +359,7 @@ export const UNIFIED_TOOLS: UnifiedToolDef[] = [
     label: 'Database Table Designer',
     railLabel: 'Tables',
     desc: 'Design SQL tables, relationships, JOIN queries & ER diagrams',
-    category: 'JSON & Data',
+    category: 'SQL & Database',
     route: 'tools/table-designer',
     icon: Table,
     featureKey: 'tableDesigner',
@@ -428,6 +431,28 @@ export const UNIFIED_TOOLS: UnifiedToolDef[] = [
     category: 'Files, Diff & Git',
     route: 'tools/git-helper',
     icon: GitBranch,
+  },
+
+  {
+    id: 'json-to-sql',
+    label: 'JSON to SQL Insert',
+    railLabel: 'JSON\u2192SQL',
+    desc: 'Map JSON arrays to multi-dialect SQL INSERTs & bulk dummy data',
+    category: 'SQL & Database',
+    route: 'tools/json-to-sql',
+    icon: Database,
+    keywords: ['json-to-sql', 'json to sql insert', 'insert', 'bulk', 'sql', 'seed', 'mapping'],
+  },
+
+  {
+    id: 'stack-trace-analyzer',
+    label: 'Stack Trace Analyzer',
+    railLabel: 'StackTrace',
+    desc: 'Parse JS, .NET, Java, Python & Go traces to pinpoint root cause',
+    category: 'Patterns & Security',
+    route: 'tools/stack-trace-analyzer',
+    icon: Bug,
+    keywords: ['stack', 'trace', 'error', 'exception', 'crash', 'traceback', 'panic', 'debug'],
   },
 
   // Patterns & Security
