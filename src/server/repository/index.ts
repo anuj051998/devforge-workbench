@@ -37,3 +37,4 @@ export {
 export { JsonToSqlRepository, jsonToSqlRepository } from './JsonToSqlRepository.js';
 export { StackTraceAnalyzerRepository, stackTraceAnalyzerRepository } from './StackTraceAnalyzerRepository.js';
 export { ImageColorPickerRepository, imageColorPickerRepository } from './ImageColorPickerRepository.js';
+export { TimezoneConverterRepository, timezoneConverterRepository } from './TimezoneConverterRepository.js';

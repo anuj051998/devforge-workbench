@@ -1,4 +1,4 @@
-﻿import {
+import {
   Download,
   FileImage,
   FileText,
@@ -19,6 +19,7 @@ import {
   useEditorFindShortcut,
 } from '../../components/EditorFindReplaceBar';
 import { ResizableSplit } from '../../components/ResizableSplit';
+import { CollapsibleSidePanel } from '../../components/shared/CollapsibleSidePanel';
 import { useEffect, useRef, useState } from 'react';
 import type { ApiFlow, ProjectData } from '../../../shared/types';
 import type { SavedDiagram } from '../../../shared/workbenchTypes';
@@ -285,11 +286,8 @@ export function DiagramStudio({
   return (
     <div className="flex flex-1 overflow-hidden">
       {/* Left Saved Diagrams Panel */}
-      <aside className="flex w-60 shrink-0 flex-col border-r border-zinc-800 bg-zinc-950 p-3">
-        <div className="mb-2 flex items-center justify-between">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-            Saved Diagrams
-          </span>
+      <CollapsibleSidePanel title="Saved Diagrams" widthClass="w-60" className="p-3">
+        <div className="mb-2 flex items-center justify-end">
           <button
             type="button"
             onClick={() => {
@@ -389,7 +387,7 @@ export function DiagramStudio({
             </div>
           )}
         </div>
-      </aside>
+      </CollapsibleSidePanel>
 
       {/* Editor + Live SVG Canvas */}
       <div className="flex flex-1 flex-col overflow-hidden">

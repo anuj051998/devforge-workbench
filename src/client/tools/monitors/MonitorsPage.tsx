@@ -2,6 +2,9 @@ import { Activity, CheckCircle2, Play, Plus, Trash2, XCircle } from 'lucide-reac
 import { useEffect, useState } from 'react';
 import type { ApiFlow, MonitorConfig, MonitorRunRecord, ProjectData } from '../../../shared/types';
 import { api } from '../../api';
+import type { ToolHistoryItem } from '../../api/toolHistoryApi';
+import { RunComparisonModal } from '../../components/shared/RunComparisonModal';
+import { RunHistorySidebar } from '../../components/shared/RunHistorySidebar';
 import { ToggleSwitch } from '../../components/shared/ToggleSwitch';
 import { InfoHint } from '../../components/shared/InfoHint';
 import { AppSelect } from '../../components/shared/ui';
@@ -12,6 +15,12 @@ export function MonitorsPage({ project }: { project: ProjectData }) {
   const [runs, setRuns] = useState<MonitorRunRecord[]>([]);
   const [flows, setFlows] = useState<ApiFlow[]>([]);
   const [monFilter, setMonFilter] = useState('');
+  const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
+  const [activeHistoryId, setActiveHistoryId] = useState<string | null>(null);
+  const [compareRuns, setCompareRuns] = useState<{
+    baseline: ToolHistoryItem<{ monitorName?: string; folderPath?: string }, MonitorRunRecord>;
+    target: ToolHistoryItem<{ monitorName?: string; folderPath?: string }, MonitorRunRecord>;
+  } | null>(null);
   const { notify } = useToast();
 
   useEffect(() => {
@@ -56,8 +65,37 @@ export function MonitorsPage({ project }: { project: ProjectData }) {
   };
 
   return (
-    <div className="flex flex-1 flex-col overflow-y-auto bg-zinc-950 p-6 text-xs">
-      <div className="flex w-full flex-col gap-5">
+    <div className="flex flex-1 min-h-0 overflow-hidden bg-zinc-950 text-xs">
+      <RunHistorySidebar<{ monitorName?: string; folderPath?: string }, MonitorRunRecord>
+        tool="monitor"
+        title="Monitor History"
+        widthClass="w-72"
+        refreshKey={historyRefreshKey}
+        activeId={activeHistoryId}
+        filterFn={(item) =>
+          !item.request?.folderPath || item.request.folderPath === project.folderPath
+        }
+        onSelectRun={(item) => {
+          setActiveHistoryId(item.id);
+          if (item.response) {
+            notify(
+              `${item.summary} (${item.response.durationMs}ms)`,
+              item.response.ok ? 'success' : 'error'
+            );
+          }
+        }}
+        onCompareRuns={(baseline, target) => setCompareRuns({ baseline, target })}
+        renderMeta={(item) =>
+          item.response ? (
+            <span className={item.response.ok ? 'text-emerald-400' : 'text-rose-400'}>
+              {item.response.ok ? 'PASS' : 'FAIL'} · {item.response.durationMs}ms
+            </span>
+          ) : null
+        }
+      />
+
+      <div className="flex min-w-0 flex-1 flex-col overflow-y-auto p-6">
+        <div className="flex w-full flex-col gap-5">
         <div className="flex items-center justify-between border-b border-zinc-800 pb-4">
           <div className="flex items-center gap-2.5">
             <Activity className="h-5 w-5 text-emerald-400" />
@@ -197,6 +235,7 @@ export function MonitorsPage({ project }: { project: ProjectData }) {
                     onClick={async () => {
                       const res = await api.runMonitorOnce(project.folderPath, m);
                       setRuns(res.runs);
+                      setHistoryRefreshKey((k) => k + 1);
                       notify(
                         `${m.name}: ${res.record.summary}`,
                         res.record.ok ? 'success' : 'error'
@@ -258,6 +297,43 @@ export function MonitorsPage({ project }: { project: ProjectData }) {
           )}
         </div>
       </div>
+      </div>
+
+      {compareRuns && (
+        <RunComparisonModal
+          open={Boolean(compareRuns)}
+          onClose={() => setCompareRuns(null)}
+          title="Monitor Run Comparison"
+          baseline={compareRuns.baseline}
+          target={compareRuns.target}
+          metrics={[
+            {
+              label: 'Duration',
+              baseVal: compareRuns.baseline.response.durationMs,
+              targetVal: compareRuns.target.response.durationMs,
+              unit: 'ms',
+              higherIsBetter: false,
+            },
+            {
+              label: 'Status (1=Pass, 0=Fail)',
+              baseVal: compareRuns.baseline.response.ok ? 1 : 0,
+              targetVal: compareRuns.target.response.ok ? 1 : 0,
+              higherIsBetter: true,
+            },
+          ]}
+        >
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-3 text-xs [html.light_&]:border-slate-200 [html.light_&]:bg-slate-50">
+              <div className="font-semibold text-zinc-400">Run A Details</div>
+              <div className="mt-1 font-mono text-[11px]">{compareRuns.baseline.response.summary}</div>
+            </div>
+            <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-3 text-xs [html.light_&]:border-slate-200 [html.light_&]:bg-slate-50">
+              <div className="font-semibold text-zinc-400">Run B Details</div>
+              <div className="mt-1 font-mono text-[11px]">{compareRuns.target.response.summary}</div>
+            </div>
+          </div>
+        </RunComparisonModal>
+      )}
     </div>
   );
 }

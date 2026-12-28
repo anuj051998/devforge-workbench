@@ -46,6 +46,12 @@ import type {
 import type { ToolsSeed } from '../shared/workbenchTypes';
 import type { WorkbenchTabId } from '../shared/workbenchTypes';
 import { api } from './api';
+import { getUiSession, saveUiSession } from './api/toolHistoryApi';
+import {
+  exportAllToolState,
+  hydrateAllToolState,
+  subscribeAllToolState,
+} from './state/toolStateStore';
 const CollectionEditor = lazy(() =>
   import('./components/CollectionEditor').then((m) => ({ default: m.CollectionEditor }))
 );
@@ -675,23 +681,43 @@ export function App() {
         setProject(data.project);
         setHistory(data.history);
         let restored = false;
+        const sessionKey = `ui_session:${data.project.folderPath}`;
         try {
-          const rawSession = localStorage.getItem(
-            `devforge.session.${data.project.folderPath}`
-          );
-          if (rawSession) {
-            const parsed = JSON.parse(rawSession) as {
-              tabs?: WorkspaceTab[];
-              activeTabId?: string | null;
-            };
-            if (Array.isArray(parsed.tabs) && parsed.tabs.length > 0) {
-              setTabs(parsed.tabs);
-              setActiveTabId(parsed.activeTabId ?? parsed.tabs[0].tabId);
-              restored = true;
-            }
+          const dbSession = await getUiSession<{
+            tabs?: WorkspaceTab[];
+            activeTabId?: string | null;
+            toolState?: Record<string, unknown>;
+          }>(sessionKey);
+          if (dbSession?.toolState && typeof dbSession.toolState === 'object') {
+            hydrateAllToolState(dbSession.toolState);
+          }
+          if (Array.isArray(dbSession?.tabs) && dbSession.tabs.length > 0) {
+            setTabs(dbSession.tabs);
+            setActiveTabId(dbSession.activeTabId ?? dbSession.tabs[0].tabId);
+            restored = true;
           }
         } catch {
-          // ignore malformed session storage
+          // ignore initial session fetch error
+        }
+        if (!restored) {
+          try {
+            const rawSession = localStorage.getItem(
+              `devforge.session.${data.project.folderPath}`
+            );
+            if (rawSession) {
+              const parsed = JSON.parse(rawSession) as {
+                tabs?: WorkspaceTab[];
+                activeTabId?: string | null;
+              };
+              if (Array.isArray(parsed.tabs) && parsed.tabs.length > 0) {
+                setTabs(parsed.tabs);
+                setActiveTabId(parsed.activeTabId ?? parsed.tabs[0].tabId);
+                restored = true;
+              }
+            }
+          } catch {
+            // ignore malformed session storage
+          }
         }
         if (!restored) {
           const firstReq = data.project.collections[0]?.requests[0];
@@ -736,23 +762,31 @@ export function App() {
 
   const activeTab = tabs.find((t) => t.tabId === activeTabId) ?? null;
 
-  // Persist open workspace tabs per project folder
+  // Persist open workspace tabs & toolStateStore to SQLite per project folder (debounced)
+  const [toolStateTick, setToolStateTick] = useState(0);
+  useEffect(() => {
+    return subscribeAllToolState(() => setToolStateTick((t) => t + 1));
+  }, []);
+
   useEffect(() => {
     if (!project?.folderPath || tabs.length === 0) return;
-    try {
+    const sessionKey = `ui_session:${project.folderPath}`;
+    const timer = setTimeout(() => {
       const compactTabs = tabs.map((t) =>
         t.tabType === 'request'
           ? { ...t, response: null, previousResponse: null }
           : t
       );
-      localStorage.setItem(
-        `devforge.session.${project.folderPath}`,
-        JSON.stringify({ tabs: compactTabs, activeTabId })
-      );
-    } catch {
-      // ignore storage quota errors
-    }
-  }, [project?.folderPath, tabs, activeTabId]);
+      void saveUiSession(sessionKey, {
+        tabs: compactTabs,
+        activeTabId,
+        toolState: exportAllToolState(),
+      }).catch(() => {
+        // ignore background save error
+      });
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [project?.folderPath, tabs, activeTabId, toolStateTick]);
 
   const handleSaveVarToEnv = useCallback(
     async (varName: string, value: string) => {

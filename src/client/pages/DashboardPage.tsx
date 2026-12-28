@@ -1,5 +1,5 @@
 import { BarChart3, Download, Play } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { CollectionBenchmarkResult, ProjectData } from '../../shared/types';
 import { api } from '../api';
 import { methodColor } from '../components/Sidebar';
@@ -14,6 +14,12 @@ function formatBytes(bytes: number): string {
 
 export function DashboardPage({ project }: { project: ProjectData }) {
   const [collectionId, setCollectionId] = useState(project.collections[0]?.id ?? '');
+
+  useEffect(() => {
+    if (!collectionId || !project.collections.some((c) => c.id === collectionId)) {
+      setCollectionId(project.collections[0]?.id ?? '');
+    }
+  }, [project.collections, collectionId]);
   const [iterations, setIterations] = useState(3);
   const [concurrency, setConcurrency] = useState(2);
   const [running, setRunning] = useState(false);

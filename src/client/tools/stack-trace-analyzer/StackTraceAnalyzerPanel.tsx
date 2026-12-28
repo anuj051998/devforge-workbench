@@ -4,15 +4,14 @@ import {
   Check,
   Copy,
   FileWarning,
-  Plus,
-  Trash2,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ResizableSplit } from '../../components/ResizableSplit';
 import { useToast } from '../../components/ToastProvider';
-import { CollapsibleSidePanel } from '../../components/shared/CollapsibleSidePanel';
-import { LoadingSpinner } from '../../components/shared/LoadingSpinner';
-import { Badge, Button, Input, ScrollArea, TextArea } from '../../components/shared/ui';
+import { EmptyState } from '../../components/shared/EmptyState';
+import { SavedItemsSidebar } from '../../components/shared/SavedItemsSidebar';
+import { ToolHeader } from '../../components/shared/ToolHeader';
+import { Badge, Button, ScrollArea, TextArea } from '../../components/shared/ui';
 import { useClipboard } from '../../hooks';
 import { analyzeStackTrace, type StackLanguage } from './stackTraceParser';
 
@@ -169,104 +168,76 @@ export function StackTraceAnalyzerPanel({
 
   return (
     <div className="flex flex-1 min-h-0 overflow-hidden bg-zinc-950 text-zinc-100">
-      <CollapsibleSidePanel title="Saved Traces" widthClass="w-60">
-        <div className="space-y-2 border-b border-zinc-800 p-2.5 text-xs">
-          <Input
-            value={saveName}
-            onChange={(e) => setSaveName(e.target.value)}
-            placeholder="Label (optional)..."
-          />
-          <Button size="sm" className="w-full" onClick={() => void handleSave()}>
-            <Plus className="h-3.5 w-3.5" />
-            Save Trace
-          </Button>
-        </div>
-        <ScrollArea className="flex-1 p-2">
-          {loading ? (
-            <LoadingSpinner label="Loading..." />
-          ) : saved.length === 0 ? (
-            <div className="p-4 text-center text-xs text-zinc-500">No saved traces yet.</div>
-          ) : (
-            <div className="space-y-1.5">
-              {saved.map((item) => (
-                <div
-                  key={item.id}
-                  onClick={() => setInput(item.payload)}
-                  className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-zinc-900/50 px-2.5 py-2 text-xs hover:bg-zinc-900"
-                >
-                  <span className="truncate font-medium">{item.name}</span>
-                  <button
-                    type="button"
-                    onClick={async (e) => {
-                      e.stopPropagation();
-                      await fetch(`/api/stack-trace-analyzer/items/${encodeURIComponent(item.id)}`, {
-                        method: 'DELETE',
-                      });
-                      setSaved((prev) => prev.filter((x) => x.id !== item.id));
-                    }}
-                    className="rounded p-1 text-zinc-500 hover:bg-zinc-800 hover:text-rose-400"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </ScrollArea>
-      </CollapsibleSidePanel>
+      <SavedItemsSidebar
+        title="Saved Traces"
+        items={saved}
+        loading={loading}
+        nameValue={saveName}
+        onNameChange={setSaveName}
+        namePlaceholder="Label (optional)..."
+        saveLabel="Save Trace"
+        emptyText="No saved traces yet."
+        onSave={() => void handleSave()}
+        onSelect={(item) => setInput(item.payload)}
+        onDelete={async (id) => {
+          await fetch(`/api/stack-trace-analyzer/items/${encodeURIComponent(id)}`, {
+            method: 'DELETE',
+          });
+          setSaved((prev) => prev.filter((x) => x.id !== id));
+        }}
+      />
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 bg-zinc-900/50 px-4 py-2.5">
-          <div className="flex items-center gap-2">
-            <Bug className="h-4 w-4 text-rose-400" />
-            <span className="text-sm font-semibold">Stack Trace Analyzer</span>
-            <Badge variant="primary" className="uppercase text-[10px]">
-              {analysis.language}
-            </Badge>
-            <Badge variant="neutral" className="text-[10px]">
-              {analysis.appFrames.length} app / {analysis.frames.length} total frames
-            </Badge>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            <select
-              value={selectedLang}
-              onChange={(e) => void handleLanguageChange(e.target.value as StackLanguage | 'auto')}
-              aria-label="Stack trace language"
-              className="h-7 rounded-md border border-zinc-800 bg-zinc-900 px-2 text-xs text-zinc-200"
-            >
-              {LANGUAGE_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-            {Object.entries(SAMPLES).map(([name, sample]) => (
-              <Button
-                key={name}
-                size="sm"
-                variant="ghost"
-                onClick={() => setInput(sample)}
+        <ToolHeader
+          icon={Bug}
+          iconClassName="text-rose-400"
+          title="Stack Trace Analyzer"
+          badges={
+            <>
+              <Badge variant="primary" className="uppercase text-[10px]">
+                {analysis.language}
+              </Badge>
+              <Badge variant="neutral" className="text-[10px]">
+                {analysis.appFrames.length} app / {analysis.frames.length} total frames
+              </Badge>
+            </>
+          }
+          actions={
+            <>
+              <select
+                value={selectedLang}
+                onChange={(e) => void handleLanguageChange(e.target.value as StackLanguage | 'auto')}
+                aria-label="Stack trace language"
+                className="h-7 rounded-md border border-zinc-800 bg-zinc-900 px-2 text-xs text-zinc-200"
               >
-                {name}
+                {LANGUAGE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              {Object.entries(SAMPLES).map(([name, sample]) => (
+                <Button key={name} size="sm" variant="ghost" onClick={() => setInput(sample)}>
+                  {name}
+                </Button>
+              ))}
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() =>
+                  void copy(markdownReport, { key: 'md', toastMessage: 'Copied analysis summary' })
+                }
+              >
+                {copiedKey === 'md' ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-400" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+                Copy Summary
               </Button>
-            ))}
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() =>
-                void copy(markdownReport, { key: 'md', toastMessage: 'Copied analysis summary' })
-              }
-            >
-              {copiedKey === 'md' ? (
-                <Check className="h-3.5 w-3.5 text-emerald-400" />
-              ) : (
-                <Copy className="h-3.5 w-3.5" />
-              )}
-              Copy Summary
-            </Button>
-          </div>
-        </div>
+            </>
+          }
+        />
 
         <ResizableSplit
           defaultRatio={42}
@@ -296,9 +267,12 @@ export function StackTraceAnalyzerPanel({
           right={
             <ScrollArea className="h-full p-4">
             {!input.trim() ? (
-              <div className="flex h-48 items-center justify-center text-xs text-zinc-500">
-                Paste a stack trace on the left to extract the root cause and exact file/line to check.
-              </div>
+              <EmptyState
+                icon={Bug}
+                title="No Stack Trace Provided"
+                description="Paste a stack trace on the left to extract the root cause, files involved, and exact line numbers to check."
+                className="h-48"
+              />
             ) : (
               <div className="space-y-4">
                 {/* Error Header */}

@@ -1,4 +1,4 @@
-﻿import {
+import {
   ArrowLeft,
   ArrowLeftRight,
   ArrowRight,
@@ -1651,6 +1651,7 @@ export function FolderComparePanel({
                             value={leftDraft}
                             onChange={setLeftDraft}
                             language={detectLanguage(fileDiff.relativePath)}
+                            fullHeight
                             className="h-full min-h-[280px]"
                           />
                         </div>
@@ -1678,6 +1679,7 @@ export function FolderComparePanel({
                             value={rightDraft}
                             onChange={setRightDraft}
                             language={detectLanguage(fileDiff.relativePath)}
+                            fullHeight
                             className="h-full min-h-[280px]"
                           />
                         </div>

@@ -7,6 +7,9 @@ export interface FieldMapping {
   enabled: boolean;
   sqlType: SqlColType;
   fallbackExpr: string;
+  valueMode?: 'json' | 'default' | 'increment';
+  incrementStart?: number;
+  incrementStep?: number;
 }
 
 export function toSnakeCase(s: string): string {
@@ -61,9 +64,19 @@ export function flattenKeys(obj: Record<string, unknown>, prefix = '', depth = 0
   return keys;
 }
 
+function formatFallback(expr: string, sqlType: SqlColType): string {
+  const t = expr.trim();
+  if (!t || /^null$/i.test(t)) return 'NULL';
+  if (/^(true|false|current_timestamp|current_date)$/i.test(t)) return t.toUpperCase();
+  if (/^[a-z_][a-z0-9_]*\s*\(.*\)$/i.test(t)) return t; // SQL function call e.g. NOW(), UUID()
+  if (/^'.*'$/.test(t)) return t; // already single-quoted
+  if (sqlType === 'INT' || sqlType === 'DECIMAL(10,2)' || /^-?\d+(\.\d+)?$/.test(t)) return t;
+  return `'${t.replace(/'/g, "''")}'`;
+}
+
 function sqlLiteral(val: unknown, mapping: FieldMapping, dialect: SqlDialect): string {
   if (val === undefined || val === null) {
-    return mapping.fallbackExpr.trim() || 'NULL';
+    return formatFallback(mapping.fallbackExpr, mapping.sqlType);
   }
   if (mapping.sqlType === 'BOOLEAN') {
     const b = Boolean(val);
@@ -106,8 +119,19 @@ export function generateInsertSql(options: {
 
   for (let i = 0; i < options.rows.length; i += size) {
     const chunk = options.rows.slice(i, i + size);
-    const valuesSql = chunk.map((row) => {
-      const vals = active.map((m) => sqlLiteral(getByPath(row, m.sourcePath), m, options.dialect));
+    const valuesSql = chunk.map((row, chunkIdx) => {
+      const globalIdx = i + chunkIdx;
+      const vals = active.map((m) => {
+        if (m.valueMode === 'increment') {
+          const start = Number.isFinite(m.incrementStart) ? Number(m.incrementStart) : 1;
+          const step = Number.isFinite(m.incrementStep) ? Number(m.incrementStep) : 1;
+          return sqlLiteral(start + globalIdx * step, m, options.dialect);
+        }
+        if (m.valueMode === 'default') {
+          return sqlLiteral(null, m, options.dialect);
+        }
+        return sqlLiteral(getByPath(row, m.sourcePath), m, options.dialect);
+      });
       return `  (${vals.join(', ')})`;
     });
     lines.push(`INSERT INTO ${tbl} (${colsSql})\nVALUES\n${valuesSql.join(',\n')};`);

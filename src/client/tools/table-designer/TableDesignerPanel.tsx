@@ -1,12 +1,9 @@
 import {
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   Code2,
   Copy,
   Download,
   Eye,
-  FolderOpen,
   GitFork,
   GripVertical,
   KeyRound,
@@ -21,6 +18,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ProjectData } from '../../../shared/types';
 import { ResizableSplit } from '../../components/ResizableSplit';
+import { CollapsibleSidePanel } from '../../components/shared/CollapsibleSidePanel';
 import { useToast } from '../../components/ToastProvider';
 import { useClipboard } from '../../hooks/useClipboard';
 import { usePersistedToolState } from '../../state/toolStateStore';
@@ -802,21 +800,17 @@ export function TableDesignerPanel({ project }: { project?: ProjectData }) {
       )}
 
       <div className="flex flex-1 overflow-hidden">
-        {sidebarOpen && (
-          <aside className="relative flex w-56 shrink-0 flex-col border-r border-zinc-800 bg-zinc-900/40 [html.light_&]:border-slate-200 [html.light_&]:bg-white">
-            <div className="flex items-center justify-between border-b border-zinc-800 px-3 py-2 [html.light_&]:border-slate-200">
-              <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-300 [html.light_&]:text-slate-700">
-                <FolderOpen className="h-3.5 w-3.5 text-indigo-400" /> Diagrams
-              </span>
-              <button
-                type="button"
-                onClick={handleNewDiagram}
-                className="flex items-center gap-1 rounded bg-indigo-600/20 px-2 py-0.5 text-[11px] font-medium text-indigo-300 hover:bg-indigo-600/30 [html.light_&]:bg-indigo-50 [html.light_&]:text-indigo-700 [html.light_&]:hover:bg-indigo-100"
-              >
-                <Plus className="h-3 w-3" /> New
-              </button>
-            </div>
-            <div className="flex-1 space-y-1 overflow-y-auto p-2">
+        <CollapsibleSidePanel title="Diagrams" widthClass="w-56">
+          <div className="flex items-center justify-end border-b border-zinc-800 px-3 py-1.5 [html.light_&]:border-slate-200">
+            <button
+              type="button"
+              onClick={handleNewDiagram}
+              className="flex items-center gap-1 rounded bg-indigo-600/20 px-2 py-0.5 text-[11px] font-medium text-indigo-300 hover:bg-indigo-600/30 [html.light_&]:bg-indigo-50 [html.light_&]:text-indigo-700 [html.light_&]:hover:bg-indigo-100"
+            >
+              <Plus className="h-3 w-3" /> New
+            </button>
+          </div>
+          <div className="flex-1 space-y-1 overflow-y-auto p-2">
               {savedSchemas.length === 0 ? (
                 <div className="px-2 py-4 text-center text-[11px] text-zinc-500">
                   No saved diagrams yet. Click <strong>Save Schema</strong> to persist.
@@ -865,30 +859,7 @@ export function TableDesignerPanel({ project }: { project?: ProjectData }) {
                 })
               )}
             </div>
-            <button
-              type="button"
-              onClick={() => setSidebarOpen(false)}
-              title="Collapse sidebar"
-              aria-label="Collapse sidebar"
-              className="absolute -right-2.5 top-1/2 z-30 flex h-9 w-4 -translate-y-1/2 items-center justify-center rounded border border-zinc-700 bg-zinc-900 text-zinc-400 shadow hover:bg-indigo-600 hover:text-white [html.light_&]:border-slate-300 [html.light_&]:bg-white [html.light_&]:text-slate-600 [html.light_&]:hover:bg-indigo-600 [html.light_&]:hover:text-white"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" />
-            </button>
-          </aside>
-        )}
-        {!sidebarOpen && (
-          <div className="relative flex w-1.5 shrink-0 items-center justify-center border-r border-zinc-800 bg-zinc-900/50 [html.light_&]:border-slate-200 [html.light_&]:bg-slate-100">
-            <button
-              type="button"
-              onClick={() => setSidebarOpen(true)}
-              title="Expand sidebar"
-              aria-label="Expand sidebar"
-              className="absolute left-0 z-30 flex h-9 w-4 items-center justify-center rounded-r border border-l-0 border-zinc-700 bg-zinc-900 text-zinc-400 shadow hover:bg-indigo-600 hover:text-white [html.light_&]:border-slate-300 [html.light_&]:bg-white [html.light_&]:text-slate-600 [html.light_&]:hover:bg-indigo-600 [html.light_&]:hover:text-white"
-            >
-              <ChevronRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        )}
+        </CollapsibleSidePanel>
 
       <ResizableSplit
         defaultRatio={58}

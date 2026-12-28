@@ -29,9 +29,11 @@ import type {
   ProjectData,
 } from '../../../shared/types';
 import { api } from '../../api';
+import { recordToolHistory } from '../../api/toolHistoryApi';
 import { ToggleSettingRow } from '../../components/shared/ToggleSwitch';
 import { InfoHint } from '../../components/shared/InfoHint';
 import { CollapsibleSidePanel } from '../../components/shared/CollapsibleSidePanel';
+import { ToolHistoryDrawer } from '../../components/shared/ToolHistoryDrawer';
 import { CodeEditor } from '../../components/CodeEditor';
 import { ConfirmDialog } from '../../components/Dialogs';
 import { JsonHighlight } from '../../components/JsonHighlight';
@@ -322,6 +324,12 @@ export function FlowsPage({
           setToolState('flows', 'runResult', ev.result);
           setToolState('flows', 'runningStepIds', []);
           setToolState('flows', 'runningStepLabel', '');
+          void recordToolHistory(
+            'api-flow',
+            `${flowToRun.name} · ${ev.result.ok ? 'Passed' : 'Failed'} (${ev.result.totalDurationMs}ms)`,
+            { flowId: flowToRun.id, flowName: flowToRun.name, folderPath: project.folderPath },
+            ev.result
+          ).catch(() => {});
           notify(
             ev.result.ok
               ? `Flow "${flowToRun.name}" passed (${ev.result.totalDurationMs}ms)`
@@ -610,6 +618,15 @@ export function FlowsPage({
               <Save className="h-3.5 w-3.5" />
               Save
             </button>
+            <ToolHistoryDrawer
+              tool="api-flow"
+              onSelect={(item) => {
+                if (item.response) {
+                  setRunResult(item.response as FlowRunResult);
+                  notify(`Loaded flow run: ${item.summary}`, 'info');
+                }
+              }}
+            />
             {onVisualizeFlow && (
               <button
                 type="button"

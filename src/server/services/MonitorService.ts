@@ -8,7 +8,7 @@ export class MonitorService {
     const { getMonitorRuns, getMonitors } = await import('../monitorManager.js');
     return {
       monitors: await getMonitors(folderPath),
-      runs: getMonitorRuns(),
+      runs: await getMonitorRuns(),
     };
   }
 
@@ -23,7 +23,7 @@ export class MonitorService {
   ): Promise<{ record: MonitorRunRecord; runs: MonitorRunRecord[] }> {
     const { executeMonitorOnce, getMonitorRuns } = await import('../monitorManager.js');
     const record = await executeMonitorOnce(folderPath, monitor);
-    return { record, runs: getMonitorRuns() };
+    return { record, runs: await getMonitorRuns() };
   }
 
   async getRuns(): Promise<MonitorRunRecord[]> {

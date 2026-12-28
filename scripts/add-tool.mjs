@@ -270,12 +270,12 @@ fs.mkdirSync(clientToolDir, { recursive: true });
 const panelFile = path.join(clientToolDir, `${pascal}Panel.tsx`);
 fs.writeFileSync(
   panelFile,
-  `import { Plus, Sparkles, Trash2 } from 'lucide-react';
+  `import { Plus, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useToast } from '../../components/ToastProvider';
-import { CollapsibleSidePanel } from '../../components/shared/CollapsibleSidePanel';
-import { LoadingSpinner } from '../../components/shared/LoadingSpinner';
-import { Button, Input, ScrollArea, TextArea } from '../../components/shared/ui';
+import { SavedItemsSidebar } from '../../components/shared/SavedItemsSidebar';
+import { ToolHeader } from '../../components/shared/ToolHeader';
+import { Button, Input, TextArea } from '../../components/shared/ui';
 
 interface ${pascal}Item {
   id: string;
@@ -364,58 +364,49 @@ export function ${pascal}Panel() {
 
   return (
     <div className="flex flex-1 min-h-0 overflow-hidden bg-zinc-950 text-zinc-100">
-      <CollapsibleSidePanel title="Saved Items" widthClass="w-64">
-        <ScrollArea className="flex-1 p-2">
-          {loading ? (
-            <LoadingSpinner label="Loading..." />
-          ) : items.length === 0 ? (
-            <div className="p-4 text-center text-xs text-zinc-500">No saved items yet.</div>
-          ) : (
-            <div className="space-y-1.5">
-              {items.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-zinc-900/50 px-2.5 py-2 text-xs"
-                >
-                  <span className="truncate font-medium">{item.name}</span>
-                  <button
-                    type="button"
-                    onClick={() => void handleDelete(item.id)}
-                    className="rounded p-1 text-zinc-500 hover:bg-zinc-800 hover:text-rose-400"
-                    title="Delete"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </ScrollArea>
-      </CollapsibleSidePanel>
+      <SavedItemsSidebar
+        title="Saved Items"
+        widthClass="w-64"
+        items={items}
+        loading={loading}
+        nameValue={name}
+        onNameChange={setName}
+        namePlaceholder="Item name..."
+        saveLabel="Save Item"
+        emptyText="No saved items yet."
+        onSave={() => void handleCreate()}
+        onSelect={(item) => {
+          setName(item.name);
+          setPayload(item.payload);
+        }}
+        onDelete={handleDelete}
+      />
 
-      <div className="flex min-w-0 flex-1 flex-col gap-4 p-4">
-        <div className="flex items-center gap-2 border-b border-zinc-800 pb-3">
-          <Sparkles className="h-4 w-4 text-indigo-400" />
-          <h2 className="text-sm font-semibold">${label}</h2>
-        </div>
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <ToolHeader
+          icon={Sparkles}
+          title="${label}"
+        />
 
-        <div className="max-w-xl space-y-3 text-xs">
-          <Input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Item name..."
-          />
-          <TextArea
-            rows={6}
-            value={payload}
-            onChange={(e) => setPayload(e.target.value)}
-            placeholder="Input or configuration..."
-            className="font-mono text-xs"
-          />
-          <Button size="sm" onClick={() => void handleCreate()}>
-            <Plus className="h-3.5 w-3.5" />
-            Save Item
-          </Button>
+        <div className="flex-1 overflow-auto p-4">
+          <div className="max-w-xl space-y-3 text-xs">
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Item name..."
+            />
+            <TextArea
+              rows={6}
+              value={payload}
+              onChange={(e) => setPayload(e.target.value)}
+              placeholder="Input or configuration..."
+              className="font-mono text-xs"
+            />
+            <Button size="sm" onClick={() => void handleCreate()}>
+              <Plus className="h-3.5 w-3.5" />
+              Save Item
+            </Button>
+          </div>
         </div>
       </div>
     </div>

@@ -1,19 +1,22 @@
-﻿import {
+import {
   ChevronDown,
   ChevronRight,
   Copy,
   Eye,
+  GitFork,
+  ListTree,
   Search,
   Upload,
   Wand2,
 } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   EditorFindReplaceBar,
   useEditorFindShortcut,
 } from '../../components/EditorFindReplaceBar';
 import { ResizableSplit } from '../../components/ResizableSplit';
 import { useToast } from '../../components/ToastProvider';
+import { JsonNodeGraph } from './JsonNodeGraph';
 
 function countJsonStats(val: unknown): { nodes: number; maxDepth: number } {
   let nodes = 0;
@@ -165,12 +168,24 @@ function PreviewNode({
   );
 }
 
-export function JsonPreviewPanel() {
+export function JsonPreviewPanel({
+  seedJson,
+  seedKey,
+}: {
+  seedJson?: string;
+  seedKey?: number;
+} = {}) {
   const { notify } = useToast();
   const [input, setInput] = useState(
-    '{\n  "app": "DevForgeWorkbench",\n  "version": "1.0.0",\n  "features": ["HTTP", "Flows", "MCP", "Tools"],\n  "config": {\n    "offline": true,\n    "port": 4310,\n    "auth": { "type": "bearer", "expiresIn": 3600 }\n  }\n}'
+    seedJson ||
+      '{\n  "app": "DevForgeWorkbench",\n  "version": "1.0.0",\n  "features": ["HTTP", "Flows", "MCP", "Tools"],\n  "config": {\n    "offline": true,\n    "port": 4310,\n    "auth": { "type": "bearer", "expiresIn": 3600 }\n  }\n}'
   );
+
+  useEffect(() => {
+    if (seedJson) setInput(seedJson);
+  }, [seedJson, seedKey]);
   const [search, setSearch] = useState('');
+  const [viewMode, setViewMode] = useState<'tree' | 'nodes'>('tree');
   const [expandState, setExpandState] = useState<{ key: number; open: boolean }>({
     key: 0,
     open: true,
@@ -315,13 +330,51 @@ export function JsonPreviewPanel() {
           </div>
         }
         right={
-          <div className="flex h-full flex-col overflow-auto p-3">
+          <div className="flex h-full min-h-0 flex-col overflow-hidden p-3">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900/70 p-0.5 text-[11px] [html.light_&]:border-slate-200 [html.light_&]:bg-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('tree')}
+                  className={`flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition ${
+                    viewMode === 'tree'
+                      ? 'bg-indigo-600 text-white'
+                      : 'text-zinc-400 hover:text-zinc-200 [html.light_&]:text-slate-600'
+                  }`}
+                >
+                  <ListTree className="h-3.5 w-3.5" />
+                  Tree View
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('nodes')}
+                  className={`flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition ${
+                    viewMode === 'nodes'
+                      ? 'bg-indigo-600 text-white'
+                      : 'text-zinc-400 hover:text-zinc-200 [html.light_&]:text-slate-600'
+                  }`}
+                >
+                  <GitFork className="h-3.5 w-3.5" />
+                  Node Graph
+                </button>
+              </div>
+            </div>
+
             {error ? (
               <div className="rounded border border-rose-500/40 bg-rose-500/10 p-3 font-mono text-xs text-rose-300">
                 {error}
               </div>
+            ) : viewMode === 'nodes' ? (
+              <JsonNodeGraph
+                data={parsed}
+                searchLower={search.trim().toLowerCase()}
+                onCopyPath={(p) => {
+                  navigator.clipboard.writeText(p);
+                  notify(`Copied path ${p}`, 'success');
+                }}
+              />
             ) : (
-              <div className="rounded-lg border border-zinc-800 bg-zinc-900/30 p-3">
+              <div className="flex-1 overflow-auto rounded-lg border border-zinc-800 bg-zinc-900/30 p-3">
                 <PreviewNode
                   label="root"
                   value={parsed}

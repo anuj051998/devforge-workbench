@@ -16,12 +16,18 @@ export type FakeFieldType =
   | 'boolean'
   | 'date'
   | 'paragraph'
-  | 'enum';
+  | 'enum'
+  | 'default'
+  | 'increment';
 
 export interface FakeFieldSpec {
   name: string;
   type: FakeFieldType;
   options?: string;
+  defaultValue?: string;
+  incrementStart?: number;
+  incrementStep?: number;
+  incrementPrefix?: string;
 }
 
 export interface FakeGeneratePayload {
@@ -31,8 +37,25 @@ export interface FakeGeneratePayload {
   tableName?: string;
 }
 
-function generateFieldValue(spec: FakeFieldSpec): unknown {
+function parseScalarDefault(raw: string): unknown {
+  const t = raw.trim();
+  if (t === 'true') return true;
+  if (t === 'false') return false;
+  if (t === 'null') return null;
+  if (t !== '' && !Number.isNaN(Number(t))) return Number(t);
+  return raw;
+}
+
+function generateFieldValue(spec: FakeFieldSpec, rowIndex: number): unknown {
   switch (spec.type) {
+    case 'default':
+      return parseScalarDefault(spec.defaultValue ?? '');
+    case 'increment': {
+      const start = Number.isFinite(spec.incrementStart) ? Number(spec.incrementStart) : 1;
+      const step = Number.isFinite(spec.incrementStep) ? Number(spec.incrementStep) : 1;
+      const val = start + rowIndex * step;
+      return spec.incrementPrefix?.trim() ? `${spec.incrementPrefix.trim()}${val}` : val;
+    }
     case 'uuid':
       return faker.string.uuid();
     case 'fullName':
@@ -82,7 +105,7 @@ export class FakeDataService {
     for (let i = 0; i < count; i++) {
       const row: Record<string, unknown> = {};
       for (const f of fields) {
-        row[f.name.trim()] = generateFieldValue(f);
+        row[f.name.trim()] = generateFieldValue(f, i);
       }
       rows.push(row);
     }

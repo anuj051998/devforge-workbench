@@ -2,11 +2,36 @@ import { useCallback, useSyncExternalStore } from 'react';
 
 const stateMap = new Map<string, unknown>();
 const listeners = new Map<string, Set<() => void>>();
+const globalListeners = new Set<() => void>();
 
 function notifyKey(fullKey: string): void {
   const subs = listeners.get(fullKey);
-  if (!subs) return;
-  for (const cb of subs) cb();
+  if (subs) {
+    for (const cb of subs) cb();
+  }
+  for (const cb of globalListeners) cb();
+}
+
+export function subscribeAllToolState(cb: () => void): () => void {
+  globalListeners.add(cb);
+  return () => {
+    globalListeners.delete(cb);
+  };
+}
+
+export function exportAllToolState(): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of stateMap.entries()) {
+    out[k] = v;
+  }
+  return out;
+}
+
+export function hydrateAllToolState(snapshot: Record<string, unknown>): void {
+  for (const [fullKey, val] of Object.entries(snapshot)) {
+    stateMap.set(fullKey, val);
+    notifyKey(fullKey);
+  }
 }
 
 function subscribeKey(fullKey: string, cb: () => void): () => void {

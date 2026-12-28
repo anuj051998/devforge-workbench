@@ -9,9 +9,9 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ResizableSplit } from '../../components/ResizableSplit';
 import { useToast } from '../../components/ToastProvider';
-import { CollapsibleSidePanel } from '../../components/shared/CollapsibleSidePanel';
-import { LoadingSpinner } from '../../components/shared/LoadingSpinner';
-import { Button, Input, ScrollArea } from '../../components/shared/ui';
+import { SavedItemsSidebar } from '../../components/shared/SavedItemsSidebar';
+import { ToolHeader } from '../../components/shared/ToolHeader';
+import { Button, ScrollArea } from '../../components/shared/ui';
 import { useClipboard } from '../../hooks';
 import {
   extractDominantPalette,
@@ -26,7 +26,11 @@ interface SavedPalette {
   createdAt: string;
 }
 
-export function ImageColorPickerPanel() {
+export function ImageColorPickerPanel({
+  onCheckContrast,
+}: {
+  onCheckContrast?: (hex: string) => void;
+} = {}) {
   const { notify } = useToast();
   const { copiedKey, copy } = useClipboard(1200);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -218,92 +222,65 @@ export function ImageColorPickerPanel() {
 
   return (
     <div className="flex flex-1 min-h-0 overflow-hidden bg-zinc-950 text-zinc-100">
-      <CollapsibleSidePanel title="Saved Palettes" widthClass="w-60">
-        <div className="space-y-2 border-b border-zinc-800 p-2.5 text-xs">
-          <Input
-            value={paletteName}
-            onChange={(e) => setPaletteName(e.target.value)}
-            placeholder="Palette name..."
-          />
-          <Button size="sm" className="w-full" onClick={() => void handleSavePalette()}>
-            <Plus className="h-3.5 w-3.5" />
-            Save Palette
-          </Button>
-        </div>
-        <ScrollArea className="flex-1 p-2">
-          {loadingSaved ? (
-            <LoadingSpinner label="Loading..." />
-          ) : saved.length === 0 ? (
-            <div className="p-4 text-center text-xs text-zinc-500">No saved palettes yet.</div>
-          ) : (
-            <div className="space-y-1.5">
-              {saved.map((item) => (
-                <div
-                  key={item.id}
-                  onClick={() => {
-                    try {
-                      const cols = JSON.parse(item.payload) as PickedColor[];
-                      if (Array.isArray(cols) && cols.length > 0) {
-                        setPickedColors(cols);
-                        setActiveColor(cols[0]);
-                      }
-                    } catch {
-                      // ignore
-                    }
-                  }}
-                  className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-zinc-900/50 px-2.5 py-2 text-xs hover:bg-zinc-900"
-                >
-                  <span className="truncate font-medium">{item.name}</span>
-                  <button
-                    type="button"
-                    onClick={async (e) => {
-                      e.stopPropagation();
-                      await fetch(`/api/image-color-picker/items/${encodeURIComponent(item.id)}`, {
-                        method: 'DELETE',
-                      });
-                      setSaved((prev) => prev.filter((x) => x.id !== item.id));
-                    }}
-                    className="rounded p-1 text-zinc-500 hover:bg-zinc-800 hover:text-rose-400"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </ScrollArea>
-      </CollapsibleSidePanel>
+      <SavedItemsSidebar
+        title="Saved Palettes"
+        widthClass="w-60"
+        items={saved}
+        loading={loadingSaved}
+        nameValue={paletteName}
+        onNameChange={setPaletteName}
+        namePlaceholder="Palette name..."
+        saveLabel="Save Palette"
+        emptyText="No saved palettes yet."
+        onSave={() => void handleSavePalette()}
+        onSelect={(item) => {
+          try {
+            const cols = JSON.parse(item.payload) as PickedColor[];
+            if (Array.isArray(cols) && cols.length > 0) {
+              setPickedColors(cols);
+              setActiveColor(cols[0]);
+            }
+          } catch {
+            // ignore
+          }
+        }}
+        onDelete={async (id) => {
+          await fetch(`/api/image-color-picker/items/${encodeURIComponent(id)}`, {
+            method: 'DELETE',
+          });
+          setSaved((prev) => prev.filter((x) => x.id !== id));
+        }}
+      />
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 bg-zinc-900/50 px-4 py-2.5">
-          <div className="flex items-center gap-2">
-            <Pipette className="h-4 w-4 text-indigo-400" />
-            <span className="text-sm font-semibold">Image Color Picker</span>
-            <span className="text-xs text-zinc-400">({imageName})</span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Button size="sm" variant="secondary" onClick={() => void handleNativeEyeDropper()}>
-              <Pipette className="h-3.5 w-3.5" />
-              Screen Eyedropper
-            </Button>
-            <Button size="sm" onClick={() => fileRef.current?.click()}>
-              <Upload className="h-3.5 w-3.5" />
-              Upload Image
-            </Button>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) loadImageFile(f);
-                e.target.value = '';
-              }}
-            />
-          </div>
-        </div>
+        <ToolHeader
+          icon={Pipette}
+          title="Image Color Picker"
+          badges={<span className="text-xs text-zinc-400">({imageName})</span>}
+          actions={
+            <>
+              <Button size="sm" variant="secondary" onClick={() => void handleNativeEyeDropper()}>
+                <Pipette className="h-3.5 w-3.5" />
+                Screen Eyedropper
+              </Button>
+              <Button size="sm" onClick={() => fileRef.current?.click()}>
+                <Upload className="h-3.5 w-3.5" />
+                Upload Image
+              </Button>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) loadImageFile(f);
+                  e.target.value = '';
+                }}
+              />
+            </>
+          }
+        />
 
         <ResizableSplit
           defaultRatio={62}
@@ -352,7 +329,18 @@ export function ImageColorPickerPanel() {
               <div className="space-y-4 text-xs">
                 {/* Active Color */}
                 <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-3">
-                  <div className="mb-2 font-semibold text-zinc-300">Selected Color</div>
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="font-semibold text-zinc-300">Selected Color</span>
+                    {onCheckContrast && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => onCheckContrast(activeColor.hex)}
+                      >
+                        Check Contrast
+                      </Button>
+                    )}
+                  </div>
                   <div className="flex items-center gap-3">
                     <div
                       className="h-14 w-14 shrink-0 rounded-xl border border-zinc-700 shadow-inner"

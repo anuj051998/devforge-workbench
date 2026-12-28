@@ -135,6 +135,7 @@ All panels feature draggable left/right `ResizableSplit` dividers (persisted in 
   - **Image Size Reducer** (`#/tools/image-compressor`): Compress and resize PNG, JPEG, WebP, and pasted screenshots locally in the browser with ZIP download.
 - **Additional & Scaffolded Tools**:
   - **Image Color Picker** (`#/tools/image-color-picker`): Image Color Picker developer tool (Architecture & Docs).
+  - **Timezone & Timestamp** (`#/tools/timezone-converter`): Timezone & Timestamp developer tool (Patterns & Security).
   <!-- add-tool:readme -->
 
 ---

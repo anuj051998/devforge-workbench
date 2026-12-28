@@ -150,10 +150,16 @@ export function SvgColorStudio({
   const [tab, setTab] = useState<'svg' | 'base64' | 'color'>('svg');
 
   // SVG state
-  const [svgInput, setSvgInput] = useState(seedSvg || SAMPLE_SVG);
+  const [svgInput, setSvgInput] = useState(
+    seedSvg && !seedSvg.trim().startsWith('#') ? seedSvg : SAMPLE_SVG
+  );
 
   useEffect(() => {
-    if (seedSvg) {
+    if (!seedSvg) return;
+    if (/^#[0-9a-f]{3,8}$/i.test(seedSvg.trim())) {
+      setTab('color');
+      setFgHex(seedSvg.trim().toUpperCase());
+    } else {
       setTab('svg');
       setSvgInput(seedSvg);
     }

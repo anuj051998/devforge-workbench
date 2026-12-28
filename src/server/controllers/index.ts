@@ -30,6 +30,8 @@ import { registerStackTraceAnalyzerController } from './StackTraceAnalyzerContro
 
 import { registerImageColorPickerController } from './ImageColorPickerController.js';
 
+import { registerTimezoneConverterController } from './TimezoneConverterController.js';
+
 export function registerControllers(app: FastifyInstance): void {
   registerProjectController(app);
   registerHttpStudioController(app);
@@ -57,5 +59,6 @@ export function registerControllers(app: FastifyInstance): void {
   registerJsonToSqlController(app);
   registerStackTraceAnalyzerController(app);
   registerImageColorPickerController(app);
+  registerTimezoneConverterController(app);
   app.register(workbenchController, { prefix: '/api/workbench' });
 }

@@ -22,6 +22,7 @@ import type {
   ProjectData,
 } from '../../../shared/types';
 import { api } from '../../api';
+import { recordToolHistory, type ToolHistoryItem } from '../../api/toolHistoryApi';
 import {
   BarMetricChart,
   LatencyLineChart,
@@ -29,6 +30,8 @@ import {
 } from '../../components/shared/Charts';
 import { ResponseViewer } from '../../components/ResponseViewer';
 import { DataTable } from '../../components/shared/DataTable';
+import { RunComparisonModal } from '../../components/shared/RunComparisonModal';
+import { RunHistorySidebar } from '../../components/shared/RunHistorySidebar';
 import { methodColor } from '../../components/Sidebar';
 import { exportReportAsPdf } from '../../utils/pdfExport';
 import { useToast } from '../../components/ToastProvider';
@@ -162,15 +165,17 @@ function buildLiveStats(
   };
 }
 
-interface RunSnapshot {
-  id: string;
-  timestamp: string;
-  collectionName: string;
-  totalRequests: number;
-  successRate: number;
-  rps: number;
-  avgMs: number;
-  p95Ms: number;
+interface RunnerHistoryReq {
+  folderPath: string;
+  collectionId: string;
+  folderId?: string;
+  iterations: number;
+  concurrency: number;
+}
+
+interface RunnerHistoryRes {
+  stats: CollectionBenchmarkResult;
+  items: CollectionRunItemResult[];
 }
 
 export function RunnerPage({ project }: { project: ProjectData }) {
@@ -191,46 +196,50 @@ export function RunnerPage({ project }: { project: ProjectData }) {
   const [logFilter, setLogFilter] = useState<'all' | 'failed' | 'tests-failed'>('all');
   const [logSearch, setLogSearch] = useState('');
   const [inspectedItem, setInspectedItem] = useState<CollectionRunItemResult | null>(null);
-  const [runHistory, setRunHistory] = useState<RunSnapshot[]>([]);
-  const [compareRunId, setCompareRunId] = useState<string>('');
+  const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
+  const [activeHistoryId, setActiveHistoryId] = useState<string | null>(null);
+  const [compareRuns, setCompareRuns] = useState<{
+    baseline: ToolHistoryItem<RunnerHistoryReq, RunnerHistoryRes>;
+    target: ToolHistoryItem<RunnerHistoryReq, RunnerHistoryRes>;
+  } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const reportRef = useRef<HTMLDivElement>(null);
   const { notify } = useToast();
 
-  const historyKey = `DevForgeWorkbench:runner-history:${project.folderPath}`;
-
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(historyKey);
-      if (raw) setRunHistory(JSON.parse(raw) as RunSnapshot[]);
-    } catch {
-      // ignore
-    }
-  }, [historyKey]);
-
-  const recordRunSnapshot = (s: CollectionBenchmarkResult) => {
-    const snap: RunSnapshot = {
-      id: crypto.randomUUID(),
-      timestamp: new Date().toISOString(),
-      collectionName: s.collectionName,
-      totalRequests: s.totalRequests,
-      successRate: s.successRate,
-      rps: s.rps,
-      avgMs: s.avgMs,
-      p95Ms: s.p95Ms,
-    };
-    setRunHistory((prev) => {
-      const next = [snap, ...prev].slice(0, 20);
-      try {
-        localStorage.setItem(historyKey, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
+  const persistRunToDb = (
+    s: CollectionBenchmarkResult,
+    items: CollectionRunItemResult[]
+  ) => {
+    const summary = `${s.collectionName} · ${s.successRate}% ok · ${s.avgMs}ms avg · ${s.rps} req/s`;
+    void recordToolHistory<RunnerHistoryReq, RunnerHistoryRes>(
+      'collection-runner',
+      summary,
+      {
+        folderPath: project.folderPath,
+        collectionId,
+        folderId: folderId || undefined,
+        iterations,
+        concurrency,
+      },
+      { stats: s, items: items.slice(0, 200) }
+    )
+      .then((saved) => {
+        setActiveHistoryId(saved.id);
+        setHistoryRefreshKey((k) => k + 1);
+      })
+      .catch(() => {
+        // ignore persistence error
+      });
   };
 
   const selectedCol = project.collections.find((c) => c.id === collectionId);
+
+  useEffect(() => {
+    if (!collectionId || !project.collections.some((c) => c.id === collectionId)) {
+      setCollectionId(project.collections[0]?.id ?? '');
+      setFolderId('');
+    }
+  }, [project.collections, collectionId]);
 
   const stats = useMemo(() => {
     if (finalStats && !running) return finalStats;
@@ -347,7 +356,7 @@ export function RunnerPage({ project }: { project: ProjectData }) {
           } else if (ev.type === 'done') {
             if (ev.stats) {
               setFinalStats(ev.stats);
-              recordRunSnapshot(ev.stats);
+              persistRunToDb(ev.stats, bufferedItems);
               notify(
                 `Run complete: ${ev.stats.successRate}% success (${ev.stats.rps} req/s)`,
                 ev.stats.failed > 0 ? 'error' : 'success'
@@ -359,12 +368,14 @@ export function RunnerPage({ project }: { project: ProjectData }) {
                 ev.result.durationMs
               );
               setFinalStats(computed);
-              recordRunSnapshot(computed);
+              persistRunToDb(computed, ev.result.items);
               notify(
                 `Run complete: ${ev.result.totalRequests} calls (${ev.result.passedTests}/${ev.result.totalTests} tests passed)`,
                 ev.result.failedTests > 0 ? 'error' : 'success'
               );
             }
+          } else if (ev.type === 'error') {
+            notify(ev.error || 'Collection run failed', 'error');
           }
         },
         controller.signal
@@ -440,7 +451,45 @@ export function RunnerPage({ project }: { project: ProjectData }) {
     progress.total > 0 ? Math.min(100, Math.round((progress.completed / progress.total) * 100)) : 0;
 
   return (
-    <div className="flex h-full w-full flex-1 flex-col overflow-hidden bg-zinc-950 text-xs">
+    <div className="flex flex-1 min-h-0 overflow-hidden bg-zinc-950 text-xs">
+      <RunHistorySidebar<RunnerHistoryReq, RunnerHistoryRes>
+        tool="collection-runner"
+        title="Run History"
+        widthClass="w-72"
+        refreshKey={historyRefreshKey}
+        activeId={activeHistoryId}
+        filterFn={(item) =>
+          !item.request?.folderPath || item.request.folderPath === project.folderPath
+        }
+        onSelectRun={(item) => {
+          if (!item.response?.stats) return;
+          setActiveHistoryId(item.id);
+          setFinalStats(item.response.stats);
+          setLiveItems(item.response.items ?? []);
+          setProgress({
+            completed: item.response.stats.totalRequests,
+            total: item.response.stats.totalRequests,
+            elapsedMs: item.response.stats.totalDurationMs,
+          });
+          notify(`Loaded historical run: ${item.summary}`, 'info');
+        }}
+        onCompareRuns={(baseline, target) => setCompareRuns({ baseline, target })}
+        renderMeta={(item) =>
+          item.response?.stats ? (
+            <span
+              className={
+                item.response.stats.successRate >= 95
+                  ? 'text-emerald-400'
+                  : 'text-amber-400'
+              }
+            >
+              {item.response.stats.totalRequests} calls
+            </span>
+          ) : null
+        }
+      />
+
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
       {/* Top Command Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 px-5 py-3">
         <div className="flex items-center gap-3">
@@ -718,50 +767,6 @@ export function RunnerPage({ project }: { project: ProjectData }) {
         ) : (
           <div className="flex flex-col gap-4">
             {/* 8-Card Full-Width KPI Strip */}
-            {runHistory.length > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-800/80 bg-zinc-900/30 px-4 py-2">
-                <div className="flex items-center gap-2 text-[11px] text-zinc-400">
-                  <History className="h-3.5 w-3.5 text-indigo-400" />
-                  <span>Compare against previous run:</span>
-                  <select
-                    value={compareRunId}
-                    onChange={(e) => setCompareRunId(e.target.value)}
-                    className="rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-[11px] text-zinc-200 outline-none focus:border-indigo-500"
-                  >
-                    <option value="">None</option>
-                    {runHistory.map((h) => (
-                      <option key={h.id} value={h.id}>
-                        {new Date(h.timestamp).toLocaleTimeString()} · {h.collectionName} ({h.avgMs}ms avg, {h.rps} req/s)
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                {(() => {
-                  const base = runHistory.find((h) => h.id === compareRunId);
-                  if (!base) return null;
-                  const dAvg = stats.avgMs - base.avgMs;
-                  const dP95 = stats.p95Ms - base.p95Ms;
-                  const dRps = Number((stats.rps - base.rps).toFixed(2));
-                  const dSucc = Number((stats.successRate - base.successRate).toFixed(1));
-                  return (
-                    <div className="flex flex-wrap items-center gap-3 font-mono text-[11px]">
-                      <span className={dAvg <= 0 ? 'text-emerald-400' : 'text-rose-400'}>
-                        Δ Avg: {dAvg > 0 ? `+${dAvg}` : dAvg}ms
-                      </span>
-                      <span className={dP95 <= 0 ? 'text-emerald-400' : 'text-rose-400'}>
-                        Δ p95: {dP95 > 0 ? `+${dP95}` : dP95}ms
-                      </span>
-                      <span className={dRps >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
-                        Δ RPS: {dRps > 0 ? `+${dRps}` : dRps}
-                      </span>
-                      <span className={dSucc >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
-                        Δ Success: {dSucc > 0 ? `+${dSucc}` : dSucc}%
-                      </span>
-                    </div>
-                  );
-                })()}
-              </div>
-            )}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">
               <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-3">
                 <div className="text-[10px] uppercase tracking-wider text-zinc-500">
@@ -1298,6 +1303,80 @@ export function RunnerPage({ project }: { project: ProjectData }) {
             </div>
           </div>
         </div>
+      )}
+      </div>
+
+      {compareRuns && (
+        <RunComparisonModal
+          open={Boolean(compareRuns)}
+          onClose={() => setCompareRuns(null)}
+          title="Collection Run Comparison"
+          baseline={compareRuns.baseline}
+          target={compareRuns.target}
+          metrics={(() => {
+            const b = compareRuns.baseline.response.stats;
+            const t = compareRuns.target.response.stats;
+            return [
+              { label: 'Total Calls', baseVal: b.totalRequests, targetVal: t.totalRequests, higherIsBetter: true },
+              { label: 'Success Rate', baseVal: b.successRate, targetVal: t.successRate, unit: '%', decimals: 1, higherIsBetter: true },
+              { label: 'Throughput', baseVal: b.rps, targetVal: t.rps, unit: '/s', decimals: 2, higherIsBetter: true },
+              { label: 'Avg Latency', baseVal: b.avgMs, targetVal: t.avgMs, unit: 'ms', higherIsBetter: false },
+              { label: 'p95 Latency', baseVal: b.p95Ms, targetVal: t.p95Ms, unit: 'ms', higherIsBetter: false },
+              { label: 'p99 Latency', baseVal: b.p99Ms, targetVal: t.p99Ms, unit: 'ms', higherIsBetter: false },
+              { label: 'Tests Passed', baseVal: b.passedTests, targetVal: t.passedTests, higherIsBetter: true },
+              { label: 'Total Duration', baseVal: b.totalDurationMs, targetVal: t.totalDurationMs, unit: 'ms', higherIsBetter: false },
+            ];
+          })()}
+        >
+          {(() => {
+            const bEps = compareRuns.baseline.response.stats.endpoints;
+            const tEps = compareRuns.target.response.stats.endpoints;
+            const tMap = new Map(tEps.map((e) => [e.requestId, e]));
+            const rows = bEps
+              .map((be) => {
+                const te = tMap.get(be.requestId);
+                return { be, te };
+              })
+              .filter((r) => Boolean(r.te));
+            if (rows.length === 0) return null;
+            return (
+              <div className="rounded-lg border border-zinc-800 [html.light_&]:border-slate-200">
+                <div className="border-b border-zinc-800 bg-zinc-900/60 px-3 py-2 text-[11px] font-semibold [html.light_&]:border-slate-200 [html.light_&]:bg-slate-50">
+                  Endpoint-by-Endpoint Latency Diff
+                </div>
+                <div className="divide-y divide-zinc-800/70 [html.light_&]:divide-slate-200">
+                  {rows.map(({ be, te }) => {
+                    if (!te) return null;
+                    const dAvg = te.avgMs - be.avgMs;
+                    const dP95 = te.p95Ms - be.p95Ms;
+                    return (
+                      <div key={be.requestId} className="flex items-center justify-between gap-3 px-3 py-2 text-xs">
+                        <div className="min-w-0 flex-1">
+                          <span className="mr-2 font-mono text-[10px] text-indigo-400">{be.method}</span>
+                          <span className="truncate font-medium">{be.name}</span>
+                        </div>
+                        <div className="flex items-center gap-4 font-mono text-[11px]">
+                          <span>
+                            Avg: {be.avgMs}ms → {te.avgMs}ms{' '}
+                            <span className={dAvg <= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                              ({dAvg > 0 ? `+${dAvg}` : dAvg}ms)
+                            </span>
+                          </span>
+                          <span>
+                            p95: {be.p95Ms}ms → {te.p95Ms}ms{' '}
+                            <span className={dP95 <= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                              ({dP95 > 0 ? `+${dP95}` : dP95}ms)
+                            </span>
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
+        </RunComparisonModal>
       )}
     </div>
   );

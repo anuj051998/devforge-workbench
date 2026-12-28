@@ -73,6 +73,12 @@ export function ProjectsPage({
   const [busy, setBusy] = useState(false);
 
   const [mockColId, setMockColId] = useState(project.collections[0]?.id ?? '');
+
+  useEffect(() => {
+    if (!mockColId || !project.collections.some((c) => c.id === mockColId)) {
+      setMockColId(project.collections[0]?.id ?? '');
+    }
+  }, [project.collections, mockColId]);
   const [mockPort, setMockPort] = useState(4311);
   const [mockStatus, setMockStatus] = useState<{
     running: boolean;

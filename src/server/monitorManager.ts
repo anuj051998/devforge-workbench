@@ -4,7 +4,7 @@ import { runCollection } from './collectionRunner.js';
 import { pushConsoleLog } from './consoleLog.js';
 import { emitRealtime } from './realtimeBus.js';
 import { runApiFlow } from './flowRunner.js';
-import { monitorRepository } from './repository/index.js';
+import { monitorRepository, toolHistoryRepository } from './repository/index.js';
 import { ensureProjectFolder, getFlows, getGlobalConfig } from './storage.js';
 import { buildVariableMap } from './variables.js';
 
@@ -24,7 +24,25 @@ export async function saveMonitors(
   return monitors;
 }
 
-export function getMonitorRuns(): MonitorRunRecord[] {
+let hydratedFromDb = false;
+
+export async function getMonitorRuns(): Promise<MonitorRunRecord[]> {
+  if (!hydratedFromDb) {
+    hydratedFromDb = true;
+    try {
+      const saved = await toolHistoryRepository.listByTool('monitor', 200);
+      if (saved.length > 0 && runRecords.length === 0) {
+        for (const item of saved) {
+          const rec = item.response as MonitorRunRecord | null;
+          if (rec && rec.id && rec.monitorId) {
+            runRecords.push(rec);
+          }
+        }
+      }
+    } catch {
+      // ignore initial hydration error
+    }
+  }
   return runRecords;
 }
 
@@ -78,6 +96,24 @@ export async function executeMonitorOnce(
   };
   runRecords.unshift(record);
   if (runRecords.length > 200) runRecords.length = 200;
+
+  try {
+    await toolHistoryRepository.record(
+      'monitor',
+      `${monitor.name}: ${summary}`,
+      {
+        monitorId: monitor.id,
+        monitorName: monitor.name,
+        targetType: monitor.targetType,
+        targetId: monitor.targetId,
+        folderPath,
+      },
+      record,
+      record.id
+    );
+  } catch {
+    // ignore history persistence error
+  }
 
   pushConsoleLog(
     'monitor',

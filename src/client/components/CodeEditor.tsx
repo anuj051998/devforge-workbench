@@ -39,6 +39,7 @@ export interface CodeEditorProps {
   autoClosePairs?: boolean;
   language?: 'json' | 'text' | 'javascript' | 'graphql' | 'xml' | 'html' | 'sql' | 'markdown';
   availableVars?: Record<string, string>;
+  fullHeight?: boolean;
 }
 
 function validateTemplatedJson(raw: string): { pos: number; line: number; message: string } | null {
@@ -211,6 +212,7 @@ export function CodeEditor({
   autoClosePairs = true,
   language = 'text',
   availableVars,
+  fullHeight = false,
 }: CodeEditorProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -286,7 +288,8 @@ export function CodeEditor({
       '&': {
         fontSize: '12px',
         minHeight: `${minHeightPx}px`,
-        maxHeight: '420px',
+        maxHeight: fullHeight ? 'none' : '420px',
+        ...(fullHeight ? { height: '100%' } : {}),
         fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
       },
       '.cm-scroller': {
@@ -481,7 +484,7 @@ export function CodeEditor({
           word-break: break-all;
         }
       `}</style>
-      <div ref={hostRef} className="w-full" />
+      <div ref={hostRef} className={fullHeight ? 'min-h-0 w-full flex-1' : 'w-full'} />
       {jsonError && (
         <div className="flex items-start gap-1.5 border-t border-rose-500/30 bg-rose-500/10 px-2.5 py-1 font-mono text-[11px] text-rose-300">
           <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" />

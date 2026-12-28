@@ -180,6 +180,11 @@ const ImageColorPickerPanel = lazy(() =>
     default: m.ImageColorPickerPanel,
   }))
 );
+const TimezoneConverterPanel = lazy(() =>
+  import('../tools/timezone-converter').then((m) => ({
+    default: m.TimezoneConverterPanel,
+  }))
+);
 const QrStudioPanel = lazy(() =>
   import('../tools/qr-studio').then((m) => ({
     default: m.QrStudioPanel,
@@ -494,6 +499,12 @@ const CATEGORIES: ToolCategory[] = [
         icon: Sparkles,
       },
       {
+        id: 'timezone-converter',
+        label: 'Timezone & Timestamp',
+        desc: 'Timezone & Timestamp developer tool',
+        icon: Sparkles,
+      },
+      {
         id: 'qr-studio',
         label: 'QR Code Studio',
         desc: 'Generate PNG/SVG QR codes & decode QR images locally',
@@ -608,6 +619,25 @@ export function ToolsPage({
       });
     }
   }, [persistRecent]);
+
+  const [localSeed, setLocalSeed] = useState<{
+    tab: ToolSidebarItemId;
+    jsonText?: string;
+    key: number;
+  } | null>(null);
+
+  const effectiveSeed = useMemo(() => {
+    if (localSeed && (!seed || localSeed.key >= seed.key)) return localSeed;
+    return seed ?? null;
+  }, [localSeed, seed]);
+
+  const handoffToTool = useCallback(
+    (tab: ToolSidebarItemId, jsonText?: string) => {
+      setLocalSeed({ tab, jsonText, key: Date.now() });
+      selectTool(tab);
+    },
+    [selectTool]
+  );
 
   const [diffSeed, setDiffSeed] = useState<{
     left?: string;
@@ -959,7 +989,10 @@ export function ToolsPage({
         )}
         {visitedTools.has('json-preview') && (
           <div className={selected === 'json-preview' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
-            <JsonPreviewPanel />
+            <JsonPreviewPanel
+              seedJson={effectiveSeed?.tab === 'json-preview' ? effectiveSeed.jsonText : undefined}
+              seedKey={effectiveSeed?.key}
+            />
           </div>
         )}
         {visitedTools.has('json-query') && (
@@ -1009,12 +1042,16 @@ export function ToolsPage({
         )}
         {visitedTools.has('webhook-catcher') && (
           <div className={selected === 'webhook-catcher' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
-            <WebhookCatcherPanel />
+            <WebhookCatcherPanel
+              onOpenInJsonPreview={(json) => handoffToTool('json-preview', json)}
+            />
           </div>
         )}
         {visitedTools.has('fake-data') && (
           <div className={selected === 'fake-data' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
-            <FakeDataGenerator />
+            <FakeDataGenerator
+              onSendToJsonSql={(json) => handoffToTool('json-to-sql', json)}
+            />
           </div>
         )}
         {visitedTools.has('har-curl-analyzer') && (
@@ -1045,8 +1082,8 @@ export function ToolsPage({
         {visitedTools.has('svg-color-studio') && (
           <div className={selected === 'svg-color-studio' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
             <SvgColorStudio
-              seedSvg={seed?.tab === 'svg-color-studio' ? seed.jsonText : undefined}
-              seedKey={seed?.key}
+              seedSvg={effectiveSeed?.tab === 'svg-color-studio' ? effectiveSeed.jsonText : undefined}
+              seedKey={effectiveSeed?.key}
             />
           </div>
         )}
@@ -1057,20 +1094,30 @@ export function ToolsPage({
         )}
         {visitedTools.has('json-to-sql') && (
           <div className={selected === 'json-to-sql' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
-            <JsonToSqlPanel />
+            <JsonToSqlPanel
+              seedJson={effectiveSeed?.tab === 'json-to-sql' ? effectiveSeed.jsonText : undefined}
+              seedKey={effectiveSeed?.key}
+            />
           </div>
         )}
         {visitedTools.has('stack-trace-analyzer') && (
           <div className={selected === 'stack-trace-analyzer' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
             <StackTraceAnalyzerPanel
-              seedTrace={seed?.tab === 'stack-trace-analyzer' ? seed.jsonText : undefined}
-              seedKey={seed?.key}
+              seedTrace={effectiveSeed?.tab === 'stack-trace-analyzer' ? effectiveSeed.jsonText : undefined}
+              seedKey={effectiveSeed?.key}
             />
           </div>
         )}
         {visitedTools.has('image-color-picker') && (
           <div className={selected === 'image-color-picker' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
-            <ImageColorPickerPanel />
+            <ImageColorPickerPanel
+              onCheckContrast={(hex) => handoffToTool('svg-color-studio', hex)}
+            />
+          </div>
+        )}
+        {visitedTools.has('timezone-converter') && (
+          <div className={selected === 'timezone-converter' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <TimezoneConverterPanel />
           </div>
         )}
         {visitedTools.has('qr-studio') && (

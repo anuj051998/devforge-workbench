@@ -40,4 +40,43 @@ export function registerToolHistoryController(app: FastifyInstance): void {
       return { ok: true, deleted };
     }
   );
+
+  app.get<{ Querystring: { key: string } }>(
+    '/api/tool-history/session',
+    async (req, reply) => {
+      const key = req.query.key?.trim();
+      if (!key) {
+        return reply.code(400).send({ error: 'key query parameter is required' });
+      }
+      const items = await toolHistoryService.list('__ui_session__', 200);
+      const found = items.find((i) => i.id === key || i.summary === key);
+      return { session: found?.response ?? null };
+    }
+  );
+
+  app.put<{ Body: { key: string; session: unknown } }>(
+    '/api/tool-history/session',
+    async (req, reply) => {
+      const key = req.body?.key?.trim();
+      if (!key) {
+        return reply.code(400).send({ error: 'key is required' });
+      }
+      await toolHistoryService.record(
+        '__ui_session__',
+        key,
+        null,
+        req.body.session ?? null,
+        key
+      );
+      return { ok: true };
+    }
+  );
+
+  app.delete<{ Params: { id: string } }>(
+    '/api/tool-history/:id',
+    async (req) => {
+      const deleted = await toolHistoryService.deleteOne(req.params.id);
+      return { ok: true, deleted };
+    }
+  );
 }

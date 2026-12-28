@@ -17,6 +17,7 @@ export type WorkbenchTabId =
   | 'json-to-sql'
   | 'stack-trace-analyzer'
   | 'image-color-picker'
+  | 'timezone-converter'
   | 'toolbox';
 
 export interface JsonQueryResult {

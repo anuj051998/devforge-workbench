@@ -8,6 +8,7 @@ import type {
   ProjectData,
 } from '../../../shared/types';
 import { api } from '../../api';
+import { recordToolHistory, type ToolHistoryItem } from '../../api/toolHistoryApi';
 import {
   BarMetricChart,
   LatencyLineChart,
@@ -15,7 +16,8 @@ import {
 } from '../../components/shared/Charts';
 import { ResizableSplit } from '../../components/ResizableSplit';
 import { RichJsonViewer } from '../../components/RichJsonViewer';
-import { ToolHistoryDrawer } from '../../components/shared/ToolHistoryDrawer';
+import { RunComparisonModal } from '../../components/shared/RunComparisonModal';
+import { RunHistorySidebar } from '../../components/shared/RunHistorySidebar';
 import { exportReportAsPdf } from '../../utils/pdfExport';
 import { useToast } from '../../components/ToastProvider';
 import { useRealtimeEvent, useRealtimeLiveLease } from '../../realtime';
@@ -114,8 +116,33 @@ export function LoadTestPage({
     statusCounts: Record<string, number>;
   } | null>(null);
   const activeRunIdRef = useRef<string | null>(null);
+  const lastPersistedRunRef = useRef<string | null>(null);
   const reportRef = useRef<HTMLDivElement>(null);
   const { notify } = useToast();
+  const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
+  const [activeHistoryId, setActiveHistoryId] = useState<string | null>(null);
+  const [compareRuns, setCompareRuns] = useState<{
+    baseline: ToolHistoryItem<{ method: HttpMethod; url: string; concurrency: number }, LoadTestResult>;
+    target: ToolHistoryItem<{ method: HttpMethod; url: string; concurrency: number }, LoadTestResult>;
+  } | null>(null);
+
+  const persistLoadRun = (
+    res: LoadTestResult,
+    reqMeta: { method: HttpMethod; url: string; concurrency: number },
+    runKey?: string
+  ) => {
+    if (runKey && lastPersistedRunRef.current === runKey) return;
+    if (runKey) lastPersistedRunRef.current = runKey;
+    const summary = `${reqMeta.method} ${reqMeta.url} · ${res.rps} req/s · p95 ${res.p95Ms}ms`;
+    void recordToolHistory('load-test', summary, reqMeta, res)
+      .then((saved) => {
+        setActiveHistoryId(saved.id);
+        setHistoryRefreshKey((k) => k + 1);
+      })
+      .catch(() => {
+        // ignore persistence error
+      });
+  };
 
   useRealtimeLiveLease(running);
 
@@ -136,6 +163,7 @@ export function LoadTestPage({
     } else if (ev.phase === 'done' && ev.result) {
       setResult(ev.result);
       setLiveTick(null);
+      persistLoadRun(ev.result, { method, url, concurrency }, ev.runId);
     }
   });
 
@@ -179,6 +207,7 @@ export function LoadTestPage({
         runId,
       });
       setResult(res.result);
+      persistLoadRun(res.result, { method: req.method, url: req.url, concurrency }, runId);
       notify(`Load test finished: ${res.result.rps} req/s`, 'success');
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Load test failed', 'error');
@@ -237,8 +266,34 @@ export function LoadTestPage({
   const maxTimeline = Math.max(1, ...(result?.latencyTimeline ?? [1]));
 
   return (
-    <div className="flex flex-1 flex-col overflow-y-auto bg-zinc-950 p-6 text-xs">
-      <div className="flex w-full flex-col gap-5">
+    <div className="flex flex-1 min-h-0 overflow-hidden bg-zinc-950 text-xs">
+      <RunHistorySidebar<{ method: HttpMethod; url: string; concurrency: number }, LoadTestResult>
+        tool="load-test"
+        title="Load Test History"
+        widthClass="w-72"
+        refreshKey={historyRefreshKey}
+        activeId={activeHistoryId}
+        onSelectRun={(item) => {
+          if (!item.response) return;
+          setActiveHistoryId(item.id);
+          setResult(item.response);
+          if (item.request?.method) setMethod(item.request.method);
+          if (item.request?.url) setUrl(item.request.url);
+          if (item.request?.concurrency) setConcurrency(item.request.concurrency);
+          notify(`Loaded run: ${item.summary}`, 'info');
+        }}
+        onCompareRuns={(baseline, target) => setCompareRuns({ baseline, target })}
+        renderMeta={(item) =>
+          item.response ? (
+            <span className={item.response.failed === 0 ? 'text-emerald-400' : 'text-amber-400'}>
+              {item.response.totalRequests} reqs
+            </span>
+          ) : null
+        }
+      />
+
+      <div className="flex min-w-0 flex-1 flex-col overflow-y-auto p-6">
+        <div className="flex w-full flex-col gap-5">
         <div className="flex items-center justify-between border-b border-zinc-800 pb-4">
           <div className="flex items-center gap-2">
             <Gauge className="h-5 w-5 text-amber-400" />
@@ -537,7 +592,6 @@ export function LoadTestPage({
                 Run Load Test
               </button>
             )}
-            <ToolHistoryDrawer tool="load-test" />
           </div>
         </div>
 
@@ -830,6 +884,34 @@ export function LoadTestPage({
           </div>
         )}
       </div>
+      </div>
+
+      {compareRuns && (
+        <RunComparisonModal
+          open={Boolean(compareRuns)}
+          onClose={() => setCompareRuns(null)}
+          title="Load Test Comparison"
+          baseline={compareRuns.baseline}
+          target={compareRuns.target}
+          metrics={(() => {
+            const b = compareRuns.baseline.response;
+            const t = compareRuns.target.response;
+            return [
+              { label: 'Total Requests', baseVal: b.totalRequests, targetVal: t.totalRequests, higherIsBetter: true },
+              { label: 'Succeeded', baseVal: b.succeeded, targetVal: t.succeeded, higherIsBetter: true },
+              { label: 'Failed', baseVal: b.failed, targetVal: t.failed, higherIsBetter: false },
+              { label: 'Throughput', baseVal: b.rps, targetVal: t.rps, unit: '/s', decimals: 2, higherIsBetter: true },
+              { label: 'Min Latency', baseVal: b.minMs, targetVal: t.minMs, unit: 'ms', higherIsBetter: false },
+              { label: 'Avg Latency', baseVal: b.avgMs, targetVal: t.avgMs, unit: 'ms', higherIsBetter: false },
+              { label: 'p50 Latency', baseVal: b.p50Ms, targetVal: t.p50Ms, unit: 'ms', higherIsBetter: false },
+              { label: 'p95 Latency', baseVal: b.p95Ms, targetVal: t.p95Ms, unit: 'ms', higherIsBetter: false },
+              { label: 'p99 Latency', baseVal: b.p99Ms, targetVal: t.p99Ms, unit: 'ms', higherIsBetter: false },
+              { label: 'Max Latency', baseVal: b.maxMs, targetVal: t.maxMs, unit: 'ms', higherIsBetter: false },
+              { label: 'Duration', baseVal: b.totalDurationMs, targetVal: t.totalDurationMs, unit: 'ms', higherIsBetter: false },
+            ];
+          })()}
+        />
+      )}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test, { after, afterEach, beforeEach } from 'node:test';
-import React from 'react';
+import React, { act } from 'react';
 import { createTestHarness, setupDomEnvironment } from './uiTestHelper.js';
 
 const env = setupDomEnvironment();
@@ -11,6 +11,8 @@ const { ContextMenuProvider } = await import('../../src/client/components/Contex
 const { detectClipboardPayload } = await import('../../src/client/components/clipboardDetectorUtils.js');
 const { CommandPalette } = await import('../../src/client/components/CommandPalette.js');
 const { ImageCompressorPanel } = await import('../../src/client/tools/image-compressor/index.js');
+const { CollapsibleSidePanel } = await import('../../src/client/components/shared/CollapsibleSidePanel.js');
+const { JsonPreviewPanel } = await import('../../src/client/tools/json-preview/index.js');
 const { QrStudioPanel } = await import('../../src/client/tools/qr-studio/index.js');
 const { realtimeClient } = await import('../../src/client/realtime.js');
 
@@ -113,4 +115,51 @@ test('UI: ImageCompressorPanel renders dropzone and compression controls', async
   assert.ok(text.includes('Image Size Reducer'));
   assert.ok(text.includes('Drop images here or click to browse'));
   assert.ok(text.includes('Target 100 KB'));
+});
+
+test('UI: JsonPreviewPanel switches between Tree View and Node Graph', async () => {
+  await mount(<JsonPreviewPanel />);
+  assert.ok(h.getContainer().textContent?.includes('Tree View'));
+  await h.clickButton('Node Graph');
+  assert.ok(h.getContainer().textContent?.includes('nodes'));
+});
+
+test('UI: CollapsibleSidePanel auto-collapses on outside click unless pinned', async () => {
+  await mount(
+    <div>
+      <CollapsibleSidePanel title="Saved Items">
+        <div>Sidebar Body</div>
+      </CollapsibleSidePanel>
+      <button type="button">Outside Area</button>
+    </div>
+  );
+  assert.ok(h.getContainer().textContent?.includes('Sidebar Body'));
+
+  // Clicking outside when unpinned collapses the sidebar
+  const outsideBtn = Array.from(document.querySelectorAll('button')).find((b) =>
+    b.textContent?.includes('Outside Area')
+  );
+  assert.ok(outsideBtn);
+  await act(async () => {
+    outsideBtn.dispatchEvent(new env.win.MouseEvent('mousedown', { bubbles: true }));
+  });
+  assert.ok(!h.getContainer().textContent?.includes('Sidebar Body'));
+
+  // Expand and pin, then click outside -> stays open
+  const expandBtn = document.querySelector<HTMLButtonElement>('button[aria-label="Expand Saved Items"]');
+  assert.ok(expandBtn);
+  await act(async () => {
+    expandBtn.click();
+  });
+  assert.ok(h.getContainer().textContent?.includes('Sidebar Body'));
+
+  const pinBtn = document.querySelector<HTMLButtonElement>('button[aria-label="Pin Saved Items"]');
+  assert.ok(pinBtn);
+  await act(async () => {
+    pinBtn.click();
+  });
+  await act(async () => {
+    outsideBtn.dispatchEvent(new env.win.MouseEvent('mousedown', { bubbles: true }));
+  });
+  assert.ok(h.getContainer().textContent?.includes('Sidebar Body'));
 });

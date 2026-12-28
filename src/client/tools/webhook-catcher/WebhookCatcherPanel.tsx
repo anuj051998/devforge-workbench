@@ -44,7 +44,11 @@ function methodBadgeClass(method: string): string {
   }
 }
 
-export function WebhookCatcherPanel() {
+export function WebhookCatcherPanel({
+  onOpenInJsonPreview,
+}: {
+  onOpenInJsonPreview?: (jsonText: string) => void;
+} = {}) {
   const { notify } = useToast();
   const { copiedKey, copy } = useClipboard(1200);
   const { getContextMenuProps } = useContextProvider();
@@ -600,13 +604,24 @@ export function WebhookCatcherPanel() {
                     <div className="space-y-2">
                       <div className="flex items-center justify-between text-xs text-zinc-400">
                         <span>Content-Type: {selectedCapture.contentType}</span>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => void copy(selectedCapture.body, { key: 'cap-body' })}
-                        >
-                          {copiedKey === 'cap-body' ? 'Copied' : 'Copy Body'}
-                        </Button>
+                        <div className="flex items-center gap-1.5">
+                          {onOpenInJsonPreview && selectedCapture.body.trim() && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => onOpenInJsonPreview(selectedCapture.body)}
+                            >
+                              Open in JSON Preview
+                            </Button>
+                          )}
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => void copy(selectedCapture.body, { key: 'cap-body' })}
+                          >
+                            {copiedKey === 'cap-body' ? 'Copied' : 'Copy Body'}
+                          </Button>
+                        </div>
                       </div>
                       <JsonViewer
                         data={(() => {

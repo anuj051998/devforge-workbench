@@ -466,6 +466,17 @@ export const UNIFIED_TOOLS: UnifiedToolDef[] = [
     keywords: ['image-color-picker', 'image color picker', 'image', 'color', 'picker', 'eyedropper', 'palette', 'hex', 'rgb', 'hsl', 'swatch'],
   },
 
+  {
+    id: 'timezone-converter',
+    label: 'Timezone & Timestamp',
+    railLabel: 'Timezone',
+    desc: 'Timezone & Timestamp developer tool',
+    category: 'Patterns & Security',
+    route: 'tools/timezone-converter',
+    icon: Sparkles,
+    keywords: ['timezone-converter', 'timezone & timestamp', 'timezone', 'converter', 'timestamp', 'utc', 'ist', 'est', 'pst', 'epoch', 'iso', 'date', 'time', 'convert'],
+  },
+
   // Patterns & Security
   {
     id: 'regex-cron',

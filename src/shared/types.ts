@@ -590,7 +590,8 @@ export type RunnerStreamEvent =
     total: number;
     elapsedMs: number;
   }
-  | { type: 'done'; stats?: CollectionBenchmarkResult; result?: CollectionRunResult };
+  | { type: 'done'; stats?: CollectionBenchmarkResult; result?: CollectionRunResult }
+  | { type: 'error'; error: string };
 
 export interface FlowExtraction {
   id: string;

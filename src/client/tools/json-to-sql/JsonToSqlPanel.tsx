@@ -3,9 +3,7 @@ import {
   Copy,
   Database,
   Download,
-  Plus,
-  Sparkles,
-  Trash2,
+  SlidersHorizontal,
   Upload,
   Wand2,
 } from 'lucide-react';
@@ -13,9 +11,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CodeEditor } from '../../components/CodeEditor';
 import { ResizableSplit } from '../../components/ResizableSplit';
 import { useToast } from '../../components/ToastProvider';
-import { CollapsibleSidePanel } from '../../components/shared/CollapsibleSidePanel';
-import { LoadingSpinner } from '../../components/shared/LoadingSpinner';
-import { Badge, Button, Input, ScrollArea } from '../../components/shared/ui';
+import { ErrorBanner } from '../../components/shared/ErrorBanner';
+import { SavedItemsSidebar } from '../../components/shared/SavedItemsSidebar';
+import { ToolHeader } from '../../components/shared/ToolHeader';
+import {
+  Badge,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  Input,
+} from '../../components/shared/ui';
 import { useClipboard } from '../../hooks';
 import {
   flattenKeys,
@@ -61,7 +68,13 @@ const SAMPLE_JSON = JSON.stringify(
   2
 );
 
-export function JsonToSqlPanel() {
+export function JsonToSqlPanel({
+  seedJson,
+  seedKey,
+}: {
+  seedJson?: string;
+  seedKey?: number;
+} = {}) {
   const { notify } = useToast();
   const { copiedKey, copy } = useClipboard(1200);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -70,11 +83,18 @@ export function JsonToSqlPanel() {
   const [loadingPresets, setLoadingPresets] = useState(true);
   const [presetName, setPresetName] = useState('');
 
-  const [jsonInput, setJsonInput] = useState(SAMPLE_JSON);
+  const [jsonInput, setJsonInput] = useState(seedJson || SAMPLE_JSON);
+
+  useEffect(() => {
+    if (seedJson) setJsonInput(seedJson);
+  }, [seedJson, seedKey]);
   const [tableName, setTableName] = useState('users');
   const [dialect, setDialect] = useState<SqlDialect>('postgres');
   const [batchSize, setBatchSize] = useState(100);
+  const [rowCount, setRowCount] = useState<number>(10);
+  const [limitInsertRows, setLimitInsertRows] = useState<boolean>(false);
   const [includeCreateTable, setIncludeCreateTable] = useState(false);
+  const [showMappingModal, setShowMappingModal] = useState(false);
   const [mappings, setMappings] = useState<FieldMapping[]>([]);
 
   const parsed = useMemo(() => {
@@ -115,17 +135,22 @@ export function JsonToSqlPanel() {
     });
   }, [parsed.rows]);
 
+  const effectiveRows = useMemo(
+    () => (limitInsertRows && rowCount > 0 ? parsed.rows.slice(0, rowCount) : parsed.rows),
+    [parsed.rows, limitInsertRows, rowCount]
+  );
+
   const sqlOutput = useMemo(
     () =>
       generateInsertSql({
-        rows: parsed.rows,
+        rows: effectiveRows,
         tableName,
         dialect,
         mappings,
         batchSize,
         includeCreateTable,
       }),
-    [parsed.rows, tableName, dialect, mappings, batchSize, includeCreateTable]
+    [effectiveRows, tableName, dialect, mappings, batchSize, includeCreateTable]
   );
 
   const loadPresets = useCallback(async () => {
@@ -215,143 +240,139 @@ export function JsonToSqlPanel() {
 
   return (
     <div className="flex flex-1 min-h-0 overflow-hidden bg-zinc-950 text-zinc-100">
-      <CollapsibleSidePanel title="Mapping Presets" widthClass="w-60">
-        <div className="space-y-2 border-b border-zinc-800 p-2.5 text-xs">
-          <Input
-            value={presetName}
-            onChange={(e) => setPresetName(e.target.value)}
-            placeholder="Preset name..."
-          />
-          <Button size="sm" className="w-full" onClick={() => void handleSavePreset()}>
-            <Plus className="h-3.5 w-3.5" />
-            Save Mapping
-          </Button>
-        </div>
-        <ScrollArea className="flex-1 p-2">
-          {loadingPresets ? (
-            <LoadingSpinner label="Loading presets..." />
-          ) : presets.length === 0 ? (
-            <div className="p-4 text-center text-xs text-zinc-500">No saved presets yet.</div>
-          ) : (
-            <div className="space-y-1.5">
-              {presets.map((p) => (
-                <div
-                  key={p.id}
-                  onClick={() => {
-                    try {
-                      const cfg = JSON.parse(p.payload) as {
-                        tableName?: string;
-                        dialect?: SqlDialect;
-                        batchSize?: number;
-                        includeCreateTable?: boolean;
-                        mappings?: FieldMapping[];
-                        jsonInput?: string;
-                      };
-                      if (cfg.tableName) setTableName(cfg.tableName);
-                      if (cfg.dialect) setDialect(cfg.dialect);
-                      if (cfg.batchSize) setBatchSize(cfg.batchSize);
-                      if (cfg.includeCreateTable !== undefined) setIncludeCreateTable(cfg.includeCreateTable);
-                      if (cfg.mappings) setMappings(cfg.mappings);
-                      if (cfg.jsonInput) setJsonInput(cfg.jsonInput);
-                      notify(`Loaded "${p.name}"`, 'info');
-                    } catch {
-                      notify('Could not parse preset', 'error');
-                    }
-                  }}
-                  className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-zinc-900/50 px-2.5 py-2 text-xs hover:bg-zinc-900"
-                >
-                  <span className="truncate font-medium">{p.name}</span>
-                  <button
-                    type="button"
-                    onClick={async (e) => {
-                      e.stopPropagation();
-                      await fetch(`/api/json-to-sql/items/${encodeURIComponent(p.id)}`, {
-                        method: 'DELETE',
-                      });
-                      setPresets((prev) => prev.filter((x) => x.id !== p.id));
-                    }}
-                    className="rounded p-1 text-zinc-500 hover:bg-zinc-800 hover:text-rose-400"
-                    title="Delete preset"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </ScrollArea>
-      </CollapsibleSidePanel>
+      <SavedItemsSidebar
+        title="Mapping Presets"
+        items={presets}
+        loading={loadingPresets}
+        nameValue={presetName}
+        onNameChange={setPresetName}
+        namePlaceholder="Preset name..."
+        saveLabel="Save Mapping"
+        emptyText="No saved presets yet."
+        onSave={() => void handleSavePreset()}
+        onSelect={(p) => {
+          try {
+            const cfg = JSON.parse(p.payload) as {
+              tableName?: string;
+              dialect?: SqlDialect;
+              batchSize?: number;
+              includeCreateTable?: boolean;
+              mappings?: FieldMapping[];
+              jsonInput?: string;
+            };
+            if (cfg.tableName) setTableName(cfg.tableName);
+            if (cfg.dialect) setDialect(cfg.dialect);
+            if (cfg.batchSize) setBatchSize(cfg.batchSize);
+            if (cfg.includeCreateTable !== undefined) setIncludeCreateTable(cfg.includeCreateTable);
+            if (cfg.mappings) setMappings(cfg.mappings);
+            if (cfg.jsonInput) setJsonInput(cfg.jsonInput);
+            notify(`Loaded "${p.name}"`, 'info');
+          } catch {
+            notify('Could not parse preset', 'error');
+          }
+        }}
+        onDelete={async (id) => {
+          await fetch(`/api/json-to-sql/items/${encodeURIComponent(id)}`, { method: 'DELETE' });
+          setPresets((prev) => prev.filter((x) => x.id !== id));
+        }}
+      />
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        {/* Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 bg-zinc-900/50 px-4 py-2.5">
-          <div className="flex items-center gap-2">
-            <Database className="h-4 w-4 text-indigo-400" />
-            <span className="text-sm font-semibold">JSON → SQL Insert</span>
+        <ToolHeader
+          icon={Database}
+          title="JSON → SQL Insert"
+          badges={
             <Badge variant={parsed.error ? 'danger' : 'success'} className="text-[10px]">
               {parsed.error ? 'Invalid JSON' : `${parsed.rows.length} rows`}
             </Badge>
-          </div>
+          }
+          actions={
+            <>
+              <div className="flex items-center gap-1">
+                <span className="text-zinc-400">Table:</span>
+                <Input
+                  value={tableName}
+                  onChange={(e) => setTableName(e.target.value)}
+                  className="h-7 w-28 font-mono text-xs"
+                />
+              </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <div className="flex items-center gap-1">
-              <span className="text-zinc-400">Table:</span>
-              <Input
-                value={tableName}
-                onChange={(e) => setTableName(e.target.value)}
-                className="h-7 w-28 font-mono text-xs"
-              />
-            </div>
+              <select
+                value={dialect}
+                onChange={(e) => setDialect(e.target.value as SqlDialect)}
+                aria-label="SQL Dialect"
+                className="h-7 rounded-md border border-zinc-800 bg-zinc-900 px-2 text-xs text-zinc-200"
+              >
+                <option value="postgres">PostgreSQL</option>
+                <option value="mysql">MySQL</option>
+                <option value="mssql">MSSQL</option>
+                <option value="sqlite">SQLite</option>
+              </select>
 
-            <select
-              value={dialect}
-              onChange={(e) => setDialect(e.target.value as SqlDialect)}
-              aria-label="SQL Dialect"
-              className="h-7 rounded-md border border-zinc-800 bg-zinc-900 px-2 text-xs text-zinc-200"
-            >
-              <option value="postgres">PostgreSQL</option>
-              <option value="mysql">MySQL</option>
-              <option value="mssql">MSSQL</option>
-              <option value="sqlite">SQLite</option>
-            </select>
+              <div className="flex items-center gap-1">
+                <span className="text-zinc-400">Batch:</span>
+                <Input
+                  type="number"
+                  min={1}
+                  max={1000}
+                  value={batchSize}
+                  onChange={(e) => setBatchSize(Math.max(1, Number(e.target.value) || 100))}
+                  className="h-7 w-16 text-xs"
+                />
+              </div>
 
-            <div className="flex items-center gap-1">
-              <span className="text-zinc-400">Batch:</span>
-              <Input
-                type="number"
-                min={1}
-                max={1000}
-                value={batchSize}
-                onChange={(e) => setBatchSize(Math.max(1, Number(e.target.value) || 100))}
-                className="h-7 w-16 text-xs"
-              />
-            </div>
+              <label className="flex cursor-pointer items-center gap-1 text-zinc-300">
+                <input
+                  type="checkbox"
+                  checked={includeCreateTable}
+                  onChange={(e) => setIncludeCreateTable(e.target.checked)}
+                />
+                CREATE TABLE
+              </label>
 
-            <label className="flex cursor-pointer items-center gap-1 text-zinc-300">
-              <input
-                type="checkbox"
-                checked={includeCreateTable}
-                onChange={(e) => setIncludeCreateTable(e.target.checked)}
-              />
-              CREATE TABLE
-            </label>
+              <Button
+                size="sm"
+                onClick={() => setShowMappingModal(true)}
+                className="bg-indigo-600 text-white shadow-sm hover:bg-indigo-500"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                Field Mapping ({mappings.filter((m) => m.enabled).length}/{mappings.length})
+              </Button>
 
-            <Button size="sm" variant="secondary" onClick={() => handleGenerateBulk(10)}>
-              <Wand2 className="h-3.5 w-3.5" />
-              +10 Dummy
-            </Button>
-            <Button size="sm" variant="secondary" onClick={() => handleGenerateBulk(100)}>
-              <Sparkles className="h-3.5 w-3.5" />
-              +100 Bulk
-            </Button>
-          </div>
-        </div>
+              <div className="flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900/70 px-1.5 py-0.5">
+                <span className="text-zinc-400">Rows:</span>
+                <Input
+                  type="number"
+                  min={1}
+                  max={5000}
+                  value={rowCount}
+                  onChange={(e) => setRowCount(Math.max(1, Math.min(5000, Number(e.target.value) || 10)))}
+                  className="h-6 w-16 border-0 bg-transparent px-1 text-xs"
+                  title="Number of rows to generate or insert"
+                />
+                <label className="flex cursor-pointer items-center gap-1 text-[11px] text-zinc-400" title="Limit generated INSERT statements to this many rows">
+                  <input
+                    type="checkbox"
+                    checked={limitInsertRows}
+                    onChange={(e) => setLimitInsertRows(e.target.checked)}
+                  />
+                  Limit
+                </label>
+              </div>
+
+              <Button size="sm" variant="secondary" onClick={() => handleGenerateBulk(rowCount)}>
+                <Wand2 className="h-3.5 w-3.5" />
+                Generate Dummy
+              </Button>
+            </>
+          }
+        />
 
         {/* Workspace */}
         <ResizableSplit
-          defaultRatio={33}
-          minLeftPct={20}
-          maxLeftPct={60}
+          defaultRatio={45}
+          minLeftPct={25}
+          maxLeftPct={75}
           className="min-h-0 flex-1 overflow-hidden"
           left={
             /* JSON Input */
@@ -402,16 +423,13 @@ export function JsonToSqlPanel() {
                   />
                 </div>
               </div>
-              {parsed.error && (
-                <div className="mb-1.5 rounded border border-rose-500/40 bg-rose-500/10 px-2.5 py-1 font-mono text-[11px] text-rose-300">
-                  {parsed.error}
-                </div>
-              )}
+              <ErrorBanner message={parsed.error} className="mb-1.5" />
               <CodeEditor
                 language="json"
                 value={jsonInput}
                 onChange={setJsonInput}
                 rows={18}
+                fullHeight
                 className="min-h-0 flex-1"
                 ariaLabel="JSON Array or Object input"
                 placeholder='[{"id": 1, "name": "Alice"}]'
@@ -419,131 +437,177 @@ export function JsonToSqlPanel() {
             </div>
           }
           right={
-            <ResizableSplit
-              defaultRatio={48}
-              minLeftPct={25}
-              maxLeftPct={75}
-              className="h-full min-h-0 overflow-hidden"
-              left={
-                /* Field Mapping */
-                <div className="flex h-full min-h-0 flex-col p-3">
-                  <div className="mb-1.5 flex items-center justify-between text-xs text-zinc-400">
-                    <span className="font-medium">
-                      Field Mapping ({mappings.filter((m) => m.enabled).length}/{mappings.length})
-                    </span>
-                  </div>
-                  <ScrollArea className="flex-1 rounded-lg border border-zinc-800">
-                    <table className="w-full text-left text-[11px]">
-                      <thead className="sticky top-0 bg-zinc-900 text-zinc-400">
-                        <tr>
-                          <th className="px-2 py-1.5">On</th>
-                          <th className="px-2 py-1.5">JSON Path</th>
-                          <th className="px-2 py-1.5">SQL Column</th>
-                          <th className="px-2 py-1.5">Type</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-zinc-800/70">
-                        {mappings.map((m, idx) => (
-                          <tr key={m.sourcePath}>
-                            <td className="px-2 py-1.5">
-                              <input
-                                type="checkbox"
-                                checked={m.enabled}
-                                onChange={(e) =>
-                                  setMappings((prev) =>
-                                    prev.map((x, i) =>
-                                      i === idx ? { ...x, enabled: e.target.checked } : x
-                                    )
-                                  )
-                                }
-                              />
-                            </td>
-                            <td
-                              className="max-w-[100px] truncate px-2 py-1.5 font-mono text-zinc-300"
-                              title={m.sourcePath}
-                            >
-                              {m.sourcePath}
-                            </td>
-                            <td className="px-2 py-1.5">
-                              <input
-                                type="text"
-                                value={m.columnName}
-                                onChange={(e) =>
-                                  setMappings((prev) =>
-                                    prev.map((x, i) =>
-                                      i === idx ? { ...x, columnName: e.target.value } : x
-                                    )
-                                  )
-                                }
-                                className="w-full rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[11px] text-zinc-100"
-                              />
-                            </td>
-                            <td className="px-2 py-1.5">
-                              <select
-                                value={m.sqlType}
-                                onChange={(e) =>
-                                  setMappings((prev) =>
-                                    prev.map((x, i) =>
-                                      i === idx
-                                        ? { ...x, sqlType: e.target.value as SqlColType }
-                                        : x
-                                    )
-                                  )
-                                }
-                                className="rounded border border-zinc-800 bg-zinc-900 px-1 py-0.5 text-[10px] text-zinc-200"
-                              >
-                                <option value="TEXT">TEXT</option>
-                                <option value="INT">INT</option>
-                                <option value="DECIMAL(10,2)">DECIMAL</option>
-                                <option value="BOOLEAN">BOOLEAN</option>
-                                <option value="TIMESTAMP">TIMESTAMP</option>
-                                <option value="JSON">JSON</option>
-                              </select>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </ScrollArea>
+            /* SQL Output */
+            <div className="flex h-full min-h-0 flex-col p-3">
+              <div className="mb-1.5 flex items-center justify-between text-xs text-zinc-400">
+                <span className="font-medium">
+                  Generated SQL ({effectiveRows.length} {effectiveRows.length === 1 ? 'row' : 'rows'})
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => void copy(sqlOutput, { key: 'sql', toastMessage: 'Copied SQL' })}
+                  >
+                    {copiedKey === 'sql' ? (
+                      <Check className="h-3.5 w-3.5 text-emerald-400" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
+                    Copy
+                  </Button>
+                  <Button size="sm" variant="secondary" onClick={handleDownloadSql}>
+                    <Download className="h-3.5 w-3.5" />
+                    .sql
+                  </Button>
                 </div>
-              }
-              right={
-                /* SQL Output */
-                <div className="flex h-full min-h-0 flex-col p-3">
-                  <div className="mb-1.5 flex items-center justify-between text-xs text-zinc-400">
-                    <span className="font-medium">Generated SQL</span>
-                    <div className="flex items-center gap-1.5">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => void copy(sqlOutput, { key: 'sql', toastMessage: 'Copied SQL' })}
-                      >
-                        {copiedKey === 'sql' ? (
-                          <Check className="h-3.5 w-3.5 text-emerald-400" />
-                        ) : (
-                          <Copy className="h-3.5 w-3.5" />
-                        )}
-                        Copy
-                      </Button>
-                      <Button size="sm" variant="secondary" onClick={handleDownloadSql}>
-                        <Download className="h-3.5 w-3.5" />
-                        .sql
-                      </Button>
-                    </div>
-                  </div>
-                  <CodeEditor
-                    language="sql"
-                    value={sqlOutput}
-                    onChange={() => {}}
-                    rows={18}
-                    className="min-h-0 flex-1"
-                    ariaLabel="Generated SQL output"
-                  />
-                </div>
-              }
-            />
+              </div>
+              <CodeEditor
+                language="sql"
+                value={sqlOutput}
+                onChange={() => {}}
+                rows={18}
+                fullHeight
+                className="min-h-0 flex-1"
+                ariaLabel="Generated SQL output"
+              />
+            </div>
           }
         />
+
+        {/* Field Mapping Modal */}
+        <Dialog open={showMappingModal} onOpenChange={setShowMappingModal}>
+          <DialogContent className="w-[92vw] max-w-5xl">
+            <DialogHeader>
+              <DialogTitle>
+                Field Mapping ({mappings.filter((m) => m.enabled).length}/{mappings.length} active)
+              </DialogTitle>
+            </DialogHeader>
+            <div className="max-h-[55vh] overflow-y-auto overflow-x-auto rounded-lg border border-zinc-800">
+              <table className="w-full min-w-[700px] text-left text-xs">
+                <thead className="sticky top-0 bg-zinc-900 text-zinc-400">
+                  <tr>
+                    <th className="px-2.5 py-2">On</th>
+                    <th className="px-2.5 py-2">JSON Path</th>
+                    <th className="px-2.5 py-2">SQL Column</th>
+                    <th className="px-2.5 py-2">Type</th>
+                    <th className="px-2.5 py-2">Mode</th>
+                    <th className="px-2.5 py-2">Default / Start</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-800/70">
+                  {mappings.map((m, idx) => (
+                    <tr key={m.sourcePath}>
+                      <td className="px-2.5 py-2">
+                        <input
+                          type="checkbox"
+                          checked={m.enabled}
+                          onChange={(e) =>
+                            setMappings((prev) =>
+                              prev.map((x, i) => (i === idx ? { ...x, enabled: e.target.checked } : x))
+                            )
+                          }
+                        />
+                      </td>
+                      <td className="max-w-[140px] truncate px-2.5 py-2 font-mono text-zinc-300" title={m.sourcePath}>
+                        {m.sourcePath}
+                      </td>
+                      <td className="px-2.5 py-2">
+                        <input
+                          type="text"
+                          value={m.columnName}
+                          onChange={(e) =>
+                            setMappings((prev) =>
+                              prev.map((x, i) => (i === idx ? { ...x, columnName: e.target.value } : x))
+                            )
+                          }
+                          className="w-full rounded border border-zinc-800 bg-zinc-900 px-2 py-1 font-mono text-xs text-zinc-100"
+                        />
+                      </td>
+                      <td className="px-2.5 py-2">
+                        <select
+                          value={m.sqlType}
+                          onChange={(e) =>
+                            setMappings((prev) =>
+                              prev.map((x, i) =>
+                                i === idx ? { ...x, sqlType: e.target.value as SqlColType } : x
+                              )
+                            )
+                          }
+                          className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-1 text-xs text-zinc-200"
+                        >
+                          <option value="TEXT">TEXT</option>
+                          <option value="INT">INT</option>
+                          <option value="DECIMAL(10,2)">DECIMAL</option>
+                          <option value="BOOLEAN">BOOLEAN</option>
+                          <option value="TIMESTAMP">TIMESTAMP</option>
+                          <option value="JSON">JSON</option>
+                        </select>
+                      </td>
+                      <td className="px-2.5 py-2">
+                        <select
+                          value={m.valueMode ?? 'json'}
+                          onChange={(e) =>
+                            setMappings((prev) =>
+                              prev.map((x, i) =>
+                                i === idx
+                                  ? {
+                                      ...x,
+                                      valueMode: e.target.value as 'json' | 'default' | 'increment',
+                                    }
+                                  : x
+                              )
+                            )
+                          }
+                          className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-1 text-xs text-zinc-200"
+                        >
+                          <option value="json">JSON</option>
+                          <option value="default">Default</option>
+                          <option value="increment">Inc</option>
+                        </select>
+                      </td>
+                      <td className="px-2.5 py-2">
+                        {m.valueMode === 'increment' ? (
+                          <input
+                            type="number"
+                            value={m.incrementStart ?? 1}
+                            onChange={(e) =>
+                              setMappings((prev) =>
+                                prev.map((x, i) =>
+                                  i === idx ? { ...x, incrementStart: Number(e.target.value) } : x
+                                )
+                              )
+                            }
+                            title="Start value"
+                            className="w-20 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 font-mono text-xs text-zinc-100"
+                          />
+                        ) : (
+                          <input
+                            type="text"
+                            value={m.fallbackExpr}
+                            onChange={(e) =>
+                              setMappings((prev) =>
+                                prev.map((x, i) => (i === idx ? { ...x, fallbackExpr: e.target.value } : x))
+                              )
+                            }
+                            placeholder="NULL"
+                            title="Default / fallback SQL expression"
+                            className="w-24 rounded border border-zinc-800 bg-zinc-900 px-2 py-1 font-mono text-xs text-zinc-100"
+                          />
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="flex justify-end pt-2">
+              <Button size="sm" onClick={() => setShowMappingModal(false)}>
+                Done
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   );

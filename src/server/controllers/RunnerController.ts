@@ -27,7 +27,11 @@ export function registerRunnerController(app: FastifyInstance): void {
       });
 
       const controller = new AbortController();
-      req.raw.on('close', () => controller.abort());
+      reply.raw.on('close', () => {
+        if (!reply.raw.writableFinished) {
+          controller.abort();
+        }
+      });
 
       try {
         await runnerService.streamCollectionRun(
@@ -39,8 +43,11 @@ export function registerRunnerController(app: FastifyInstance): void {
           },
           controller.signal
         );
-      } catch {
-        // Stream ends cleanly
+      } catch (err) {
+        if (!controller.signal.aborted && !reply.raw.writableEnded) {
+          const error = err instanceof Error ? err.message : 'Collection run failed';
+          reply.raw.write(`${JSON.stringify({ type: 'error', error })}\n`);
+        }
       } finally {
         if (!reply.raw.writableEnded) {
           reply.raw.end();
@@ -52,9 +59,13 @@ export function registerRunnerController(app: FastifyInstance): void {
 
   app.post<{ Body: LoadTestPayload & { runId?: string } }>(
     '/api/load-test',
-    async (req) => {
+    async (req, reply) => {
       const result = await runnerService.runLoadTest(req.body, (abort) => {
-        req.raw.on('close', abort);
+        reply.raw.on('close', () => {
+          if (!reply.raw.writableFinished) {
+            abort();
+          }
+        });
       });
       return { result };
     }

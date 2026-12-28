@@ -1,6 +1,8 @@
-import { BookmarkPlus, ChevronLeft, ChevronRight, Copy, Database, Download, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { BookmarkPlus, Copy, Database, Download, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { CodeEditor } from '../../components/CodeEditor';
 import { ResizableSplit } from '../../components/ResizableSplit';
+import { CollapsibleSidePanel } from '../../components/shared/CollapsibleSidePanel';
 import { ToolHistoryDrawer } from '../../components/shared/ToolHistoryDrawer';
 import { useToast } from '../../components/ToastProvider';
 import { usePersistedToolState } from '../../state/toolStateStore';
@@ -20,13 +22,19 @@ type FieldType =
   | 'boolean'
   | 'date'
   | 'paragraph'
-  | 'enum';
+  | 'enum'
+  | 'default'
+  | 'increment';
 
 interface FieldRow {
   id: string;
   name: string;
   type: FieldType;
   options?: string;
+  defaultValue?: string;
+  incrementStart?: number;
+  incrementStep?: number;
+  incrementPrefix?: string;
 }
 
 const PRESETS: Record<string, FieldRow[]> = {
@@ -63,6 +71,8 @@ const FIELD_TYPES: FieldType[] = [
   'date',
   'paragraph',
   'enum',
+  'default',
+  'increment',
 ];
 
 interface SavedTemplate {
@@ -74,7 +84,11 @@ interface SavedTemplate {
   fields: FieldRow[];
 }
 
-export function FakeDataGenerator() {
+export function FakeDataGenerator({
+  onSendToJsonSql,
+}: {
+  onSendToJsonSql?: (jsonText: string) => void;
+} = {}) {
   const { notify } = useToast();
   const [fields, setFields] = usePersistedToolState<FieldRow[]>('fake-data', 'fields', PRESETS.Users);
   const [count, setCount] = usePersistedToolState('fake-data', 'count', 10);
@@ -83,7 +97,6 @@ export function FakeDataGenerator() {
   const [output, setOutput] = usePersistedToolState('fake-data', 'output', '');
   const [savedTemplates, setSavedTemplates] = usePersistedToolState<SavedTemplate[]>('fake-data', 'savedTemplates', []);
   const [templateName, setTemplateName] = useState('');
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const handleSaveTemplate = () => {
@@ -221,13 +234,9 @@ export function FakeDataGenerator() {
       </div>
 
       <div className="flex flex-1 overflow-hidden">
-        {!sidebarCollapsed && (
-          <aside className="relative flex w-56 shrink-0 flex-col border-r border-zinc-800 bg-zinc-900/40 [html.light_&]:border-slate-200 [html.light_&]:bg-white">
-            <div className="border-b border-zinc-800 p-2.5 [html.light_&]:border-slate-200">
-              <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-zinc-400 [html.light_&]:text-slate-600">
-                Saved Templates
-              </div>
-              <div className="flex gap-1">
+        <CollapsibleSidePanel title="Saved Templates" widthClass="w-56">
+          <div className="border-b border-zinc-800 p-2.5 [html.light_&]:border-slate-200">
+            <div className="flex gap-1">
                 <input
                   type="text"
                   value={templateName}
@@ -287,120 +296,174 @@ export function FakeDataGenerator() {
                 ))
               )}
             </div>
-            <button
-              type="button"
-              onClick={() => setSidebarCollapsed(true)}
-              title="Collapse sidebar"
-              aria-label="Collapse sidebar"
-              className="absolute -right-2.5 top-1/2 z-30 flex h-9 w-4 -translate-y-1/2 items-center justify-center rounded border border-zinc-700 bg-zinc-900 text-zinc-400 shadow hover:bg-indigo-600 hover:text-white [html.light_&]:border-slate-300 [html.light_&]:bg-white [html.light_&]:text-slate-600 [html.light_&]:hover:bg-indigo-600 [html.light_&]:hover:text-white"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" />
-            </button>
-          </aside>
-        )}
-        {sidebarCollapsed && (
-          <div className="relative flex w-1.5 shrink-0 items-center justify-center border-r border-zinc-800 bg-zinc-900/50 [html.light_&]:border-slate-200 [html.light_&]:bg-slate-100">
-            <button
-              type="button"
-              onClick={() => setSidebarCollapsed(false)}
-              title="Expand sidebar"
-              aria-label="Expand sidebar"
-              className="absolute left-0 z-30 flex h-9 w-4 items-center justify-center rounded-r border border-l-0 border-zinc-700 bg-zinc-900 text-zinc-400 shadow hover:bg-indigo-600 hover:text-white [html.light_&]:border-slate-300 [html.light_&]:bg-white [html.light_&]:text-slate-600 [html.light_&]:hover:bg-indigo-600 [html.light_&]:hover:text-white"
-            >
-              <ChevronRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        )}
+        </CollapsibleSidePanel>
 
-      <ResizableSplit
-        storageKey="lp-split-fake-data"
-        left={
-          <div className="flex h-full flex-col overflow-y-auto p-3">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                Schema Fields
-              </span>
-              <button
-                type="button"
-                onClick={() =>
-                  setFields((prev) => [
-                    ...prev,
-                    { id: String(Date.now()), name: `field_${prev.length + 1}`, type: 'fullName' },
-                  ])
-                }
-                className="flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-200 hover:bg-zinc-800 [html.light_&]:border-slate-300 [html.light_&]:bg-white [html.light_&]:text-slate-700"
-              >
-                <Plus className="h-3 w-3" /> Add Field
-              </button>
-            </div>
-            <div className="space-y-2">
-              {fields.map((f) => (
-                <div
-                  key={f.id}
-                  className="flex items-center gap-2 rounded border border-zinc-800 bg-zinc-900/50 p-2 [html.light_&]:border-slate-200 [html.light_&]:bg-white"
+        <ResizableSplit
+          storageKey="lp-split-fake-data"
+          left={
+            <div className="flex h-full flex-col overflow-y-auto p-3">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                  Schema Fields
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFields((prev) => [
+                      ...prev,
+                      { id: String(Date.now()), name: `field_${prev.length + 1}`, type: 'fullName' },
+                    ])
+                  }
+                  className="flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-200 hover:bg-zinc-800 [html.light_&]:border-slate-300 [html.light_&]:bg-white [html.light_&]:text-slate-700"
                 >
-                  <input
-                    type="text"
-                    value={f.name}
-                    onChange={(e) =>
-                      setFields((prev) =>
-                        prev.map((x) => (x.id === f.id ? { ...x, name: e.target.value } : x))
-                      )
-                    }
-                    className="flex-1 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 font-mono text-xs text-zinc-200 [html.light_&]:border-slate-300 [html.light_&]:bg-slate-50 [html.light_&]:text-slate-800"
-                  />
-                  <select
-                    value={f.type}
-                    onChange={(e) =>
-                      setFields((prev) =>
-                        prev.map((x) =>
-                          x.id === f.id ? { ...x, type: e.target.value as FieldType } : x
-                        )
-                      )
-                    }
-                    className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-zinc-200 [html.light_&]:border-slate-300 [html.light_&]:bg-slate-50 [html.light_&]:text-slate-800"
+                  <Plus className="h-3 w-3" /> Add Field
+                </button>
+              </div>
+              <div className="space-y-2">
+                {fields.map((f) => (
+                  <div
+                    key={f.id}
+                    className="flex items-center gap-2 rounded border border-zinc-800 bg-zinc-900/50 p-2 [html.light_&]:border-slate-200 [html.light_&]:bg-white"
                   >
-                    {FIELD_TYPES.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
-                  {f.type === 'enum' && (
                     <input
                       type="text"
-                      value={f.options ?? ''}
+                      value={f.name}
+                      onChange={(e) =>
+                        setFields((prev) =>
+                          prev.map((x) => (x.id === f.id ? { ...x, name: e.target.value } : x))
+                        )
+                      }
+                      className="flex-1 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 font-mono text-xs text-zinc-200 [html.light_&]:border-slate-300 [html.light_&]:bg-slate-50 [html.light_&]:text-slate-800"
+                    />
+                    <select
+                      value={f.type}
                       onChange={(e) =>
                         setFields((prev) =>
                           prev.map((x) =>
-                            x.id === f.id ? { ...x, options: e.target.value } : x
+                            x.id === f.id ? { ...x, type: e.target.value as FieldType } : x
                           )
                         )
                       }
-                      placeholder="a,b,c"
-                      className="w-28 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 font-mono text-xs text-zinc-200 [html.light_&]:border-slate-300 [html.light_&]:bg-slate-50 [html.light_&]:text-slate-800"
-                    />
-                  )}
+                      className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-zinc-200 [html.light_&]:border-slate-300 [html.light_&]:bg-slate-50 [html.light_&]:text-slate-800"
+                    >
+                      {FIELD_TYPES.map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                    {f.type === 'enum' && (
+                      <input
+                        type="text"
+                        value={f.options ?? ''}
+                        onChange={(e) =>
+                          setFields((prev) =>
+                            prev.map((x) =>
+                              x.id === f.id ? { ...x, options: e.target.value } : x
+                            )
+                          )
+                        }
+                        placeholder="a,b,c"
+                        className="w-28 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 font-mono text-xs text-zinc-200 [html.light_&]:border-slate-300 [html.light_&]:bg-slate-50 [html.light_&]:text-slate-800"
+                      />
+                    )}
+                    {f.type === 'default' && (
+                      <input
+                        type="text"
+                        value={f.defaultValue ?? ''}
+                        onChange={(e) =>
+                          setFields((prev) =>
+                            prev.map((x) =>
+                              x.id === f.id ? { ...x, defaultValue: e.target.value } : x
+                            )
+                          )
+                        }
+                        placeholder="Default value"
+                        className="w-28 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 font-mono text-xs text-zinc-200 [html.light_&]:border-slate-300 [html.light_&]:bg-slate-50 [html.light_&]:text-slate-800"
+                      />
+                    )}
+                    {f.type === 'increment' && (
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="text"
+                          value={f.incrementPrefix ?? ''}
+                          onChange={(e) =>
+                            setFields((prev) =>
+                              prev.map((x) =>
+                                x.id === f.id ? { ...x, incrementPrefix: e.target.value } : x
+                              )
+                            )
+                          }
+                          placeholder="Prefix"
+                          title="Optional prefix (e.g. USR-)"
+                          className="w-14 rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 font-mono text-[11px] text-zinc-200 [html.light_&]:border-slate-300 [html.light_&]:bg-slate-50 [html.light_&]:text-slate-800"
+                        />
+                        <input
+                          type="number"
+                          value={f.incrementStart ?? 1}
+                          onChange={(e) =>
+                            setFields((prev) =>
+                              prev.map((x) =>
+                                x.id === f.id ? { ...x, incrementStart: Number(e.target.value) } : x
+                              )
+                            )
+                          }
+                          title="Start number"
+                          className="w-14 rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 font-mono text-[11px] text-zinc-200 [html.light_&]:border-slate-300 [html.light_&]:bg-slate-50 [html.light_&]:text-slate-800"
+                        />
+                        <input
+                          type="number"
+                          value={f.incrementStep ?? 1}
+                          onChange={(e) =>
+                            setFields((prev) =>
+                              prev.map((x) =>
+                                x.id === f.id ? { ...x, incrementStep: Number(e.target.value) } : x
+                              )
+                            )
+                          }
+                          title="Step"
+                          className="w-12 rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 font-mono text-[11px] text-zinc-200 [html.light_&]:border-slate-300 [html.light_&]:bg-slate-50 [html.light_&]:text-slate-800"
+                        />
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setFields((prev) => prev.filter((x) => x.id !== f.id))}
+                      className="p-1 text-zinc-500 hover:text-rose-400"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          }
+          right={
+            <div className="flex h-full min-h-0 flex-col p-3">
+              <CodeEditor
+                language={format === 'sql' ? 'sql' : format === 'json' ? 'json' : 'text'}
+                value={output}
+                onChange={() => { }}
+                placeholder="Click Generate to create realistic seed data."
+                rows={18}
+                fullHeight
+                className="min-h-0 flex-1"
+                ariaLabel="Generated fake data output"
+              />
+              {onSendToJsonSql && format === 'json' && output.trim() && (
+                <div className="mt-2 flex justify-end">
                   <button
                     type="button"
-                    onClick={() => setFields((prev) => prev.filter((x) => x.id !== f.id))}
-                    className="p-1 text-zinc-500 hover:text-rose-400"
+                    onClick={() => onSendToJsonSql(output)}
+                    className="inline-flex items-center gap-1 rounded bg-indigo-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-indigo-500"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    Open in JSON → SQL Insert
                   </button>
                 </div>
-              ))}
+              )}
             </div>
-          </div>
-        }
-        right={
-          <div className="flex h-full flex-col overflow-auto p-3">
-            <pre className="flex-1 overflow-auto rounded-lg border border-zinc-800 bg-zinc-900/40 p-3 font-mono text-xs text-emerald-300 [html.light_&]:border-slate-200 [html.light_&]:bg-white [html.light_&]:text-emerald-800">
-              {output || 'Click Generate to create realistic seed data.'}
-            </pre>
-          </div>
-        }
-      />
+          }
+        />
       </div>
     </div>
   );
