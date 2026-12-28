@@ -455,6 +455,17 @@ export const UNIFIED_TOOLS: UnifiedToolDef[] = [
     keywords: ['stack', 'trace', 'error', 'exception', 'crash', 'traceback', 'panic', 'debug'],
   },
 
+  {
+    id: 'image-color-picker',
+    label: 'Image Color Picker',
+    railLabel: 'Image',
+    desc: 'Image Color Picker developer tool',
+    category: 'Architecture & Docs',
+    route: 'tools/image-color-picker',
+    icon: Sparkles,
+    keywords: ['image-color-picker', 'image color picker', 'image', 'color', 'picker', 'eyedropper', 'palette', 'hex', 'rgb', 'hsl', 'swatch'],
+  },
+
   // Patterns & Security
   {
     id: 'regex-cron',

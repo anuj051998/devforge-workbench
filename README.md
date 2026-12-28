@@ -134,6 +134,7 @@ All panels feature draggable left/right `ResizableSplit` dividers (persisted in 
   - **Webhook & Callback Catcher** (`#/tools/webhook-catcher`): Local RequestBin endpoints (`/hooks/:slug`) with raw-body HMAC-SHA256 verification and request replay.
   - **Image Size Reducer** (`#/tools/image-compressor`): Compress and resize PNG, JPEG, WebP, and pasted screenshots locally in the browser with ZIP download.
 - **Additional & Scaffolded Tools**:
+  - **Image Color Picker** (`#/tools/image-color-picker`): Image Color Picker developer tool (Architecture & Docs).
   <!-- add-tool:readme -->
 
 ---

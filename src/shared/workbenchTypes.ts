@@ -16,6 +16,7 @@ export type WorkbenchTabId =
   | 'toolbox-conv'
   | 'json-to-sql'
   | 'stack-trace-analyzer'
+  | 'image-color-picker'
   | 'toolbox';
 
 export interface JsonQueryResult {

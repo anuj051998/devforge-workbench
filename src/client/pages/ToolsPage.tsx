@@ -175,6 +175,11 @@ const StackTraceAnalyzerPanel = lazy(() =>
     default: m.StackTraceAnalyzerPanel,
   }))
 );
+const ImageColorPickerPanel = lazy(() =>
+  import('../tools/image-color-picker').then((m) => ({
+    default: m.ImageColorPickerPanel,
+  }))
+);
 const QrStudioPanel = lazy(() =>
   import('../tools/qr-studio').then((m) => ({
     default: m.QrStudioPanel,
@@ -480,6 +485,12 @@ const CATEGORIES: ToolCategory[] = [
         id: 'stack-trace-analyzer',
         label: 'Stack Trace Analyzer',
         desc: 'Stack Trace Analyzer developer tool',
+        icon: Sparkles,
+      },
+      {
+        id: 'image-color-picker',
+        label: 'Image Color Picker',
+        desc: 'Image Color Picker developer tool',
         icon: Sparkles,
       },
       {
@@ -1055,6 +1066,11 @@ export function ToolsPage({
               seedTrace={seed?.tab === 'stack-trace-analyzer' ? seed.jsonText : undefined}
               seedKey={seed?.key}
             />
+          </div>
+        )}
+        {visitedTools.has('image-color-picker') && (
+          <div className={selected === 'image-color-picker' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <ImageColorPickerPanel />
           </div>
         )}
         {visitedTools.has('qr-studio') && (

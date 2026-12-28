@@ -28,6 +28,8 @@ import { registerJsonToSqlController } from './JsonToSqlController.js';
 
 import { registerStackTraceAnalyzerController } from './StackTraceAnalyzerController.js';
 
+import { registerImageColorPickerController } from './ImageColorPickerController.js';
+
 export function registerControllers(app: FastifyInstance): void {
   registerProjectController(app);
   registerHttpStudioController(app);
@@ -54,5 +56,6 @@ export function registerControllers(app: FastifyInstance): void {
   registerWebhookCatcherController(app);
   registerJsonToSqlController(app);
   registerStackTraceAnalyzerController(app);
+  registerImageColorPickerController(app);
   app.register(workbenchController, { prefix: '/api/workbench' });
 }

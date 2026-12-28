@@ -36,3 +36,4 @@ export {
 } from './WebhookRepository.js';
 export { JsonToSqlRepository, jsonToSqlRepository } from './JsonToSqlRepository.js';
 export { StackTraceAnalyzerRepository, stackTraceAnalyzerRepository } from './StackTraceAnalyzerRepository.js';
+export { ImageColorPickerRepository, imageColorPickerRepository } from './ImageColorPickerRepository.js';
