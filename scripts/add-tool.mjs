@@ -2,7 +2,7 @@
 /**
  * Scaffold generator for DevForge Workbench tools.
  * Usage:
- *   npm run add-tool -- <tool-name> [--label "Display Name"] [--category "Patterns & Security"] [--keywords "k1,k2"] [--no-server]
+ *   npm run add-tool -- <tool-name> [--label "Display Name"] [--category "Patterns & Security"] [--keywords "k1,k2"] [--with-mcp] [--no-server]
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,11 +25,14 @@ function parseArgs(argv) {
   let category = 'Patterns & Security';
   let keywords = [];
   let withServer = true;
+  let withMcp = false;
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--no-server') {
       withServer = false;
+    } else if (a === '--with-mcp' || a === '--mcp') {
+      withMcp = true;
     } else if (a === '--label' && args[i + 1]) {
       label = args[++i];
     } else if (a === '--category' && args[i + 1]) {
@@ -44,7 +47,7 @@ function parseArgs(argv) {
     }
   }
 
-  return { rawName, label, category, keywords, withServer };
+  return { rawName, label, category, keywords, withServer, withMcp };
 }
 
 function toKebab(s) {
@@ -84,7 +87,7 @@ function replaceOnce(filePath, target, replacement) {
   fs.writeFileSync(filePath, content.replace(target, replacement), 'utf8');
 }
 
-const { rawName, label: rawLabel, category, keywords: cliKeywords, withServer } = parseArgs(process.argv);
+const { rawName, label: rawLabel, category, keywords: cliKeywords, withServer, withMcp } = parseArgs(process.argv);
 if (!rawName) {
   console.error(
     'Usage: npm run add-tool -- <tool-name> [--label "Display Name"] [--category "Patterns & Security"] [--keywords "k1,k2"] [--no-server]'
@@ -272,10 +275,12 @@ fs.writeFileSync(
   panelFile,
   `import { Plus, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import { useContextProvider } from '../../components/ContextMenuProvider';
 import { useToast } from '../../components/ToastProvider';
 import { SavedItemsSidebar } from '../../components/shared/SavedItemsSidebar';
 import { ToolHeader } from '../../components/shared/ToolHeader';
 import { Button, Input, TextArea } from '../../components/shared/ui';
+import { useClipboard } from '../../hooks';
 
 interface ${pascal}Item {
   id: string;
@@ -286,6 +291,8 @@ interface ${pascal}Item {
 
 export function ${pascal}Panel() {
   const { notify } = useToast();
+  const { copy } = useClipboard();
+  const { getContextMenuProps } = useContextProvider();
   const [items, setItems] = useState<${pascal}Item[]>([]);
   const [loading, setLoading] = useState(${withServer ? 'true' : 'false'});
   const [name, setName] = useState('');
@@ -366,6 +373,7 @@ export function ${pascal}Panel() {
     <div className="flex flex-1 min-h-0 overflow-hidden bg-zinc-950 text-zinc-100">
       <SavedItemsSidebar
         title="Saved Items"
+        folderScope="${kebab}"
         widthClass="w-64"
         items={items}
         loading={loading}
@@ -388,7 +396,34 @@ export function ${pascal}Panel() {
           title="${label}"
         />
 
-        <div className="flex-1 overflow-auto p-4">
+        <div
+          className="flex-1 overflow-auto p-4"
+          {...getContextMenuProps([
+            {
+              title: '${label}',
+              items: [
+                {
+                  id: '${kebab}-save',
+                  label: 'Save Item',
+                  onClick: () => void handleCreate(),
+                },
+                {
+                  id: '${kebab}-copy',
+                  label: 'Copy Payload',
+                  onClick: () => void copy(payload, { toastMessage: 'Copied payload' }),
+                },
+                {
+                  id: '${kebab}-clear',
+                  label: 'Clear Form',
+                  onClick: () => {
+                    setName('');
+                    setPayload('');
+                  },
+                },
+              ],
+            },
+          ])}
+        >
           <div className="max-w-xl space-y-3 text-xs">
             <Input
               value={name}
@@ -560,4 +595,59 @@ console.log('Updated: src/shared/workbenchTypes.ts, src/client/toolRegistry.ts, 
 if (withServer) {
   console.log('Updated: src/server/Entities/index.ts, src/server/repository/index.ts, src/server/controllers/index.ts');
 }
-console.log('\nNext steps: run `npx tsc --noEmit && npx tsc -p tsconfig.server.json --noEmit` to verify.');
+if (withMcp && withServer) {
+  const mcpFile = path.join(root, 'src', 'server', 'devForgeMcpServer.ts');
+  const mcpMarker = '  // add-tool:mcp';
+  if (fs.existsSync(mcpFile) && fs.readFileSync(mcpFile, 'utf8').includes(mcpMarker)) {
+    replaceOnce(
+      mcpFile,
+      mcpMarker,
+      `  server.registerTool(
+    'list_${snake}_items',
+    {
+      description: 'List saved items in ${label}.',
+      inputSchema: {},
+    },
+    async () => {
+      const { ${camel}Service } = await import('./services/${pascal}Service.js');
+      return okText({ items: await ${camel}Service.list() });
+    }
+  );
+
+  server.registerTool(
+    'save_${snake}_item',
+    {
+      description: 'Create or save an item in ${label}.',
+      inputSchema: {
+        name: z.string(),
+        payload: z.string().optional(),
+      },
+    },
+    async ({ name, payload }) => {
+      const { ${camel}Service } = await import('./services/${pascal}Service.js');
+      const item = await ${camel}Service.save({ name, payload: payload ?? '' });
+      return okText({ saved: true, item });
+    }
+  );
+
+  server.registerTool(
+    'delete_${snake}_item',
+    {
+      description: 'Delete a saved item from ${label} by id.',
+      inputSchema: { id: z.string() },
+    },
+    async ({ id }) => {
+      const { ${camel}Service } = await import('./services/${pascal}Service.js');
+      const deleted = await ${camel}Service.delete(id);
+      return okText({ deleted });
+    }
+  );
+
+${mcpMarker}`
+    );
+    console.log('Updated: src/server/devForgeMcpServer.ts (registered list/save/delete MCP tools)');
+  }
+} else if (withMcp && !withServer) {
+  console.log('Skipped MCP tool registration because --no-server was specified.');
+}
+console.log('\nNext steps: run \`npx tsc --noEmit && npx tsc -p tsconfig.server.json --noEmit\` to verify.');

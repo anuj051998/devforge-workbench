@@ -32,7 +32,7 @@ import { api } from '../../api';
 import { recordToolHistory } from '../../api/toolHistoryApi';
 import { ToggleSettingRow } from '../../components/shared/ToggleSwitch';
 import { InfoHint } from '../../components/shared/InfoHint';
-import { CollapsibleSidePanel } from '../../components/shared/CollapsibleSidePanel';
+import { SavedItemsSidebar } from '../../components/shared/SavedItemsSidebar';
 import { ToolHistoryDrawer } from '../../components/shared/ToolHistoryDrawer';
 import { CodeEditor } from '../../components/CodeEditor';
 import { ConfirmDialog } from '../../components/Dialogs';
@@ -436,160 +436,110 @@ export function FlowsPage({
   return (
     <div className="flex h-full flex-1 overflow-hidden bg-zinc-950 text-xs">
       {/* Left Sidebar: Saved Flows */}
-      <CollapsibleSidePanel title="Saved Flows" widthClass="w-56">
-        <div className="flex items-center justify-between border-b border-zinc-800 px-3 py-2.5">
-          <div className="flex items-center gap-1.5 font-semibold text-zinc-100">
-            <GitBranch className="h-4 w-4 text-indigo-400" />
-            <span>API Flows</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              const nf: ApiFlow = {
-                id: crypto.randomUUID(),
-                name: `Flow ${flows.length + 1}`,
-                steps: [makeDefaultStep(1, 'GET', 'https://httpbin.org/get')],
-              };
-              setFlows([...flows, nf]);
-              setSelectedFlowId(nf.id);
-              setSelectedStepId(nf.steps[0].id);
-              setRunResult(null);
-            }}
-            className="inline-flex items-center gap-1 rounded bg-zinc-900 px-2 py-1 text-[11px] text-zinc-200 ring-1 ring-zinc-800 hover:bg-zinc-800"
-          >
-            <Plus className="h-3 w-3" />
-            New
-          </button>
-        </div>
-
-        <div className="flex flex-col gap-1.5 border-b border-zinc-800 p-2">
-          <input
-            type="text"
-            value={flowFilter}
-            onChange={(e) => setFlowFilter(e.target.value)}
-            placeholder="Filter flows..."
-            className="w-full rounded border border-zinc-800 bg-zinc-900/60 px-2.5 py-1 text-[11px] text-zinc-200 placeholder:text-zinc-600"
-          />
-          {project.collections.length > 0 && (
-            <select
-              value=""
-              onChange={async (e) => {
-                const colId = e.target.value;
-                if (!colId) return;
-                try {
-                  const { flow } = await api.autoWireFlow(project.folderPath, colId);
-                  setFlows((prev) => [...prev, flow]);
-                  setSelectedFlowId(flow.id);
-                  setSelectedStepId(flow.steps[0]?.id ?? null);
-                  setRunResult(null);
-                  notify(`Auto-wired "${flow.name}" (${flow.steps.length} steps)`, 'success');
-                } catch (err) {
-                  notify((err as Error).message, 'error');
-                }
+      <SavedItemsSidebar
+        title="API Flows"
+        folderScope="api-flows"
+        widthClass="w-60"
+        items={flows
+          .filter(
+            (f) =>
+              !flowFilter.trim() ||
+              f.name.toLowerCase().includes(flowFilter.trim().toLowerCase())
+          )
+          .map((f) => ({
+            id: f.id,
+            name: f.name,
+            subtitle: `${f.steps.length} steps · #${f.id.slice(0, 6)}`,
+          }))}
+        activeId={selectedFlowId ?? undefined}
+        emptyText="No API flows yet."
+        headerExtra={
+          <div className="flex flex-col gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                const nf: ApiFlow = {
+                  id: crypto.randomUUID(),
+                  name: `Flow ${flows.length + 1}`,
+                  steps: [makeDefaultStep(1, 'GET', 'https://httpbin.org/get')],
+                };
+                setFlows([...flows, nf]);
+                setSelectedFlowId(nf.id);
+                setSelectedStepId(nf.steps[0].id);
+                setRunResult(null);
               }}
-              className="w-full rounded border border-indigo-500/40 bg-indigo-500/10 px-2 py-1 text-[11px] font-medium text-indigo-300 outline-none"
-              title="Automatically detect token/ID dependencies and wire a Flow from a Collection"
+              className="inline-flex w-full items-center justify-center gap-1 rounded bg-indigo-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-indigo-500"
             >
-              <option value="" className="bg-zinc-900 text-zinc-200">
-                ⚡ Auto-Wire from Collection...
-              </option>
-              {project.collections.map((c) => (
-                <option key={c.id} value={c.id} className="bg-zinc-900 text-zinc-100">
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
-
-        <div className="flex-1 overflow-y-auto p-1.5">
-          {flows
-            .filter(
-              (f) =>
-                !flowFilter.trim() ||
-                f.name.toLowerCase().includes(flowFilter.trim().toLowerCase())
-            )
-            .map((f) => (
-            <div
-              key={f.id}
-              className={`group mb-1 flex items-center justify-between rounded px-2.5 py-2 ${
-                f.id === selectedFlowId
-                  ? 'bg-indigo-500/15 text-zinc-100 ring-1 ring-indigo-500/40'
-                  : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
-              }`}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedFlowId(f.id);
-                  setSelectedStepId(f.steps[0]?.id ?? null);
-                  setRunResult(null);
+              <Plus className="h-3 w-3" />
+              New Flow
+            </button>
+            <input
+              type="text"
+              value={flowFilter}
+              onChange={(e) => setFlowFilter(e.target.value)}
+              placeholder="Filter flows..."
+              className="w-full rounded border border-zinc-800 bg-zinc-900/60 px-2.5 py-1 text-[11px] text-zinc-200 placeholder:text-zinc-600 [html.light_&]:border-slate-300 [html.light_&]:bg-white [html.light_&]:text-slate-800"
+            />
+            {project.collections.length > 0 && (
+              <select
+                value=""
+                onChange={async (e) => {
+                  const colId = e.target.value;
+                  if (!colId) return;
+                  try {
+                    const { flow } = await api.autoWireFlow(project.folderPath, colId);
+                    setFlows((prev) => [...prev, flow]);
+                    setSelectedFlowId(flow.id);
+                    setSelectedStepId(flow.steps[0]?.id ?? null);
+                    setRunResult(null);
+                    notify(`Auto-wired "${flow.name}" (${flow.steps.length} steps)`, 'success');
+                  } catch (err) {
+                    notify((err as Error).message, 'error');
+                  }
                 }}
-                className="min-w-0 flex-1 text-left"
+                className="w-full rounded border border-indigo-500/40 bg-indigo-500/10 px-2 py-1 text-[11px] font-medium text-indigo-300 outline-none [html.light_&]:border-indigo-300 [html.light_&]:bg-indigo-50 [html.light_&]:text-indigo-700"
+                title="Automatically detect token/ID dependencies and wire a Flow from a Collection"
               >
-                <div className="flex items-center justify-between gap-1">
-                  <span className="truncate font-medium">{f.name}</span>
-                  {runningFlowId === f.id && (
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-emerald-400">
-                      <Loader2 className="h-2.5 w-2.5 animate-spin" />
-                      RUN
-                    </span>
-                  )}
-                </div>
-                <div className="text-[10px] text-zinc-500">
-                  {f.steps.length} steps · <span className="font-mono">#{f.id.slice(0, 6)}</span>
-                </div>
-              </button>
-              {flows.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => setConfirmDeleteId(f.id)}
-                  className="hidden rounded p-0.5 text-zinc-500 hover:text-rose-400 group-hover:block"
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
-              )}
-
-              {inspectorTab === 'vars' && (
-                <div className="flex flex-col gap-3">
-                  <p className="text-[11px] text-zinc-400">
-                    Variables extracted in real time as flow steps complete. Reference them in later steps with{' '}
-                    <code className="rounded bg-zinc-900 px-1 py-0.5 text-zinc-200">{'{{varName}}'}</code>.
-                  </p>
-                  {Object.keys(liveExtractedVars).length === 0 ? (
-                    <div className="rounded border border-zinc-800 bg-zinc-900/40 p-4 text-center text-zinc-500">
-                      No variables extracted yet. Run the flow to see live values.
-                    </div>
-                  ) : (
-                    <div className="overflow-hidden rounded border border-zinc-800">
-                      <table className="w-full text-left text-[11px]">
-                        <thead className="border-b border-zinc-800 bg-zinc-900/70 text-zinc-400">
-                          <tr>
-                            <th className="px-2.5 py-1.5">Variable</th>
-                            <th className="px-2.5 py-1.5">Value</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-zinc-800/70">
-                          {Object.entries(liveExtractedVars).map(([k, v]) => (
-                            <tr key={k} className="hover:bg-zinc-900/40">
-                              <td className="px-2.5 py-1.5 font-mono text-indigo-300">
-                                {`{{${k}}}`}
-                              </td>
-                              <td className="break-all px-2.5 py-1.5 font-mono text-zinc-200">
-                                {v}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      </CollapsibleSidePanel>
+                <option value="" className="bg-zinc-900 text-zinc-200">
+                  ⚡ Auto-Wire from Collection...
+                </option>
+                {project.collections.map((c) => (
+                  <option key={c.id} value={c.id} className="bg-zinc-900 text-zinc-100">
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        }
+        onSelect={(item) => {
+          const f = flows.find((x) => x.id === item.id);
+          if (!f) return;
+          setSelectedFlowId(f.id);
+          setSelectedStepId(f.steps[0]?.id ?? null);
+          setRunResult(null);
+        }}
+        onDuplicate={(item) => {
+          const f = flows.find((x) => x.id === item.id);
+          if (!f) return;
+          const copyFlow: ApiFlow = {
+            ...structuredClone(f),
+            id: crypto.randomUUID(),
+            name: `${f.name} (Copy)`,
+          };
+          const next = [...flows, copyFlow];
+          setFlows(next);
+          setSelectedFlowId(copyFlow.id);
+          setSelectedStepId(copyFlow.steps[0]?.id ?? null);
+        }}
+        onDelete={
+          flows.length > 1
+            ? (id) => {
+                setConfirmDeleteId(id);
+              }
+            : undefined
+        }
+      />
 
       {/* Center: Visual Flowchart Canvas */}
       {activeFlow && (

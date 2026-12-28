@@ -407,37 +407,38 @@ export function createDevForgeMcpServer(): McpServer {
     }
   );
 
-  const flowStepSchema: z.ZodType<Record<string, unknown>> = z.lazy(() =>
-    z.object({
-      name: z.string(),
-      kind: z
-        .enum(['request', 'delay', 'loop', 'parallel', 'condition'])
-        .optional(),
-      method: z
-        .enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'])
-        .optional(),
-      url: z.string().optional(),
-      jsonBody: z.string().optional(),
-      postResponseScript: z.string().optional(),
-      delayMs: z.number().optional(),
-      loopCount: z.number().optional(),
-      loopOverVar: z.string().optional(),
-      conditionExpr: z.string().optional(),
-      extractions: z
-        .array(
-          z.object({
-            varName: z.string(),
-            source: z.enum(['body', 'header', 'status']),
-            path: z.string(),
-          })
-        )
-        .optional(),
-      branches: z.array(flowStepSchema).optional(),
-      children: z.array(flowStepSchema).optional(),
-      thenSteps: z.array(flowStepSchema).optional(),
-      elseSteps: z.array(flowStepSchema).optional(),
-    })
-  );
+  const baseFlowStepSchema = z.object({
+    name: z.string(),
+    kind: z
+      .enum(['request', 'delay', 'loop', 'parallel', 'condition'])
+      .optional(),
+    method: z
+      .enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'])
+      .optional(),
+    url: z.string().optional(),
+    jsonBody: z.string().optional(),
+    postResponseScript: z.string().optional(),
+    delayMs: z.number().optional(),
+    loopCount: z.number().optional(),
+    loopOverVar: z.string().optional(),
+    conditionExpr: z.string().optional(),
+    extractions: z
+      .array(
+        z.object({
+          varName: z.string(),
+          source: z.enum(['body', 'header', 'status']),
+          path: z.string(),
+        })
+      )
+      .optional(),
+  });
+
+  const flowStepSchema = baseFlowStepSchema.extend({
+    branches: z.array(baseFlowStepSchema).optional(),
+    children: z.array(baseFlowStepSchema).optional(),
+    thenSteps: z.array(baseFlowStepSchema).optional(),
+    elseSteps: z.array(baseFlowStepSchema).optional(),
+  });
 
   server.registerTool(
     'create_flow',
@@ -883,5 +884,6 @@ export function createDevForgeMcpServer(): McpServer {
     async () => okText(await stopProxyCapture())
   );
 
+  // add-tool:mcp
   return server;
 }

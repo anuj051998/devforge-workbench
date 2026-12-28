@@ -19,7 +19,7 @@ import {
   useEditorFindShortcut,
 } from '../../components/EditorFindReplaceBar';
 import { ResizableSplit } from '../../components/ResizableSplit';
-import { CollapsibleSidePanel } from '../../components/shared/CollapsibleSidePanel';
+import { SavedItemsSidebar } from '../../components/shared/SavedItemsSidebar';
 import { useEffect, useRef, useState } from 'react';
 import type { ApiFlow, ProjectData } from '../../../shared/types';
 import type { SavedDiagram } from '../../../shared/workbenchTypes';
@@ -286,8 +286,14 @@ export function DiagramStudio({
   return (
     <div className="flex flex-1 overflow-hidden">
       {/* Left Saved Diagrams Panel */}
-      <CollapsibleSidePanel title="Saved Diagrams" widthClass="w-60" className="p-3">
-        <div className="mb-2 flex items-center justify-end">
+      <SavedItemsSidebar
+        title="Saved Diagrams"
+        folderScope="diagrams"
+        widthClass="w-60"
+        items={diagrams.map((d) => ({ id: d.id, name: d.name, subtitle: d.type }))}
+        activeId={activeId}
+        emptyText="No saved diagrams yet."
+        headerExtra={
           <button
             type="button"
             onClick={() => {
@@ -296,98 +302,67 @@ export function DiagramStudio({
               setCode(TEMPLATES[1].code);
               setType('flowchart');
             }}
-            className="flex items-center gap-1 rounded bg-indigo-600 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-indigo-500"
+            className="flex w-full items-center justify-center gap-1 rounded bg-indigo-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-indigo-500"
           >
-            <Plus className="h-3 w-3" /> New
+            <Plus className="h-3 w-3" /> New Diagram
           </button>
-        </div>
-
-        <div className="flex-1 space-y-1 overflow-y-auto">
-          {diagrams.length === 0 ? (
-            <p className="py-4 text-center text-[11px] text-zinc-600">
-              No saved diagrams yet.
-            </p>
-          ) : (
-            diagrams.map((d) => (
-              <div
-                key={d.id}
-                onClick={() => {
-                  setActiveId(d.id);
-                  setName(d.name);
-                  setType(d.type);
-                  setCode(d.code);
-                }}
-                className={`group flex cursor-pointer items-center justify-between rounded-md px-2 py-1.5 text-xs transition ${
-                  activeId === d.id
-                    ? 'bg-indigo-500/20 text-indigo-300'
-                    : 'text-zinc-300 hover:bg-zinc-900'
-                }`}
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium">{d.name}</div>
-                  <div className="text-[10px] text-zinc-500">{d.type}</div>
-                </div>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleDelete(d.id);
-                  }}
-                  className="rounded p-1 text-zinc-600 opacity-0 hover:bg-zinc-800 hover:text-rose-400 group-hover:opacity-100"
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
-              </div>
-            ))
-          )}
-        </div>
-
-        {/* Templates & Flow Import */}
-        <div className="mt-3 space-y-2 border-t border-zinc-800 pt-3">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-            Templates
-          </div>
-          <div className="flex flex-wrap gap-1">
-            {TEMPLATES.map((t) => (
-              <button
-                key={t.label}
-                type="button"
-                onClick={() => {
-                  setActiveId(undefined);
-                  setName(t.label);
-                  setType(t.type);
-                  setCode(t.code);
-                }}
-                className="rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-[10px] text-zinc-300 hover:border-indigo-500/50 hover:text-white"
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-
-          {flows.length > 0 && (
-            <div className="pt-1">
-              <label className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                <GitBranch className="h-3 w-3" /> Import API Flow
-              </label>
-              <select
-                value=""
-                onChange={(e) => {
-                  if (e.target.value) handleImportFlow(e.target.value);
-                }}
-                className="w-full rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-200"
-              >
-                <option value="">Select a Flow...</option>
-                {flows.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.name}
-                  </option>
-                ))}
-              </select>
+        }
+        onSelect={(item) => {
+          const d = diagrams.find((x) => x.id === item.id);
+          if (!d) return;
+          setActiveId(d.id);
+          setName(d.name);
+          setType(d.type);
+          setCode(d.code);
+        }}
+        onDelete={handleDelete}
+        footerExtra={
+          <div className="space-y-2">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+              Templates
             </div>
-          )}
-        </div>
-      </CollapsibleSidePanel>
+            <div className="flex flex-wrap gap-1">
+              {TEMPLATES.map((t) => (
+                <button
+                  key={t.label}
+                  type="button"
+                  onClick={() => {
+                    setActiveId(undefined);
+                    setName(t.label);
+                    setType(t.type);
+                    setCode(t.code);
+                  }}
+                  className="rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-[10px] text-zinc-300 hover:border-indigo-500/50 hover:text-white [html.light_&]:border-slate-200 [html.light_&]:bg-white [html.light_&]:text-slate-700"
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            {flows.length > 0 && (
+              <div className="pt-1">
+                <label className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                  <GitBranch className="h-3 w-3" /> Import API Flow
+                </label>
+                <select
+                  value=""
+                  onChange={(e) => {
+                    if (e.target.value) handleImportFlow(e.target.value);
+                  }}
+                  className="w-full rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-200 [html.light_&]:border-slate-200 [html.light_&]:bg-white [html.light_&]:text-slate-700"
+                >
+                  <option value="">Select a Flow...</option>
+                  {flows.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+        }
+      />
 
       {/* Editor + Live SVG Canvas */}
       <div className="flex flex-1 flex-col overflow-hidden">

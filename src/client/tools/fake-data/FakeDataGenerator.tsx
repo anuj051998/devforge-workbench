@@ -2,7 +2,7 @@ import { BookmarkPlus, Copy, Database, Download, Plus, Sparkles, Trash2 } from '
 import { useState } from 'react';
 import { CodeEditor } from '../../components/CodeEditor';
 import { ResizableSplit } from '../../components/ResizableSplit';
-import { CollapsibleSidePanel } from '../../components/shared/CollapsibleSidePanel';
+import { SavedItemsSidebar } from '../../components/shared/SavedItemsSidebar';
 import { ToolHistoryDrawer } from '../../components/shared/ToolHistoryDrawer';
 import { useToast } from '../../components/ToastProvider';
 import { usePersistedToolState } from '../../state/toolStateStore';
@@ -234,69 +234,42 @@ export function FakeDataGenerator({
       </div>
 
       <div className="flex flex-1 overflow-hidden">
-        <CollapsibleSidePanel title="Saved Templates" widthClass="w-56">
-          <div className="border-b border-zinc-800 p-2.5 [html.light_&]:border-slate-200">
-            <div className="flex gap-1">
-                <input
-                  type="text"
-                  value={templateName}
-                  onChange={(e) => setTemplateName(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleSaveTemplate()}
-                  placeholder="Template name..."
-                  className="min-w-0 flex-1 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-[11px] text-zinc-200 [html.light_&]:border-slate-300 [html.light_&]:bg-slate-50 [html.light_&]:text-slate-800"
-                />
-                <button
-                  type="button"
-                  onClick={handleSaveTemplate}
-                  title="Save current fields as template"
-                  className="flex items-center gap-1 rounded bg-indigo-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-indigo-500"
-                >
-                  <BookmarkPlus className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
-            <div className="flex-1 space-y-1 overflow-y-auto p-2">
-              {savedTemplates.length === 0 ? (
-                <div className="px-2 py-4 text-center text-[11px] text-zinc-500">
-                  Save a custom field layout above to reuse it later.
-                </div>
-              ) : (
-                savedTemplates.map((tpl) => (
-                  <div
-                    key={tpl.id}
-                    className="group flex items-center justify-between rounded border border-transparent px-2 py-1.5 text-xs hover:border-zinc-800 hover:bg-zinc-800/50 [html.light_&]:hover:border-slate-200 [html.light_&]:hover:bg-slate-100"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setFields(tpl.fields);
-                        setCount(tpl.count);
-                        setFormat(tpl.format);
-                        setTableName(tpl.tableName);
-                        notify(`Loaded template "${tpl.name}"`, 'info');
-                      }}
-                      className="min-w-0 flex-1 text-left"
-                    >
-                      <div className="truncate font-medium text-zinc-200 [html.light_&]:text-slate-800">
-                        {tpl.name}
-                      </div>
-                      <div className="text-[10px] text-zinc-500">
-                        {tpl.fields.length} fields · {tpl.format.toUpperCase()}
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSavedTemplates((prev) => prev.filter((x) => x.id !== tpl.id))}
-                      title="Delete template"
-                      className="hidden rounded p-1 text-zinc-500 hover:text-rose-400 group-hover:block"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-        </CollapsibleSidePanel>
+        <SavedItemsSidebar
+          title="Saved Templates"
+          folderScope="fake-data"
+          widthClass="w-60"
+          items={savedTemplates.map((tpl) => ({
+            id: tpl.id,
+            name: tpl.name,
+            subtitle: `${tpl.fields.length} fields · ${tpl.format.toUpperCase()}`,
+          }))}
+          nameValue={templateName}
+          onNameChange={setTemplateName}
+          namePlaceholder="Template name..."
+          saveLabel="Save Template"
+          emptyText="Save a custom field layout above to reuse it later."
+          onSave={handleSaveTemplate}
+          onSelect={(item) => {
+            const tpl = savedTemplates.find((x) => x.id === item.id);
+            if (!tpl) return;
+            setFields(tpl.fields);
+            setCount(tpl.count);
+            setFormat(tpl.format);
+            setTableName(tpl.tableName);
+            notify(`Loaded template "${tpl.name}"`, 'info');
+          }}
+          onDuplicate={(item) => {
+            const tpl = savedTemplates.find((x) => x.id === item.id);
+            if (!tpl) return;
+            setSavedTemplates((prev) => [
+              { ...tpl, id: crypto.randomUUID(), name: `${tpl.name} (Copy)` },
+              ...prev,
+            ]);
+          }}
+          onDelete={(id) =>
+            setSavedTemplates((prev) => prev.filter((x) => x.id !== id))
+          }
+        />
 
         <ResizableSplit
           storageKey="lp-split-fake-data"

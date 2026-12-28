@@ -145,6 +145,18 @@ export class McpService {
     res: ServerResponse,
     body: unknown
   ): Promise<void> {
+    if (sessionId && !this.transports.has(sessionId)) {
+      res.statusCode = 404;
+      res.setHeader('Content-Type', 'application/json');
+      res.end(
+        JSON.stringify({
+          jsonrpc: '2.0',
+          error: { code: -32001, message: 'MCP session not found; please re-initialize.' },
+          id: null,
+        })
+      );
+      return;
+    }
     let transport = sessionId ? this.transports.get(sessionId) : undefined;
     if (!transport) {
       const [{ StreamableHTTPServerTransport }, { createDevForgeMcpServer }] =

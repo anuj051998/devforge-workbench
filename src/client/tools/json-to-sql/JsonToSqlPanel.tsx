@@ -242,6 +242,7 @@ export function JsonToSqlPanel({
     <div className="flex flex-1 min-h-0 overflow-hidden bg-zinc-950 text-zinc-100">
       <SavedItemsSidebar
         title="Mapping Presets"
+        folderScope="json-to-sql"
         items={presets}
         loading={loadingPresets}
         nameValue={presetName}

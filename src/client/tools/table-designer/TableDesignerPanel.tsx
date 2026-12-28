@@ -18,7 +18,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ProjectData } from '../../../shared/types';
 import { ResizableSplit } from '../../components/ResizableSplit';
-import { CollapsibleSidePanel } from '../../components/shared/CollapsibleSidePanel';
+import { SavedItemsSidebar } from '../../components/shared/SavedItemsSidebar';
 import { useToast } from '../../components/ToastProvider';
 import { useClipboard } from '../../hooks/useClipboard';
 import { usePersistedToolState } from '../../state/toolStateStore';
@@ -800,66 +800,38 @@ export function TableDesignerPanel({ project }: { project?: ProjectData }) {
       )}
 
       <div className="flex flex-1 overflow-hidden">
-        <CollapsibleSidePanel title="Diagrams" widthClass="w-56">
-          <div className="flex items-center justify-end border-b border-zinc-800 px-3 py-1.5 [html.light_&]:border-slate-200">
+        <SavedItemsSidebar
+          title="Diagrams"
+          folderScope="table-designer"
+          widthClass="w-60"
+          items={savedSchemas.map((s) => ({
+            id: s.id,
+            name: s.name,
+            subtitle: `${s.dialect.toUpperCase()} · ${s.tables.length} tables`,
+          }))}
+          activeId={schemaId ?? undefined}
+          emptyText="No saved diagrams yet. Click Save Schema to persist."
+          headerExtra={
             <button
               type="button"
               onClick={handleNewDiagram}
-              className="flex items-center gap-1 rounded bg-indigo-600/20 px-2 py-0.5 text-[11px] font-medium text-indigo-300 hover:bg-indigo-600/30 [html.light_&]:bg-indigo-50 [html.light_&]:text-indigo-700 [html.light_&]:hover:bg-indigo-100"
+              className="flex w-full items-center justify-center gap-1 rounded bg-indigo-600/20 px-2 py-1 text-[11px] font-medium text-indigo-300 hover:bg-indigo-600/30 [html.light_&]:bg-indigo-50 [html.light_&]:text-indigo-700 [html.light_&]:hover:bg-indigo-100"
             >
-              <Plus className="h-3 w-3" /> New
+              <Plus className="h-3 w-3" /> New Diagram
             </button>
-          </div>
-          <div className="flex-1 space-y-1 overflow-y-auto p-2">
-              {savedSchemas.length === 0 ? (
-                <div className="px-2 py-4 text-center text-[11px] text-zinc-500">
-                  No saved diagrams yet. Click <strong>Save Schema</strong> to persist.
-                </div>
-              ) : (
-                savedSchemas.map((s) => {
-                  const isActive = s.id === schemaId;
-                  return (
-                    <div
-                      key={s.id}
-                      onClick={() => {
-                        setSchemaId(s.id);
-                        setSchemaName(s.name);
-                        setDialect(s.dialect);
-                        setTables(s.tables);
-                        setRelations(s.relations);
-                        setIsEditingDdl(false);
-                      }}
-                      className={`group flex cursor-pointer items-center justify-between rounded-md border px-2.5 py-2 text-xs transition ${
-                        isActive
-                          ? 'border-indigo-500/60 bg-indigo-500/15 text-zinc-100 [html.light_&]:border-indigo-300 [html.light_&]:bg-indigo-50 [html.light_&]:text-indigo-900'
-                          : 'border-transparent text-zinc-300 hover:bg-zinc-800/60 [html.light_&]:text-slate-700 [html.light_&]:hover:bg-slate-100'
-                      }`}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate font-medium">{s.name}</div>
-                        <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-zinc-500">
-                          <span className="uppercase">{s.dialect}</span>
-                          <span>·</span>
-                          <span>{s.tables.length} tables</span>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void handleDeleteSchema(s.id);
-                        }}
-                        title="Delete diagram"
-                        className="hidden rounded p-1 text-zinc-500 hover:text-rose-400 group-hover:block"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-        </CollapsibleSidePanel>
+          }
+          onSelect={(item) => {
+            const s = savedSchemas.find((x) => x.id === item.id);
+            if (!s) return;
+            setSchemaId(s.id);
+            setSchemaName(s.name);
+            setDialect(s.dialect);
+            setTables(s.tables);
+            setRelations(s.relations);
+            setIsEditingDdl(false);
+          }}
+          onDelete={handleDeleteSchema}
+        />
 
       <ResizableSplit
         defaultRatio={58}

@@ -16,7 +16,7 @@ import type { WebhookBin, WebhookCapture } from '../../../shared/workbenchTypes'
 import { api } from '../../api';
 import { useContextProvider } from '../../components/ContextMenuProvider';
 import { useToast } from '../../components/ToastProvider';
-import { CollapsibleSidePanel } from '../../components/shared/CollapsibleSidePanel';
+import { SavedItemsSidebar } from '../../components/shared/SavedItemsSidebar';
 import { JsonViewer } from '../../components/shared/JsonViewer';
 import { LoadingSpinner } from '../../components/shared/LoadingSpinner';
 import { Badge, Button, Input, ScrollArea, TextArea } from '../../components/shared/ui';
@@ -269,100 +269,72 @@ export function WebhookCatcherPanel({
 
   return (
     <div className="flex flex-1 min-h-0 overflow-hidden bg-zinc-950 text-zinc-100">
-      <CollapsibleSidePanel title="Webhook Bins" widthClass="w-64">
-        <div className="flex h-full flex-col gap-2 p-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-              Endpoints ({bins.length})
-            </span>
-            <Button size="sm" variant="secondary" onClick={() => setShowNewBin((v) => !v)}>
-              <Plus className="h-3.5 w-3.5" />
-              New Bin
-            </Button>
-          </div>
-
-          {showNewBin && (
-            <div className="space-y-2 rounded-lg border border-zinc-800 bg-zinc-900/70 p-2.5 text-xs">
-              <Input
-                placeholder="Bin name (e.g. Stripe Events)"
-                value={newBinName}
-                onChange={(e) => setNewBinName(e.target.value)}
-              />
-              <Input
-                placeholder="Custom slug (optional)"
-                value={newBinSlug}
-                onChange={(e) => setNewBinSlug(e.target.value)}
-              />
-              <Input
-                placeholder="HMAC secret (optional)"
-                value={newBinSecret}
-                onChange={(e) => setNewBinSecret(e.target.value)}
-              />
-              <div className="flex justify-end gap-1.5">
-                <Button size="sm" variant="ghost" onClick={() => setShowNewBin(false)}>
-                  Cancel
-                </Button>
-                <Button size="sm" onClick={handleCreateBin}>
-                  Create
-                </Button>
+      <SavedItemsSidebar
+        title="Webhook Bins"
+        folderScope="webhook-catcher"
+        widthClass="w-64"
+        items={bins.map((bin) => ({
+          id: bin.id,
+          name: bin.name,
+          subtitle: `/hooks/${bin.slug} · ${bin.statusCode}`,
+        }))}
+        activeId={selectedBin?.id}
+        emptyText="No webhook bins yet."
+        headerExtra={
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                Endpoints ({bins.length})
+              </span>
+              <Button size="sm" variant="secondary" onClick={() => setShowNewBin((v) => !v)}>
+                <Plus className="h-3.5 w-3.5" />
+                New Bin
+              </Button>
+            </div>
+            {showNewBin && (
+              <div className="space-y-2 rounded-lg border border-zinc-800 bg-zinc-900/70 p-2 text-xs [html.light_&]:border-slate-200 [html.light_&]:bg-slate-50">
+                <Input
+                  placeholder="Bin name (e.g. Stripe Events)"
+                  value={newBinName}
+                  onChange={(e) => setNewBinName(e.target.value)}
+                />
+                <Input
+                  placeholder="Custom slug (optional)"
+                  value={newBinSlug}
+                  onChange={(e) => setNewBinSlug(e.target.value)}
+                />
+                <Input
+                  placeholder="HMAC secret (optional)"
+                  value={newBinSecret}
+                  onChange={(e) => setNewBinSecret(e.target.value)}
+                />
+                <div className="flex justify-end gap-1.5">
+                  <Button size="sm" variant="ghost" onClick={() => setShowNewBin(false)}>
+                    Cancel
+                  </Button>
+                  <Button size="sm" onClick={handleCreateBin}>
+                    Create
+                  </Button>
+                </div>
               </div>
-            </div>
-          )}
-
-          <ScrollArea className="flex-1">
-            <div className="space-y-1">
-              {bins.map((bin) => {
-                const active = selectedBin?.id === bin.id;
-                return (
-                  <div
-                    key={bin.id}
-                    {...getContextMenuProps([
-                      {
-                        title: bin.name,
-                        items: [
-                          {
-                            id: `copy-bin-${bin.id}`,
-                            label: 'Copy Webhook URL',
-                            onClick: () =>
-                              void copy(`${window.location.origin}/hooks/${bin.slug}`, {
-                                key: `bin-${bin.id}`,
-                              }),
-                          },
-                          {
-                            id: `del-bin-${bin.id}`,
-                            label: 'Delete Bin',
-                            danger: true,
-                            onClick: async () => {
-                              await api.deleteWebhookBin(bin.id);
-                              await loadBins();
-                            },
-                          },
-                        ],
-                      },
-                    ])}
-                    onClick={() => setSelectedBinId(bin.id)}
-                    className={`cursor-pointer rounded-lg border px-2.5 py-2 transition-colors ${
-                      active
-                        ? 'border-indigo-500/60 bg-indigo-500/10 text-zinc-100'
-                        : 'border-zinc-800/80 bg-zinc-900/40 text-zinc-300 hover:bg-zinc-900'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="truncate text-xs font-medium">{bin.name}</span>
-                      <Badge variant="neutral" className="text-[10px]">
-                        {bin.statusCode}
-                      </Badge>
-                    </div>
-                    <div className="mt-0.5 truncate font-mono text-[10px] text-zinc-500">
-                      /hooks/{bin.slug}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </ScrollArea>
-        </div>
-      </CollapsibleSidePanel>
+            )}
+          </div>
+        }
+        onSelect={(item) => setSelectedBinId(item.id)}
+        onCopy={(selected) => {
+          const urls = selected
+            .map((item) => {
+              const b = bins.find((x) => x.id === item.id);
+              return b ? `${window.location.origin}/hooks/${b.slug}` : item.name;
+            })
+            .join('\n');
+          void copy(urls, { key: `bin-${selected[0]?.id ?? 'bulk'}` });
+        }}
+        onDelete={async (id) => {
+          await api.deleteWebhookBin(id);
+          await loadBins();
+        }}
+      />
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {selectedBin && (

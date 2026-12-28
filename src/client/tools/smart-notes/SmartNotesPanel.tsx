@@ -19,6 +19,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ProjectData } from '../../../shared/types';
 import { ResizableSplit } from '../../components/ResizableSplit';
+import { SavedItemsSidebar } from '../../components/shared/SavedItemsSidebar';
 import { useToast } from '../../components/ToastProvider';
 import { usePersistedToolState } from '../../state/toolStateStore';
 
@@ -197,8 +198,18 @@ export function SmartNotesPanel({ project }: { project?: ProjectData }) {
         hideLeft={sidebarCollapsed}
         onToggleLeft={() => setSidebarCollapsed((c) => !c)}
         left={
-          <div className="flex h-full flex-col overflow-hidden">
-            <div className="border-b border-zinc-800 p-2 [html.light_&]:border-slate-200">
+          <SavedItemsSidebar
+            title="Notes & Runbooks"
+            folderScope="smart-notes"
+            widthClass="w-full"
+            items={filtered.map((n) => ({
+              id: n.id,
+              name: n.pinned ? `📌 ${n.title}` : n.title,
+              subtitle: n.tags.join(', ') || undefined,
+            }))}
+            activeId={selectedId ?? undefined}
+            emptyText="No saved notes yet. Edit on the right and click Save."
+            headerExtra={
               <div className="relative">
                 <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-zinc-500" />
                 <input
@@ -209,49 +220,13 @@ export function SmartNotesPanel({ project }: { project?: ProjectData }) {
                   className="w-full rounded border border-zinc-800 bg-zinc-900 py-1 pl-8 pr-2 text-xs text-zinc-200 [html.light_&]:border-slate-300 [html.light_&]:bg-white [html.light_&]:text-slate-800"
                 />
               </div>
-            </div>
-            <div className="flex-1 overflow-y-auto">
-              {filtered.length === 0 ? (
-                <div className="p-6 text-center text-xs text-zinc-500">
-                  No saved notes yet. Edit on the right and click Save.
-                </div>
-              ) : (
-                filtered.map((n) => (
-                  <div
-                    key={n.id}
-                    className={`flex items-center justify-between border-b border-zinc-900 px-3 py-2 text-xs [html.light_&]:border-slate-200 ${
-                      selectedId === n.id
-                        ? 'bg-indigo-600/15 [html.light_&]:bg-indigo-50'
-                        : 'hover:bg-zinc-900/60 [html.light_&]:hover:bg-slate-100'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => selectNote(n)}
-                      className="min-w-0 flex-1 text-left"
-                    >
-                      <div className="flex items-center gap-1.5 font-semibold text-zinc-100 [html.light_&]:text-slate-900">
-                        {n.pinned && <Pin className="h-3 w-3 text-amber-400" />}
-                        <span className="truncate">{n.title}</span>
-                      </div>
-                      {n.tags.length > 0 && (
-                        <div className="mt-0.5 truncate text-[10px] text-zinc-500">
-                          {n.tags.join(', ')}
-                        </div>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleDelete(n.id)}
-                      className="p-1 text-zinc-500 hover:text-rose-400"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
+            }
+            onSelect={(item) => {
+              const n = notes.find((x) => x.id === item.id);
+              if (n) selectNote(n);
+            }}
+            onDelete={handleDelete}
+          />
         }
         right={
           <div className="flex h-full flex-col overflow-hidden p-3 space-y-2">

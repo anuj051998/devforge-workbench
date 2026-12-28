@@ -1,8 +1,11 @@
 import {
+  CheckSquare,
   ChevronDown,
   ChevronRight,
+  Copy,
   Cpu,
   Folder,
+  FolderInput,
   FolderPlus,
   Gauge,
   GitCompare,
@@ -138,6 +141,9 @@ export function McpPage({
   const [customFolders, setCustomFolders] = useState<string[]>([]);
   const [collapsedFolders, setCollapsedFolders] = useState<Record<string, boolean>>({});
   const [showNewFolderInput, setShowNewFolderInput] = useState(false);
+  const [multiSelect, setMultiSelect] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [moveTargetFolder, setMoveTargetFolder] = useState('');
   const [newFolderPath, setNewFolderPath] = useState('');
   const [folderEnvsList, setFolderEnvsList] = useState<McpFolderEnvs[]>([]);
   const [editingEnvFolder, setEditingEnvFolder] = useState<string | null>(null);
@@ -396,6 +402,23 @@ export function McpPage({
             <span>MCP Servers</span>
           </div>
           <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => {
+                setMultiSelect((v) => {
+                  if (v) setSelectedIds([]);
+                  return !v;
+                });
+              }}
+              title="Toggle Multi-Select"
+              className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] ring-1 transition-colors ${
+                multiSelect
+                  ? 'bg-indigo-500/20 text-indigo-300 ring-indigo-500/50'
+                  : 'bg-zinc-900 text-zinc-300 ring-zinc-800 hover:bg-zinc-800'
+              }`}
+            >
+              <CheckSquare className="h-3 w-3" />
+            </button>
             <button
               type="button"
               onClick={() => setShowNewFolderInput((v) => !v)}
@@ -678,10 +701,16 @@ export function McpPage({
               ])
             ).sort();
             const rootServers = filtered.filter((p) => !(p.folderPath ?? '').trim());
+            const toggleServerSelect = (id: string) => {
+              setSelectedIds((prev) =>
+                prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+              );
+            };
 
             const renderServerRow = (p: McpServerProfile, indentPx = 0) => {
               const active = p.id === selectedId;
               const connected = session?.profileId === p.id;
+              const isChecked = selectedIds.includes(p.id);
               return (
                 <div
                   key={p.id}
@@ -701,7 +730,7 @@ export function McpPage({
                           },
                           {
                             id: 'mcp-srv-dup',
-                            label: 'Duplicate Server',
+                            label: 'Duplicate / Copy Server',
                             onClick: () => {
                               const copy: McpServerProfile = {
                                 ...structuredClone(p),
@@ -714,6 +743,17 @@ export function McpPage({
                               void api.saveMcpProfiles(folderPath, next);
                             },
                           },
+                          ...allFolders.map((f) => ({
+                            id: `mcp-srv-move-${f}`,
+                            label: `Move to "${f}"`,
+                            onClick: () => {
+                              const next = profiles.map((x) =>
+                                x.id === p.id ? { ...x, folderPath: f } : x
+                              );
+                              setProfiles(next);
+                              void api.saveMcpProfiles(folderPath, next);
+                            },
+                          })),
                           ...(p.folderPath
                             ? [
                               {
@@ -748,19 +788,36 @@ export function McpPage({
                       },
                     ])
                   }
-                  className={`group mb-1 flex items-center justify-between rounded px-2 py-1.5 ${active
-                    ? 'bg-indigo-500/15 text-zinc-100 ring-1 ring-indigo-500/40'
-                    : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
-                    }`}
+                  className={`group mb-1 flex items-center justify-between rounded px-2 py-1.5 ${
+                    isChecked
+                      ? 'bg-indigo-500/20 text-zinc-100 ring-1 ring-indigo-500/50'
+                      : active
+                        ? 'bg-indigo-500/15 text-zinc-100 ring-1 ring-indigo-500/40'
+                        : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
+                  }`}
                 >
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={(e) => {
+                      if (multiSelect || e.ctrlKey || e.metaKey) {
+                        if (!multiSelect) setMultiSelect(true);
+                        toggleServerSelect(p.id);
+                        return;
+                      }
                       setSelectedId(p.id);
                       setError('');
                     }}
                     className="flex min-w-0 flex-1 items-center gap-2 text-left"
                   >
+                    {multiSelect && (
+                      <span className="shrink-0 text-indigo-400">
+                        {isChecked ? (
+                          <CheckSquare className="h-3.5 w-3.5" />
+                        ) : (
+                          <Square className="h-3.5 w-3.5 text-zinc-500" />
+                        )}
+                      </span>
+                    )}
                     <span
                       className={`h-2 w-2 shrink-0 rounded-full ${connected ? 'bg-emerald-400' : 'bg-zinc-600'
                         }`}
@@ -770,7 +827,27 @@ export function McpPage({
                       {p.transport}
                     </span>
                   </button>
-                  {profiles.length > 1 && (
+                  {!multiSelect && (
+                    <button
+                      type="button"
+                      title="Duplicate Server"
+                      onClick={() => {
+                        const copy: McpServerProfile = {
+                          ...structuredClone(p),
+                          id: crypto.randomUUID(),
+                          name: `${p.name} Copy`,
+                        };
+                        const next = [...profiles, copy];
+                        setProfiles(next);
+                        setSelectedId(copy.id);
+                        void api.saveMcpProfiles(folderPath, next);
+                      }}
+                      className="ml-1 hidden rounded p-0.5 text-zinc-500 hover:text-indigo-400 group-hover:block"
+                    >
+                      <Copy className="h-3 w-3" />
+                    </button>
+                  )}
+                  {!multiSelect && profiles.length > 1 && (
                     <button
                       type="button"
                       onClick={() => {
@@ -790,6 +867,104 @@ export function McpPage({
 
             return (
               <>
+                {multiSelect && (
+                  <div className="mb-2 space-y-1.5 rounded-lg border border-indigo-500/30 bg-indigo-500/10 p-2 text-[11px]">
+                    <div className="flex items-center justify-between">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSelectedIds(
+                            selectedIds.length === filtered.length
+                              ? []
+                              : filtered.map((p) => p.id)
+                          )
+                        }
+                        className="font-medium text-indigo-300 hover:underline"
+                      >
+                        {selectedIds.length === filtered.length ? 'Clear All' : 'Select All'}
+                      </button>
+                      <span className="font-mono text-[10px] text-zinc-400">
+                        {selectedIds.length} selected
+                      </span>
+                    </div>
+                    {selectedIds.length > 0 && (
+                      <>
+                        <div className="flex items-center gap-1">
+                          <select
+                            aria-label="Move servers to folder"
+                            value={moveTargetFolder}
+                            onChange={(e) => setMoveTargetFolder(e.target.value)}
+                            className="min-w-0 flex-1 rounded border border-zinc-700 bg-zinc-950 px-1.5 py-1 text-[11px] text-zinc-200"
+                          >
+                            <option value="">Root (No Folder)</option>
+                            {allFolders.map((f) => (
+                              <option key={f} value={f}>
+                                {f}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = profiles.map((p) =>
+                                selectedIds.includes(p.id)
+                                  ? { ...p, folderPath: moveTargetFolder || undefined }
+                                  : p
+                              );
+                              setProfiles(next);
+                              void api.saveMcpProfiles(folderPath, next);
+                              notify(`Moved ${selectedIds.length} server(s)`, 'success');
+                            }}
+                            className="inline-flex items-center gap-1 rounded bg-indigo-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-indigo-500"
+                          >
+                            <FolderInput className="h-3 w-3" />
+                            Move
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const copies = profiles
+                                .filter((p) => selectedIds.includes(p.id))
+                                .map((p) => ({
+                                  ...structuredClone(p),
+                                  id: crypto.randomUUID(),
+                                  name: `${p.name} Copy`,
+                                }));
+                              const next = [...profiles, ...copies];
+                              setProfiles(next);
+                              void api.saveMcpProfiles(folderPath, next);
+                              notify(`Copied ${copies.length} server(s)`, 'success');
+                            }}
+                            className="inline-flex flex-1 items-center justify-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-200 hover:bg-zinc-800"
+                          >
+                            <Copy className="h-3 w-3" />
+                            Copy
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const remaining = profiles.filter((p) => !selectedIds.includes(p.id));
+                              const next = remaining.length > 0 ? remaining : [makeBlankProfile(1)];
+                              setProfiles(next);
+                              if (!next.some((p) => p.id === selectedId)) {
+                                setSelectedId(next[0]?.id ?? null);
+                              }
+                              setSelectedIds([]);
+                              void api.saveMcpProfiles(folderPath, next);
+                              notify('Deleted selected server(s)', 'info');
+                            }}
+                            className="inline-flex flex-1 items-center justify-center gap-1 rounded border border-rose-500/40 bg-rose-500/15 px-2 py-1 text-[11px] text-rose-300 hover:bg-rose-500/25"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                            Delete
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
                 {allFolders.map((folder) => {
                   const depth = folder.split('/').filter(Boolean).length - 1;
                   const collapsed = Boolean(collapsedFolders[folder]);

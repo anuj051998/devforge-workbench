@@ -118,6 +118,7 @@ export function TimezoneConverterPanel() {
     <div className="flex flex-1 min-h-0 overflow-hidden bg-zinc-950 text-zinc-100">
       <SavedItemsSidebar
         title="Custom Timezones"
+        folderScope="timezone-converter"
         widthClass="w-64"
         items={customZones.map((z) => ({ id: z.id, name: z.name, subtitle: z.payload }))}
         loading={loadingZones}
