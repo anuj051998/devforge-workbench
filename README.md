@@ -125,6 +125,16 @@ All panels feature draggable left/right `ResizableSplit` dividers (persisted in 
 - **Patterns & Security**:
   - **Regex & Cron Lab**: Test regex with capture groups and inspect next 10 Cron runs.
   - **JWT Decoder & Quick Converters**: Inspect JWT claims/expiry and convert Base64, URL, UUID, and Epoch timestamps.
+  - **QR Code Studio** (`#/tools/qr-studio`): Generate PNG/SVG QR codes (URL, Wi-Fi, JSON) and decode QR images locally.
+  - **Stack Trace Analyzer** (`#/tools/stack-trace-analyzer`): Parse JS/Node, .NET/C#, Java, Python, Go, and Rust stack traces with persistent language selection, files/line numbers breakdown, and root-cause checks.
+- **SQL & Database**:
+  - **Database Table Designer** (`#/tools/table-designer`): Visual SQL schema/ERD designer for PostgreSQL, MySQL, MSSQL, and SQLite.
+  - **JSON → SQL Insert** (`#/tools/json-to-sql`): Map JSON arrays to multi-dialect `INSERT` statements with JSON validation, syntax highlighting, `.json` upload, bulk dummy data generator, and saved presets.
+- **Servers, Media & Utilities**:
+  - **Webhook & Callback Catcher** (`#/tools/webhook-catcher`): Local RequestBin endpoints (`/hooks/:slug`) with raw-body HMAC-SHA256 verification and request replay.
+  - **Image Size Reducer** (`#/tools/image-compressor`): Compress and resize PNG, JPEG, WebP, and pasted screenshots locally in the browser with ZIP download.
+- **Additional & Scaffolded Tools**:
+  <!-- add-tool:readme -->
 
 ---
 
@@ -152,8 +162,8 @@ Exposed MCP tools (23 total):
 | Shortcut | Action |
 |---|---|
 | `Ctrl + Enter` | Send active HTTP request / Run JSON Query |
-| `Ctrl + S` | Save active tab |
-| `Ctrl + K` | Open Quick Switcher (pages & saved requests) |
+| `Ctrl + S` | Save active tab / tool state |
+| `Ctrl + K` | Open Global Search (pages, tools, keywords & saved requests) |
 | `Ctrl + Shift + F` | Global Find & Replace across collections |
 | `Ctrl + F` / `Ctrl + H` | Find / Find & Replace in editors |
 | `Ctrl + T` / `Ctrl + W` | New scratch tab / Close active tab |

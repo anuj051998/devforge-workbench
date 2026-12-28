@@ -1,6 +1,7 @@
 import {
   Activity,
   Braces,
+  Bug,
   CheckSquare,
   Chrome,
   Code2,
@@ -15,6 +16,7 @@ import {
   GitCompare,
   GitCompareArrows,
   Globe,
+  ImageDown,
   Inbox,
   KeyRound,
   Layers,
@@ -22,6 +24,7 @@ import {
   Mail,
   Network,
   Palette,
+  QrCode,
   Radio,
   Regex,
   ScrollText,
@@ -32,6 +35,7 @@ import {
   Table,
   Table2,
   Type,
+  Webhook,
   Workflow,
   type LucideIcon,
 } from 'lucide-react';
@@ -42,6 +46,7 @@ export type UnifiedToolCategory =
   | 'API & Protocols'
   | 'Automation & Testing'
   | 'Servers, Mocks & Cloud'
+  | 'SQL & Database'
   | 'Architecture & Docs'
   | 'JSON & Data'
   | 'Files, Diff & Git'
@@ -56,12 +61,14 @@ export interface UnifiedToolDef {
   route: string; // hash route without '#/', e.g. 'http', 'mcp', 'tools/json-query'
   icon: LucideIcon;
   featureKey?: string;
+  keywords?: string[];
 }
 
 export const UNIFIED_CATEGORIES: UnifiedToolCategory[] = [
   'API & Protocols',
   'Automation & Testing',
   'Servers, Mocks & Cloud',
+  'SQL & Database',
   'JSON & Data',
   'Files, Diff & Git',
   'Architecture & Docs',
@@ -209,6 +216,18 @@ export const UNIFIED_TOOLS: UnifiedToolDef[] = [
     route: 'tools/smtp-catcher',
     icon: Mail,
     featureKey: 'smtpCatcher',
+    keywords: ['email', 'mail', 'inbox', 'test mail'],
+  },
+  {
+    id: 'webhook-catcher',
+    label: 'Webhook & Callback Catcher',
+    railLabel: 'Webhooks',
+    desc: 'Local RequestBin endpoints with HMAC verification & replay',
+    category: 'Servers, Mocks & Cloud',
+    route: 'tools/webhook-catcher',
+    icon: Webhook,
+    featureKey: 'webhookCatcher',
+    keywords: ['requestbin', 'callback', 'hook', 'stripe', 'github', 'hmac'],
   },
 
   // Architecture & Docs
@@ -279,7 +298,7 @@ export const UNIFIED_TOOLS: UnifiedToolDef[] = [
   },
   {
     id: 'json',
-    label: 'JSON → Code',
+    label: 'JSON \u2192 Code',
     railLabel: 'CodeGen',
     desc: 'Generate C#, TS, Python, Go, Java, SQL & YAML',
     category: 'JSON & Data',
@@ -333,16 +352,18 @@ export const UNIFIED_TOOLS: UnifiedToolDef[] = [
     route: 'tools/port-inspector',
     icon: Network,
     featureKey: 'portInspector',
+    keywords: ['pid', 'kill', 'tcp', 'netstat', 'listening'],
   },
   {
     id: 'table-designer',
     label: 'Database Table Designer',
     railLabel: 'Tables',
     desc: 'Design SQL tables, relationships, JOIN queries & ER diagrams',
-    category: 'JSON & Data',
+    category: 'SQL & Database',
     route: 'tools/table-designer',
     icon: Table,
     featureKey: 'tableDesigner',
+    keywords: ['sql', 'schema', 'erd', 'postgres', 'mysql', 'mssql', 'ddl'],
   },
   {
     id: 'smart-notes',
@@ -372,6 +393,17 @@ export const UNIFIED_TOOLS: UnifiedToolDef[] = [
     category: 'Architecture & Docs',
     route: 'tools/svg-color-studio',
     icon: Palette,
+    keywords: ['icon', 'vector', 'image', 'hex', 'rgb', 'palette', 'contrast'],
+  },
+  {
+    id: 'image-compressor',
+    label: 'Image Size Reducer',
+    railLabel: 'ImgShrink',
+    desc: 'Compress & resize PNG, JPEG, WebP images locally in browser',
+    category: 'Architecture & Docs',
+    route: 'tools/image-compressor',
+    icon: ImageDown,
+    keywords: ['image', 'compress', 'reduce', 'resize', 'webp', 'jpeg', 'png', 'optimize', 'shrink', 'size'],
   },
   {
     id: 'text-transformer',
@@ -401,6 +433,28 @@ export const UNIFIED_TOOLS: UnifiedToolDef[] = [
     icon: GitBranch,
   },
 
+  {
+    id: 'json-to-sql',
+    label: 'JSON to SQL Insert',
+    railLabel: 'JSON\u2192SQL',
+    desc: 'Map JSON arrays to multi-dialect SQL INSERTs & bulk dummy data',
+    category: 'SQL & Database',
+    route: 'tools/json-to-sql',
+    icon: Database,
+    keywords: ['json-to-sql', 'json to sql insert', 'insert', 'bulk', 'sql', 'seed', 'mapping'],
+  },
+
+  {
+    id: 'stack-trace-analyzer',
+    label: 'Stack Trace Analyzer',
+    railLabel: 'StackTrace',
+    desc: 'Parse JS, .NET, Java, Python & Go traces to pinpoint root cause',
+    category: 'Patterns & Security',
+    route: 'tools/stack-trace-analyzer',
+    icon: Bug,
+    keywords: ['stack', 'trace', 'error', 'exception', 'crash', 'traceback', 'panic', 'debug'],
+  },
+
   // Patterns & Security
   {
     id: 'regex-cron',
@@ -419,6 +473,7 @@ export const UNIFIED_TOOLS: UnifiedToolDef[] = [
     category: 'Patterns & Security',
     route: 'tools/toolbox-jwt',
     icon: KeyRound,
+    keywords: ['token', 'bearer', 'auth', 'claims', 'decode', 'signature'],
   },
   {
     id: 'toolbox-conv',
@@ -428,6 +483,17 @@ export const UNIFIED_TOOLS: UnifiedToolDef[] = [
     category: 'Patterns & Security',
     route: 'tools/toolbox-conv',
     icon: Code2,
+    keywords: ['encode', 'decode', 'hash', 'sha256', 'timestamp', 'epoch'],
+  },
+  {
+    id: 'qr-studio',
+    label: 'QR Code Studio',
+    railLabel: 'QR Code',
+    desc: 'Generate PNG/SVG QR codes & decode QR images locally',
+    category: 'Patterns & Security',
+    route: 'tools/qr-studio',
+    icon: QrCode,
+    keywords: ['qr', 'qrcode', 'barcode', 'wifi', 'scan', 'decode', 'svg', 'png'],
   },
 ];
 

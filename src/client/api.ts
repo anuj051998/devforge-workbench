@@ -794,4 +794,56 @@ export const api = {
         files: Array<{ path: string; status: string; insertions: number; deletions: number; area: string }>;
       };
     }>('/api/workbench/git-helper/draft', { method: 'POST', body: JSON.stringify(payload) }),
+  listWebhookBins: () =>
+    jsonFetch<{ bins: import('../shared/workbenchTypes').WebhookBin[] }>('/api/webhooks/bins'),
+  createWebhookBin: (payload: {
+    name?: string;
+    slug?: string;
+    description?: string;
+    statusCode?: number;
+    responseBody?: string;
+    secret?: string;
+  }) =>
+    jsonFetch<{ bin: import('../shared/workbenchTypes').WebhookBin }>('/api/webhooks/bins', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateWebhookBin: (
+    id: string,
+    payload: {
+      name?: string;
+      description?: string;
+      statusCode?: number;
+      responseBody?: string;
+      secret?: string;
+    }
+  ) =>
+    jsonFetch<{ bin: import('../shared/workbenchTypes').WebhookBin }>(`/api/webhooks/bins/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  deleteWebhookBin: (id: string) =>
+    jsonFetch<{ deleted: boolean }>(`/api/webhooks/bins/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+  listWebhookCaptures: (binId: string, limit = 200) =>
+    jsonFetch<{ captures: import('../shared/workbenchTypes').WebhookCapture[] }>(
+      `/api/webhooks/bins/${encodeURIComponent(binId)}/captures?limit=${limit}`
+    ),
+  clearWebhookCaptures: (binId: string) =>
+    jsonFetch<{ ok: boolean }>(`/api/webhooks/bins/${encodeURIComponent(binId)}/captures`, {
+      method: 'DELETE',
+    }),
+  deleteWebhookCapture: (id: string) =>
+    jsonFetch<{ deleted: boolean }>(`/api/webhooks/captures/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+  replayWebhookCapture: (id: string, targetUrl: string) =>
+    jsonFetch<{ status: number; statusText: string; durationMs: number; body: string }>(
+      `/api/webhooks/captures/${encodeURIComponent(id)}/replay`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ targetUrl }),
+      }
+    ),
 };

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
+import path from 'node:path';
 import type {
   Collection,
   CollectionImportSource,
@@ -23,6 +24,17 @@ import {
 } from '../importers.js';
 import { projectService } from './ProjectService.js';
 
+function resolveWorkspaceImportPath(folderPath: string, filePath: string): string {
+  const baseDir = path.resolve(folderPath);
+  const resolved = path.resolve(baseDir, filePath.trim());
+  const normBase = process.platform === 'win32' ? baseDir.toLowerCase() : baseDir;
+  const normTarget = process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+  if (normTarget !== normBase && !normTarget.startsWith(normBase + path.sep)) {
+    throw new Error('Import filePath must reside within the active workspace directory');
+  }
+  return resolved;
+}
+
 export class ImportExportService {
   async importPostmanCollection(
     folderPath: string,
@@ -31,7 +43,7 @@ export class ImportExportService {
   ): Promise<Collection> {
     let text = content ?? '';
     if (!text.trim() && filePath?.trim()) {
-      text = await fs.readFile(filePath.trim(), 'utf8');
+      text = await fs.readFile(resolveWorkspaceImportPath(folderPath, filePath), 'utf8');
     }
     const collection = parsePostmanCollection(text);
     if (filePath?.trim()) {
@@ -67,7 +79,7 @@ export class ImportExportService {
     if (urlToFetch) {
       specText = await fetchOpenApiSpecFromUrl(urlToFetch);
     } else if (!specText.trim() && filePath?.trim()) {
-      specText = await fs.readFile(filePath.trim(), 'utf8');
+      specText = await fs.readFile(resolveWorkspaceImportPath(folderPath, filePath), 'utf8');
     }
     const collection = parseOpenApiSpec(specText, urlToFetch || undefined);
     if (url?.trim()) {
@@ -97,7 +109,7 @@ export class ImportExportService {
   ): Promise<Collection> {
     let text = content ?? '';
     if (!text.trim() && filePath?.trim()) {
-      text = await fs.readFile(filePath.trim(), 'utf8');
+      text = await fs.readFile(resolveWorkspaceImportPath(folderPath, filePath), 'utf8');
     }
     const collection = parseHarArchive(text, name || 'HAR Import');
     if (filePath?.trim()) {
@@ -129,7 +141,7 @@ export class ImportExportService {
     const rawText =
       source.kind === 'url'
         ? await fetchOpenApiSpecFromUrl(source.location.trim())
-        : await fs.readFile(source.location.trim(), 'utf8');
+        : await fs.readFile(resolveWorkspaceImportPath(folderPath, source.location), 'utf8');
 
     const incoming = parseCollectionByFormat(rawText, source.format);
     const {

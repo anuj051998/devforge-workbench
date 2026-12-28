@@ -10,7 +10,7 @@ import {
   Upload,
   Wand2,
 } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ResizableSplit } from '../../components/ResizableSplit';
 import { useToast } from '../../components/ToastProvider';
 
@@ -139,12 +139,25 @@ function contrastRatio(hex1: string, hex2: string): number | null {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-export function SvgColorStudio() {
+export function SvgColorStudio({
+  seedSvg,
+  seedKey,
+}: {
+  seedSvg?: string;
+  seedKey?: number;
+} = {}) {
   const { notify } = useToast();
   const [tab, setTab] = useState<'svg' | 'base64' | 'color'>('svg');
 
   // SVG state
-  const [svgInput, setSvgInput] = useState(SAMPLE_SVG);
+  const [svgInput, setSvgInput] = useState(seedSvg || SAMPLE_SVG);
+
+  useEffect(() => {
+    if (seedSvg) {
+      setTab('svg');
+      setSvgInput(seedSvg);
+    }
+  }, [seedSvg, seedKey]);
   const [bgMode, setBgMode] = useState<'checker' | 'dark' | 'light'>('checker');
   const [zoom, setZoom] = useState<1 | 2 | 4>(1);
   const svgFileRef = useRef<HTMLInputElement>(null);

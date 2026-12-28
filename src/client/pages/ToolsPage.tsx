@@ -12,6 +12,7 @@ import {
   FolderSearch,
   GitCompare,
   GitCompareArrows,
+  ImageDown,
   Inbox,
   KeyRound,
   Layers,
@@ -22,6 +23,7 @@ import {
   Minimize2,
   Network,
   Palette,
+  QrCode,
   RefreshCw,
   Regex,
   ScrollText,
@@ -33,6 +35,7 @@ import {
   Table,
   Table2,
   Type,
+  Webhook,
   Workflow,
 } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
@@ -75,6 +78,11 @@ const CodeFormatter = lazy(() =>
 const SmtpCatcherPanel = lazy(() =>
   import('../tools/smtp-catcher').then((m) => ({
     default: m.SmtpCatcherPanel,
+  }))
+);
+const WebhookCatcherPanel = lazy(() =>
+  import('../tools/webhook-catcher').then((m) => ({
+    default: m.WebhookCatcherPanel,
   }))
 );
 const FakeDataGenerator = lazy(() =>
@@ -152,6 +160,26 @@ const SvgColorStudio = lazy(() =>
     default: m.SvgColorStudio,
   }))
 );
+const ImageCompressorPanel = lazy(() =>
+  import('../tools/image-compressor').then((m) => ({
+    default: m.ImageCompressorPanel,
+  }))
+);
+const JsonToSqlPanel = lazy(() =>
+  import('../tools/json-to-sql').then((m) => ({
+    default: m.JsonToSqlPanel,
+  }))
+);
+const StackTraceAnalyzerPanel = lazy(() =>
+  import('../tools/stack-trace-analyzer').then((m) => ({
+    default: m.StackTraceAnalyzerPanel,
+  }))
+);
+const QrStudioPanel = lazy(() =>
+  import('../tools/qr-studio').then((m) => ({
+    default: m.QrStudioPanel,
+  }))
+);
 const TextTransformerLab = lazy(() =>
   import('../tools/text-transformer').then((m) => ({
     default: m.TextTransformerLab,
@@ -202,6 +230,7 @@ type ToolSidebarItemId =
   | 'data-format'
   | 'code-formatter'
   | 'smtp-catcher'
+  | 'webhook-catcher'
   | 'fake-data'
   | 'har-curl-analyzer'
   | 'table-designer'
@@ -302,7 +331,7 @@ const CATEGORIES: ToolCategory[] = [
       },
       {
         id: 'json',
-        label: 'JSON → Code (C# / TS / Py / Go / Java / SQL / YAML)',
+        label: 'JSON \u2192 Code (C# / TS / Py / Go / Java / SQL / YAML)',
         desc: 'Code & schema generator',
         icon: Code2,
       },
@@ -337,6 +366,12 @@ const CATEGORIES: ToolCategory[] = [
         icon: Mail,
       },
       {
+        id: 'webhook-catcher',
+        label: 'Webhook & Callback Catcher',
+        desc: 'Local RequestBin endpoints with HMAC verification & replay',
+        icon: Webhook,
+      },
+      {
         id: 'fake-data',
         label: 'Fake Data & Seed Gen',
         desc: 'Generate realistic JSON, CSV & SQL seed datasets',
@@ -348,12 +383,28 @@ const CATEGORIES: ToolCategory[] = [
         desc: 'Inspect HAR waterfalls & parse batch cURL commands',
         icon: FileCode2,
       },
+    ],
+  },
+  {
+    title: 'SQL & Database',
+    items: [
       {
         id: 'table-designer',
         label: 'Database Table Designer',
         desc: 'Design SQL tables, relationships, JOIN queries & ER diagrams',
         icon: Table,
       },
+      {
+        id: 'json-to-sql',
+        label: 'JSON to SQL Insert',
+        desc: 'Map JSON arrays to multi-dialect SQL INSERTs & bulk dummy data',
+        icon: Database,
+      },
+    ],
+  },
+  {
+    title: 'Architecture & Docs',
+    items: [
       {
         id: 'smart-notes',
         label: 'Smart Dev Notes & Runbooks',
@@ -377,6 +428,12 @@ const CATEGORIES: ToolCategory[] = [
         label: 'SVG, Base64 & Color',
         desc: 'SVG preview/JSX, image Base64 & WCAG contrast',
         icon: Palette,
+      },
+      {
+        id: 'image-compressor',
+        label: 'Image Size Reducer',
+        desc: 'Compress & resize PNG, JPEG, WebP images locally in browser',
+        icon: ImageDown,
       },
       {
         id: 'text-transformer',
@@ -418,6 +475,18 @@ const CATEGORIES: ToolCategory[] = [
         label: 'Quick Converters',
         desc: 'Base64, URL, UUID & Epoch',
         icon: RefreshCw,
+      },
+      {
+        id: 'stack-trace-analyzer',
+        label: 'Stack Trace Analyzer',
+        desc: 'Stack Trace Analyzer developer tool',
+        icon: Sparkles,
+      },
+      {
+        id: 'qr-studio',
+        label: 'QR Code Studio',
+        desc: 'Generate PNG/SVG QR codes & decode QR images locally',
+        icon: QrCode,
       },
     ],
   },
@@ -927,6 +996,11 @@ export function ToolsPage({
             <SmtpCatcherPanel />
           </div>
         )}
+        {visitedTools.has('webhook-catcher') && (
+          <div className={selected === 'webhook-catcher' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <WebhookCatcherPanel />
+          </div>
+        )}
         {visitedTools.has('fake-data') && (
           <div className={selected === 'fake-data' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
             <FakeDataGenerator />
@@ -959,7 +1033,33 @@ export function ToolsPage({
         )}
         {visitedTools.has('svg-color-studio') && (
           <div className={selected === 'svg-color-studio' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
-            <SvgColorStudio />
+            <SvgColorStudio
+              seedSvg={seed?.tab === 'svg-color-studio' ? seed.jsonText : undefined}
+              seedKey={seed?.key}
+            />
+          </div>
+        )}
+        {visitedTools.has('image-compressor') && (
+          <div className={selected === 'image-compressor' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <ImageCompressorPanel />
+          </div>
+        )}
+        {visitedTools.has('json-to-sql') && (
+          <div className={selected === 'json-to-sql' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <JsonToSqlPanel />
+          </div>
+        )}
+        {visitedTools.has('stack-trace-analyzer') && (
+          <div className={selected === 'stack-trace-analyzer' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <StackTraceAnalyzerPanel
+              seedTrace={seed?.tab === 'stack-trace-analyzer' ? seed.jsonText : undefined}
+              seedKey={seed?.key}
+            />
+          </div>
+        )}
+        {visitedTools.has('qr-studio') && (
+          <div className={selected === 'qr-studio' ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : 'hidden'}>
+            <QrStudioPanel />
           </div>
         )}
         {visitedTools.has('text-transformer') && (
@@ -996,6 +1096,8 @@ export function ToolsPage({
               inline
               activeRequest={activeRequest}
               initialTab={selected === 'toolbox-conv' ? 'converters' : 'jwt'}
+              seedJwt={seed?.tab === 'toolbox' || seed?.tab === 'toolbox-jwt' ? seed.jsonText : undefined}
+              seedKey={seed?.key}
             />
           </div>
         )}

@@ -1,0 +1,1 @@
+export { ImageCompressorPanel } from './ImageCompressorPanel';

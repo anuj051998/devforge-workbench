@@ -263,6 +263,7 @@ export interface FeatureToggles {
   releaseChecklist?: boolean;
   tableDesigner?: boolean;
   portInspector?: boolean;
+  webhookCatcher?: boolean;
 }
 
 export interface AppSettings {
@@ -339,6 +340,10 @@ export interface ExecuteResponsePayload {
 
 export interface StoredCookie {
   domain: string;
+  hostOnly?: boolean;
+  path?: string;
+  secure?: boolean;
+  expiresAt?: number;
   name: string;
   value: string;
   raw: string;

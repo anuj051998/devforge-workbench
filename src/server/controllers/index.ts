@@ -20,8 +20,13 @@ import { registerSmartNotesController } from './SmartNotesController.js';
 import { registerSmtpController } from './SmtpController.js';
 import { registerTableDesignerController } from './TableDesignerController.js';
 import { registerToolHistoryController } from './ToolHistoryController.js';
+import { registerWebhookCatcherController } from './WebhookCatcherController.js';
 import { workbenchController } from './workbenchController.js';
 import { registerWsSseController } from './WsSseController.js';
+
+import { registerJsonToSqlController } from './JsonToSqlController.js';
+
+import { registerStackTraceAnalyzerController } from './StackTraceAnalyzerController.js';
 
 export function registerControllers(app: FastifyInstance): void {
   registerProjectController(app);
@@ -46,5 +51,8 @@ export function registerControllers(app: FastifyInstance): void {
   registerTableDesignerController(app);
   registerPortInspectorController(app);
   registerDriveSyncController(app);
+  registerWebhookCatcherController(app);
+  registerJsonToSqlController(app);
+  registerStackTraceAnalyzerController(app);
   app.register(workbenchController, { prefix: '/api/workbench' });
 }

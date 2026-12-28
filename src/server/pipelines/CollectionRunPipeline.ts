@@ -38,6 +38,7 @@ export class CollectionRunPipeline {
       .use('execute-collection', async (c) => {
         c.result = await runCollection({
           collection: c.collection!,
+          project: c.project,
           folderId: c.payload.folderId,
           vars: c.vars!,
           settings: c.project!.settings,

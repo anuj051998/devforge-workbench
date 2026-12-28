@@ -4,6 +4,19 @@ import { BadRequestError } from '../errors/HttpError.js';
 let svcPromise: Promise<typeof import('../services/DriveSyncService.js')> | null = null;
 const loadSvc = () => (svcPromise ??= import('../services/DriveSyncService.js'));
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function safeJsonForScript(value: unknown): string {
+  return JSON.stringify(value).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
+}
+
 export function registerDriveSyncController(app: FastifyInstance): void {
   app.get<{ Querystring: { folderPath?: string } }>('/api/drive/status', async (req) => {
     const { driveSyncService } = await loadSvc();
@@ -42,7 +55,7 @@ export function registerDriveSyncController(app: FastifyInstance): void {
       if (req.query.error) {
         return reply
           .type('text/html')
-          .send(`<html><body style="font-family:sans-serif;padding:24px;"><h2>Google Sign-In Cancelled</h2><p>${req.query.error}</p><script>window.opener?.postMessage({type:'devforge-drive-error',error:${JSON.stringify(req.query.error)}},'*');setTimeout(()=>window.close(),1500);</script></body></html>`);
+          .send(`<html><body style="font-family:sans-serif;padding:24px;"><h2>Google Sign-In Cancelled</h2><p>${escapeHtml(req.query.error)}</p><script>window.opener?.postMessage({type:'devforge-drive-error',error:${safeJsonForScript(req.query.error)}},'*');setTimeout(()=>window.close(),1500);</script></body></html>`);
       }
       if (!req.query.code || !req.query.state) {
         throw new BadRequestError('Missing OAuth code or state');
@@ -53,7 +66,7 @@ export function registerDriveSyncController(app: FastifyInstance): void {
       const user = await driveSyncService.handleCallback(req.query.code, req.query.state, origin);
       return reply
         .type('text/html')
-        .send(`<html><body style="font-family:sans-serif;padding:24px;background:#09090b;color:#f4f4f5;"><h2>Connected to Google Drive</h2><p>Signed in as <strong>${user.email ?? 'Google User'}</strong>. You can close this window.</p><script>window.opener?.postMessage({type:'devforge-drive-connected',email:${JSON.stringify(user.email ?? '')}},'*');setTimeout(()=>window.close(),1000);</script></body></html>`);
+        .send(`<html><body style="font-family:sans-serif;padding:24px;background:#09090b;color:#f4f4f5;"><h2>Connected to Google Drive</h2><p>Signed in as <strong>${escapeHtml(user.email ?? 'Google User')}</strong>. You can close this window.</p><script>window.opener?.postMessage({type:'devforge-drive-connected',email:${safeJsonForScript(user.email ?? '')}},'*');setTimeout(()=>window.close(),1000);</script></body></html>`);
     }
   );
 

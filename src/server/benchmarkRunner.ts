@@ -9,7 +9,7 @@ import type {
   ProjectSettings,
 } from '../shared/types.js';
 import { executeHttpRequest } from './httpRunner.js';
-import { runScript } from './scriptRunner.js';
+import { runScriptAsync } from './scriptRunner.js';
 
 function collectEndpoints(
   col: Collection,
@@ -111,7 +111,7 @@ export async function runCollectionBenchmark(options: {
       const { iteration, req, auth } = jobs[idx];
       const localVars = { ...options.vars };
 
-      const pre = runScript({
+      const pre = await runScriptAsync({
         code: req.preRequestScript,
         phase: 'pre',
         vars: localVars,
@@ -121,7 +121,7 @@ export async function runCollectionBenchmark(options: {
 
       const res = await executeHttpRequest(req, localVars, options.settings, auth);
 
-      const post = runScript({
+      const post = await runScriptAsync({
         code: req.postResponseScript,
         phase: 'post',
         vars: localVars,

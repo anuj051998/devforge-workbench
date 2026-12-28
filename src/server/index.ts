@@ -8,6 +8,7 @@ import fastifyStatic from '@fastify/static';
 import Fastify from 'fastify';
 import type { Collection, Environment, KeyValuePair } from '../shared/types.js';
 import { runCollection } from './collectionRunner.js';
+import { registerLocalOriginGuard } from './localGuard.js';
 import { registerControllers } from './controllers/index.js';
 import { stopBuiltinMcp } from './controllers/McpController.js';
 import { stopDummyMcpServer } from './dummyMcpServer.js';
@@ -145,6 +146,7 @@ import(pathToFileURL(entry).href).catch((err) => {
     vars,
     settings: { timeoutMs: 30000, verifySsl: true, followRedirects: true },
     iterations,
+    bail,
   });
 
   console.log(`\nDevForge-Workbench CLI Runner — ${result.collectionName}`);
@@ -163,6 +165,13 @@ import(pathToFileURL(entry).href).catch((err) => {
     }
   }
 
+  const esc = (s: string) =>
+    s
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
   if (jsonOutPath) {
     await fs.writeFile(
       path.resolve(jsonOutPath),
@@ -172,12 +181,6 @@ import(pathToFileURL(entry).href).catch((err) => {
     console.log(`Wrote JSON report: ${jsonOutPath}`);
   }
   if (junitPath) {
-    const esc = (s: string) =>
-      s
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
     const cases = result.items
       .map((item) => {
         const failedTests = item.tests.filter((t) => !t.passed);
@@ -198,17 +201,18 @@ import(pathToFileURL(entry).href).catch((err) => {
     const rows = result.items
       .map(
         (i) =>
-          `<tr><td>#${i.iteration}</td><td>${i.method}</td><td>${i.name}</td><td>${i.status || 'ERR'}</td><td>${i.durationMs}ms</td><td>${i.tests.filter((t) => t.passed).length}/${i.tests.length}</td></tr>`
+          `<tr><td>#${i.iteration}</td><td>${esc(i.method)}</td><td>${esc(i.name)}</td><td>${esc(String(i.status || 'ERR'))}</td><td>${i.durationMs}ms</td><td>${i.tests.filter((t) => t.passed).length}/${i.tests.length}</td></tr>`
       )
       .join('');
-    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${result.collectionName} Report</title><style>body{font-family:system-ui,sans-serif;background:#09090b;color:#f4f4f5;padding:24px}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border:1px solid #27272a;padding:8px;text-align:left;font-size:13px}th{background:#18181b}</style></head><body><h1>${result.collectionName}</h1><p>Requests: ${result.totalRequests} | Tests: ${result.passedTests}/${result.totalTests} passed | Duration: ${result.durationMs}ms</p><table><thead><tr><th>Iter</th><th>Method</th><th>Name</th><th>Status</th><th>Duration</th><th>Tests</th></tr></thead><tbody>${rows}</tbody></table></body></html>`;
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(result.collectionName)} Report</title><style>body{font-family:system-ui,sans-serif;background:#09090b;color:#f4f4f5;padding:24px}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border:1px solid #27272a;padding:8px;text-align:left;font-size:13px}th{background:#18181b}</style></head><body><h1>${esc(result.collectionName)}</h1><p>Requests: ${result.totalRequests} | Tests: ${result.passedTests}/${result.totalTests} passed | Duration: ${result.durationMs}ms</p><table><thead><tr><th>Iter</th><th>Method</th><th>Name</th><th>Status</th><th>Duration</th><th>Tests</th></tr></thead><tbody>${rows}</tbody></table></body></html>`;
     await fs.writeFile(path.resolve(htmlPath), html, 'utf8');
     console.log(`Wrote HTML report: ${htmlPath}`);
   }
 
   const hasErrors =
     result.failedTests > 0 ||
-    (bail && result.items.some((i) => i.status === 0 || i.status >= 400));
+    result.items.some((i) => i.status === 0 || Boolean(i.error)) ||
+    (bail && result.items.some((i) => i.status >= 400));
   process.exit(hasErrors ? 1 : 0);
 }
 
@@ -220,6 +224,7 @@ const __dirname =
 const PORT = Number(process.env.PORT ?? 4310);
 
 const app = Fastify({ logger: false, bodyLimit: 25 * 1024 * 1024 });
+registerLocalOriginGuard(app);
 app.setErrorHandler((err, _req, reply) => {
   if (err instanceof HttpError) {
     return reply.code(err.statusCode).send({ error: err.message });

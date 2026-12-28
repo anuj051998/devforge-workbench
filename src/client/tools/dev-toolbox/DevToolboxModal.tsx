@@ -61,11 +61,15 @@ export function DevToolboxModal({
   onClose,
   inline = false,
   initialTab = 'jwt',
+  seedJwt,
+  seedKey,
 }: {
   activeRequest?: HttpRequestItem | null;
   onClose?: () => void;
   inline?: boolean;
   initialTab?: 'jwt' | 'converters';
+  seedJwt?: string;
+  seedKey?: number;
 }) {
   const [tab, setTab] = useState<'jwt' | 'converters'>(initialTab);
 
@@ -76,10 +80,17 @@ export function DevToolboxModal({
 
   // JWT state
   const initialJwt = extractJwtFromRequest(activeRequest);
-  const [jwtInput, setJwtInput] = useState(initialJwt);
+  const [jwtInput, setJwtInput] = useState(seedJwt || initialJwt);
   const [jwtSecret, setJwtSecret] = useState('');
   const [sigValid, setSigValid] = useState<boolean | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (seedJwt) {
+      setTab('jwt');
+      setJwtInput(seedJwt);
+    }
+  }, [seedJwt, seedKey]);
 
   // Converters state
   const [convKind, setConvKind] = useState<'base64' | 'url' | 'timestamp' | 'hash' | 'json' | 'uuid'>('base64');

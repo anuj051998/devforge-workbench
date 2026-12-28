@@ -1,4 +1,4 @@
-import { exec } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { fetch as undiciFetch } from 'undici';
 import { BadRequestError } from '../errors/HttpError.js';
@@ -16,11 +16,32 @@ interface PkceSession {
   error?: string;
 }
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function openExternalUrl(url: string): void {
   if (process.env.DEV_FORGE_NO_OPEN === '1') return;
-  if (process.platform === 'win32') exec(`start "" "${url}"`);
-  else if (process.platform === 'darwin') exec(`open "${url}"`);
-  else exec(`xdg-open "${url}"`);
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return;
+  const safeUrl = parsed.toString();
+  if (process.platform === 'win32') {
+    execFile('rundll32', ['url.dll,FileProtocolHandler', safeUrl], () => {});
+  } else if (process.platform === 'darwin') {
+    execFile('open', [safeUrl], () => {});
+  } else {
+    execFile('xdg-open', [safeUrl], () => {});
+  }
 }
 
 export class AuthService {
@@ -127,7 +148,7 @@ export class AuthService {
       sess.status = 'error';
       sess.error =
         query.error_description || query.error || 'Missing authorization code';
-      return `<h3>OAuth 2.0 Failed: ${sess.error}</h3><script>window.close();</script>`;
+      return `<h3>OAuth 2.0 Failed: ${escapeHtml(sess.error)}</h3><script>window.close();</script>`;
     }
     try {
       const params = new URLSearchParams({
@@ -147,7 +168,7 @@ export class AuthService {
       if (!res.ok || !data.access_token) {
         sess.status = 'error';
         sess.error = String(data.error_description ?? data.error ?? `HTTP ${res.status}`);
-        return `<h3>Token Exchange Failed: ${sess.error}</h3>`;
+        return `<h3>Token Exchange Failed: ${escapeHtml(sess.error)}</h3>`;
       }
       sess.status = 'success';
       sess.accessToken = String(data.access_token);
@@ -155,7 +176,7 @@ export class AuthService {
     } catch (err) {
       sess.status = 'error';
       sess.error = err instanceof Error ? err.message : 'Token exchange failed';
-      return `<h3>Error: ${sess.error}</h3>`;
+      return `<h3>Error: ${escapeHtml(sess.error)}</h3>`;
     }
   }
 

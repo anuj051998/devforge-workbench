@@ -128,6 +128,29 @@ export function queryJsonData(
       };
     }
 
+    const rawSql = (queryExpr || 'SELECT * FROM data LIMIT 100').trim();
+    const strippedSql = rawSql
+      .replace(/\/\*[\s\S]*?\*\//g, ' ')
+      .replace(/--[^\n]*/g, ' ')
+      .trim()
+      .replace(/;+\s*$/, '');
+    if (
+      !/^(SELECT|WITH)\b/i.test(strippedSql) ||
+      strippedSql.includes(';') ||
+      /\b(ATTACH|DETACH|PRAGMA|INSERT|UPDATE|DELETE|CREATE|DROP|ALTER|REPLACE|VACUUM|REINDEX)\b/i.test(
+        strippedSql
+      )
+    ) {
+      return {
+        columns: [],
+        rows: [],
+        rawResult: null,
+        rowCount: 0,
+        durationMs: Math.round((performance.now() - start) * 100) / 100,
+        error: 'Only single read-only SELECT queries are permitted in JSON SQL Query.',
+      };
+    }
+
     const tempDb = new DatabaseSync(':memory:');
     try {
       const records: Array<Record<string, unknown>> = Array.isArray(parsed)
